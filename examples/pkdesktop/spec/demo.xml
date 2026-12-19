@@ -3,7 +3,7 @@
 <desktop>
     <item name="Petri" type="henkilö">
         <prop key="Puhelin" value=""/>
-        <prop key="Sähköposti" value="petri.koskelainen@gmail.com"/>
+        <prop key="Sähköposti" value="petri@example.com"/>
         <prop key="Rooli" value=""/>
     </item>
     <item name="users" type="ryhmä">
