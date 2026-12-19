@@ -118,6 +118,8 @@ try (HostClient host = HostClient.connect("Varasto")) {
 Toimiva esimerkki: [`java/src/qonduit/demo/InventoryDemo.java`](../java/src/qonduit/demo/InventoryDemo.java).
 Ajo käynnissä olevaa isäntää vasten: `java -cp java/dist/qonduit.jar qonduit.demo.InventoryDemo`.
 
+Sama Pythonilla: [`python/README.md`](../python/README.md) ja [`python/examples/inventory.py`](../python/examples/inventory.py).
+
 Käsittelijät ajetaan `host.run()`-säikeessä; komentoja (`w.setText(...)` jne.) voi lähettää mistä säikeestä
 tahansa. Suurille taulukoille (satoja tuhansia rivejä) kirjoita SQLite-tiedosto `host.cacheDir()`-kansioon ja
 käytä `Ui.table(...).sqlite("tiedosto.sqlite", "SELECT ...")` – data ei kulje socketin kautta. Ohjeet ja

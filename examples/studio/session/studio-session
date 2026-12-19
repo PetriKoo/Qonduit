@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# studio-session - what the display manager runs when you choose "Studio". When this script ends, the session ends.
+# Install: copy this to /usr/local/bin/studio-session and studio.desktop to /usr/share/xsessions/.
+
+STUDIO_DIR="${STUDIO_DIR:-$HOME/Qonduit/examples/studio}"   # your checkout, built with `ant` in examples/studio
+JAR="$STUDIO_DIR/dist/Studio.jar"
+
+# A D-Bus session bus around the session, if the system did not provide one.
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null 2>&1; then
+    exec dbus-run-session -- "$0" "$@"
+fi
+
+# Nobody sees a session's terminal: everything goes to a log file.
+LOGDIR="${XDG_CACHE_HOME:-$HOME/.cache}/studio"
+mkdir -p "$LOGDIR"
+exec >>"$LOGDIR/session.log" 2>&1
+echo "=== $(date '+%F %T') Studio session starts (user $USER, display $DISPLAY) ==="
+
+# Which desktop this is (Studio also exports it to the programs it starts; this covers everything started before it).
+export XDG_CURRENT_DESKTOP=Studio XDG_SESSION_DESKTOP=Studio XDG_SESSION_TYPE=x11
+export QT_QPA_PLATFORM=xcb _JAVA_AWT_WM_NONREPARENTING=1
+
+[ -f "$HOME/.Xresources" ] && xrdb -merge "$HOME/.Xresources"
+xsetroot -cursor_name left_ptr -solid black
+[ -f "$HOME/.config/studio/session-start.sh" ] && . "$HOME/.config/studio/session-start.sh"    # keyboard layout, monitors, screen blanking...
+
+# The desktop itself, in the foreground: this IS the session.
+java -jar "$JAR"
+CODE=$?
+echo "=== $(date '+%F %T') Studio ended with exit code $CODE ==="
+exit $CODE

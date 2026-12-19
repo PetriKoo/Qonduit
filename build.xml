@@ -4,7 +4,8 @@
   ant jar        Java-asiakas ja esimerkit: java/dist/qonduit.jar
   ant host       C++/Qt-isäntä: host/build/qonduit-host (vaatii Qt 6:n ja CMaken; puuttuessaan vain varoittaa)
   ant all        molemmat (oletus)
-  ant examples   lisäksi esimerkkisovellus PKDesktop (examples/pkdesktop: dist/PKDesktop.jar ja testiluokat)
+  ant examples   lisäksi esimerkkisovellukset PKDesktop (examples/pkdesktop: dist/PKDesktop.jar ja testiluokat)
+                 ja Studio (examples/studio: dist/Studio.jar)
   ant clean      poistaa Java-käännöksen (isännän cmake-kansio jää)
 -->
 <project name="Qonduit" default="all" basedir=".">
@@ -33,9 +34,10 @@
     </target>
 
     <!-- Esimerkit: PKDesktop on NetBeans-projekti, jonka rakennus kutsuu tämän tiedoston all-kohdetta -->
-    <target name="examples" description="Esimerkkisovellus PKDesktop (examples/pkdesktop)">
+    <target name="examples" description="Esimerkkisovellukset PKDesktop (examples/pkdesktop) ja Studio (examples/studio)">
         <ant dir="examples/pkdesktop" antfile="build.xml" target="jar" inheritAll="false"/>
         <ant dir="examples/pkdesktop" antfile="build.xml" target="compile-test" inheritAll="false"/>
+        <ant dir="examples/studio" antfile="build.xml" target="jar" inheritAll="false"/>
     </target>
 
     <target name="clean" description="Poistaa Java-käännöksen">

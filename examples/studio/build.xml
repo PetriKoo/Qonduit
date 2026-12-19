@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Studio: an example desktop on Qonduit (Java). Built on top of the Qonduit root build.
+
+  ant          Qonduit (qonduit.jar and the host) and dist/Studio.jar (Qonduit's classes included)
+  ant run      starts the desktop on DISPLAY (host + module); use a nested display, e.g. DISPLAY=:78 after Xephyr :78
+  ant clean    removes build and dist
+-->
+<project name="Studio" default="jar" basedir=".">
+
+    <property name="qonduit.root" location="../.."/>
+    <property name="qonduit.jar" location="${qonduit.root}/java/dist/qonduit.jar"/>
+
+    <target name="qonduit" description="Qonduit: Java client and host">
+        <ant dir="${qonduit.root}" antfile="build.xml" target="all" inheritAll="false"/>
+    </target>
+
+    <target name="compile" depends="qonduit">
+        <mkdir dir="build/classes"/>
+        <javac srcdir="src" destdir="build/classes" release="21" includeantruntime="false" encoding="UTF-8" debug="true">
+            <classpath location="${qonduit.jar}"/>
+            <compilerarg value="-Xlint:unchecked"/>
+        </javac>
+        <copy todir="build/classes">
+            <fileset dir="src" excludes="**/*.java"/>
+        </copy>
+    </target>
+
+    <target name="jar" depends="compile" description="dist/Studio.jar">
+        <mkdir dir="dist"/>
+        <jar destfile="dist/Studio.jar">
+            <fileset dir="build/classes"/>
+            <zipfileset src="${qonduit.jar}" excludes="META-INF/**"/>
+            <manifest>
+                <attribute name="Main-Class" value="qonduit.studio.Launcher"/>
+            </manifest>
+        </jar>
+    </target>
+
+    <target name="run" depends="jar" description="Starts Studio on DISPLAY (use a nested display such as Xephyr)">
+        <java jar="dist/Studio.jar" fork="true">
+            <arg value="--no-autostart"/>
+        </java>
+    </target>
+
+    <target name="clean">
+        <delete dir="build"/>
+        <delete dir="dist"/>
+    </target>
+</project>

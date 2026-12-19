@@ -6,5 +6,8 @@
 /examples/pkdesktop/build/
 /examples/pkdesktop/dist/
 /examples/pkdesktop/nbproject/private/
+# Studio-esimerkki
+/examples/studio/build/
+/examples/studio/dist/
 __pycache__/
 *.pyc

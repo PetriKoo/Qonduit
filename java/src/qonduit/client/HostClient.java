@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
@@ -41,6 +42,7 @@ public final class HostClient implements AutoCloseable {
     private final Map<String, HostWindow> windows = new ConcurrentHashMap<>();
     private final Map<String, Consumer<String>> messageBoxes = new ConcurrentHashMap<>();
     private final Map<String, Consumer<String>> prompts = new ConcurrentHashMap<>();
+    private final Map<String, List<Consumer<Map<String, Object>>>> listeners = new ConcurrentHashMap<>();
     private final DesktopApi desktop = new DesktopApi( this );
     private final HostUi ui = new HostUi( this );
     private final HostWm wm = new HostWm( this );
@@ -168,6 +170,15 @@ public final class HostClient implements AutoCloseable {
         send( m );
     }
 
+    /**
+     * Kuuntelee mitä tahansa isännän tapahtumaa nimellä ({@code event}-kenttä), esim. {@code shell_qml_event} tai uudemman isännän
+     * tapahtuma, jolle kirjastossa ei ole omaa metodia. Käsittelijä saa koko viestin, ja se ajetaan ennen kirjaston omaa käsittelyä
+     * {@link #run()}-säikeessä. Samalle tapahtumalle voi olla useita kuuntelijoita.
+     */
+    public void on(String event, Consumer<Map<String, Object>> handler) {
+        listeners.computeIfAbsent( event, k -> new CopyOnWriteArrayList<>() ).add( handler );
+    }
+
     /** Virheilmoitukset isännältä (oletus: stderr). */
     public void onError(Consumer<String> handler) { this.errorHandler = handler; }
 
@@ -209,6 +220,8 @@ public final class HostClient implements AutoCloseable {
                 if (line.isBlank()) continue;
                 Map<String, Object> m = Json.parseObject( line );
                 String event = String.valueOf( m.get( "event" ) );
+                List<Consumer<Map<String, Object>>> own = listeners.get( event );
+                if (own != null) for (Consumer<Map<String, Object>> l : own) l.accept( m );
                 switch (event) {
                     case "user_action" -> {
                         HostWindow w = windows.get( String.valueOf( m.get( "window_id" ) ) );

@@ -11,6 +11,7 @@ Qonduit (juuri):
 - `host/` – C++/Qt 6 -isäntä `qonduit-host` (Unix-socket + NDJSON, oma X11-ikkunanhallinta, QML-käyttöliittymä, tray,
   monitorit); testit `host/tests/` (Python, `testlib.py`, `run_all.py`).
 - `protocol.md` – *Qonduit protocol*. `java/src/qonduit/client/` – Java-asiakas; `java/src/qonduit/demo/` – pienet esimerkit.
+- `python/qonduit/` – Python-asiakas (vain standardikirjasto), `python/examples/` – esimerkit; testi `host/tests/test_python_client.py`.
 - `build.xml` (`ant` = qonduit.jar + isäntä, `ant examples` = myös PKDesktop), `VERSION`, [README](README.md).
 
 PKDesktop (`examples/pkdesktop/`, NetBeans-projekti; komennot ajetaan siinä kansiossa):
@@ -23,6 +24,11 @@ PKDesktop (`examples/pkdesktop/`, NetBeans-projekti; komennot ajetaan siinä kan
   työpöytäistunto: .desktop-valikko, ~/Työpöytä, roskakori, levyt, leikepöytä, monitorit). `src/pkdesktop/demo/` – `ObjectDesktopDemo`.
 - `tests/` – PKDesktopin Python-testit Qonduitin päällä ja `tests/run_all.py` (myös Qonduitin testit ja Java-testit).
 - `docs/` – oppaat (ks. alla). `packaging/` – paketointi (ei koske ellei pyydetä).
+
+Studio (`examples/studio/`, Ant-projekti; komennot ajetaan siinä kansiossa): oppaan *Make your own desktop* valmis työpöytä
+omana esimerkkinään. `src/qonduit/studio/` (moduuli + `Launcher`, joka käynnistää isännän), `spec/` (isännän resurssit: logo, oletus-QML:t),
+`session/` (istuntoskripti ja .desktop), `tests/test_studio.py` (Xephyr :77). `ant` = Qonduit + `dist/Studio.jar`. Oppaan vaihekoodi
+(`examples/pkdesktop/docs/src/making/code/`) on erillinen: muutos toiseen ei siirry toiseen itsestään.
 
 ## Periaatteet
 

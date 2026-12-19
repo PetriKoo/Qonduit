@@ -5,7 +5,8 @@ ikkunat, mutta ei tunne mitään liiketoimintalogiikkaa. **Moduulit** ovat erill
 jotka kertovat isännälle, mitä ikkunoita ja komponentteja näytetään, ja saavat takaisin käyttäjän tapahtumat.
 Moduulin voi kirjoittaa millä kielellä tahansa, joka osaa Unix-socketin ja JSONin.
 
-Tämä dokumentti on protokollan ainoa lähde: sekä isäntä että moduulikirjastot toteuttavat sen.
+Tämä dokumentti on protokollan ainoa lähde: sekä isäntä että moduulikirjastot toteuttavat sen
+(Java: `java/src/qonduit/client/`, Python: `python/qonduit/`).
 
 ## 1. Yhteys
 
