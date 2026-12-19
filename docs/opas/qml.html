@@ -21,7 +21,7 @@ kirjautumisessa, lomakkeissa, dialogeissa, tehtäväpalkissa, Käynnistä-valiko
 <code>spec/qml/</code>, joita voi muokata ilman C++:aa.</p>
 
 <h2>Kokonainen esimerkki</h2>
-<p>Pohjana <code>pkhost.demo.QmlDemo</code>:</p>
+<p>Pohjana <code>qonduit.demo.QmlDemo</code>:</p>
 <pre><code class="java">static final String QML = &quot;&quot;&quot;
         import QtQuick
         import QtQuick.Controls
@@ -63,7 +63,7 @@ w.onQmlError( &quot;ui&quot;, msg -&gt; System.err.println( &quot;QML-virhe: &qu
 <li>Sallitut importit: <code>QtQuick</code>, <code>QtQuick.Controls</code>, <code>QtQuick.Layouts</code>, <code>QtQuick.Shapes</code>, <code>QtQml</code>, <code>QtQml.Models</code>. Muut importit, tiedostoimportit ja <code>pragma</code> hylätään.</li>
 <li>Kielletty: <code>XMLHttpRequest</code>, <code>createQmlObject</code>, <code>createComponent</code>, <code>Qt.include</code>, <code>openUrlExternally</code>, <code>WorkerScript</code>, <code>LocalStorage</code>, <code>eval(</code>, <code>Function(</code>.</li>
 <li>Verkko on estetty. Kuvat vain <code>data:</code>- tai <code>qrc:</code>-osoitteista – <code>file:</code> ei toimi. Siksi esim. logo välitetään datana (<code>data:</code>-URL).</li>
-<li>Lähde enintään 256 kt. Piirto on oletuksena ohjelmistopiirtoa (toimii Xephyrissä); <code>PKHOST_QML_GL=1</code> käyttää GPU:ta.</li>
+<li>Lähde enintään 256 kt. Piirto on oletuksena ohjelmistopiirtoa (toimii Xephyrissä); <code>QONDUIT_QML_GL=1</code> käyttää GPU:ta.</li>
 </ul>
 
 <h2>Uusi näkymä PKDesktopiin: työnkulku</h2>

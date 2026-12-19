@@ -17,6 +17,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CODE = os.path.join(HERE, "src", "making", "code")
+SOURCE_TREES = ("src", os.path.join("qonduit", "java", "src"))
 sys.path.insert(0, CODE)
 import patches  # noqa: E402
 
@@ -28,7 +29,8 @@ def stages():
 def build(stage, tmp):
     """Project copy + patches of stages <= stage + files of stages <= stage (later files win); returns the folder."""
     work = os.path.join(tmp, "work%d" % stage)
-    shutil.copytree(os.path.join(ROOT, "src"), os.path.join(work, "src"))
+    for tree in SOURCE_TREES:   # PKDesktop (src/) and the Qonduit Java client (qonduit/java/src/), same layout as the project
+        shutil.copytree(os.path.join(ROOT, tree), os.path.join(work, tree))
     for n in range(1, stage + 1):
         for p in patches.STAGE_PATCHES.get(n, []):
             path = os.path.join(work, p["file"])
@@ -46,15 +48,16 @@ def build(stage, tmp):
     out = os.path.join(work, "out")
     os.makedirs(out)
     java = []
-    for d, _, files in os.walk(os.path.join(work, "src")):
-        for f in files:
-            full = os.path.join(d, f)
-            if f.endswith(".java"):
-                java.append(full)
-            else:   # resources (QML...) go next to the classes, like the Ant build does
-                dest = os.path.join(out, os.path.relpath(full, os.path.join(work, "src")))
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
-                shutil.copy(full, dest)
+    for tree in SOURCE_TREES:
+        for d, _, files in os.walk(os.path.join(work, tree)):
+            for f in files:
+                full = os.path.join(d, f)
+                if f.endswith(".java"):
+                    java.append(full)
+                else:   # resources (QML...) go next to the classes, like the Ant build does
+                    dest = os.path.join(out, os.path.relpath(full, os.path.join(work, tree)))
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    shutil.copy(full, dest)
     r = subprocess.run(["javac", "--release", "21", "-d", out] + java, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"stage {stage}: compile error:\n" + r.stderr)
@@ -76,7 +79,7 @@ def main():
             print(f"stage {n}: applies and compiles")
             test = os.path.join(CODE, "stage%d" % n, "test_stage.py")
             if "--test" in args and os.path.exists(test):
-                env = dict(os.environ, PKHOST_BIN=os.path.join(ROOT, "host", "build", "pkhost"), PYTHONPATH=CODE)
+                env = dict(os.environ, QONDUIT_BIN=os.path.join(ROOT, "qonduit", "host", "build", "qonduit-host"), PYTHONPATH=CODE)
                 code = subprocess.run([sys.executable, test, work], env=env).returncode
                 failed += code != 0
     finally:

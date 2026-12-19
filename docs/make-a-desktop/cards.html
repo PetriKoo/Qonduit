@@ -34,7 +34,7 @@
 <p>The same four steps apply to <em>create</em> ("New Note…" and a name), <em>rename</em> (F2) and <em>delete</em> (Delete key). For all of them the module is the authority, which is the entire reason the host can stay dumb.</p>
 
 <h2>Step 1 – Cards: <code>Cards.java</code></h2>
-<pre><code class="java">package pkhost.studio;
+<pre><code class="java">package qonduit.studio;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,8 +44,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
-import pkhost.client.DesktopApi;
-import pkhost.client.HostClient;
+import qonduit.client.DesktopApi;
+import qonduit.client.HostClient;
 
 /**
  * The desktop surface. Studio&#x27;s desktop does not show a folder of files: it shows &lt;b&gt;cards&lt;/b&gt;, small things pinned to the desktop of the current activity,

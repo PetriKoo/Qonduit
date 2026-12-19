@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// Käynnistä-valikko (PKHost-isäntä, TaskBar Shell.cpp:ssä): ponnahdusikkuna tehtäväpalkin yläpuolella. Valikon rakenteen antaa isäntä
+// Käynnistä-valikko (Qonduit-isäntä, TaskBar Shell.cpp:ssä): ponnahdusikkuna tehtäväpalkin yläpuolella. Valikon rakenteen antaa isäntä
 // (host.data.items: moduulien valikko-osat tai isännän oletusvalikko); alivalikot avautuvat paikallaan (▸/▾). Näppäimet: ↑ ↓ liikkuu,
 // Enter valitsee, → avaa ja ← sulkee alivalikon, Esc tyhjentää haun tai sulkee valikon. Kirjoittaminen hakee kaikista valikon kohdista (alivalikot mukaan lukien); Backspace poistaa merkin. Tapahtumat isännälle: choose {ref}, close. Rivillä voi olla kuvake (icon = data-URL);
 // pitkä valikko vierittyy (host.data.maxHeight = suurin korkeus px).

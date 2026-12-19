@@ -16,7 +16,7 @@
 <main>
 <h1>API reference</h1>
 <p class="lead">Everything a desktop module needs from the Java library, the QML sandbox and the shell targets, on two screens.</p>
-<p>This is a cheat sheet, not the full documentation. The complete protocol is <code>spec/host-protocol.md</code>; the Javadoc comments of <code>src/pkhost/client</code> describe every method.</p>
+<p>This is a cheat sheet, not the full documentation. The complete protocol is <code>qonduit/protocol.md</code>; the Javadoc comments of <code>qonduit/java/src/qonduit/client</code> describe every method.</p>
 
 <h2>The connection: <code>HostClient</code></h2>
 <table>
@@ -109,7 +109,7 @@
 <tr><td>"nothing happened"</td><td><code>host.onError</code> and <code>onShellQmlError</code>: print them</td></tr>
 <tr><td>what the host thinks the windows are</td><td><code>wmctrl -l -G</code>, <code>xwininfo -root -tree</code>, <code>xprop</code></td></tr>
 <tr><td>which key arrives where</td><td><code>xev</code>; the host's log line "keys already taken by another program"</td></tr>
-<tr><td>how the window manager treated a window</td><td>start with <code>PKHOST_WM_TRACE=1</code> → <code>~/.cache/pkdesktop/wm-trace.log</code></td></tr>
+<tr><td>how the window manager treated a window</td><td>start with <code>QONDUIT_WM_TRACE=1</code> → <code>~/.cache/pkdesktop/wm-trace.log</code></td></tr>
 <tr><td>a crashed host</td><td>its backtrace goes to stderr (the session log)</td></tr>
 <tr><td>a whole stage</td><td><code>python3 docs/check_making.py --test --stage N</code></td></tr>
 </table>

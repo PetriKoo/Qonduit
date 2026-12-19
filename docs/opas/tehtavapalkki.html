@@ -17,15 +17,15 @@
 <h1>Tehtäväpalkin ikkunavalikko</h1>
 <p class="lead">Oikea hiiren painike tehtäväpalkin painikkeessa: Sulje, Pienennä, Suurenna, Siirrä. C++-puoli on valmis – tässä Java-osa.</p>
 <h2>Mikä on jo tehty</h2>
-<p>Isäntä (C++), QML-palkki ja protokolla on toteutettu (protokolla 2.13, luku 14 tiedostossa <code>spec/host-protocol.md</code>). Sinun osasi on <strong>Java</strong>: päättää, mitä valikossa on, ja antaa ikkunalle käskyt.</p>
+<p>Isäntä (C++), QML-palkki ja protokolla on toteutettu (protokolla 2.13, luku 14 tiedostossa <code>qonduit/protocol.md</code>). Sinun osasi on <strong>Java</strong>: päättää, mitä valikossa on, ja antaa ikkunalle käskyt.</p>
 <table>
 <tr><th>Osa</th><th>Tila</th><th>Missä</th></tr>
 <tr><td>Oikea painike ikkunapainikkeessa</td><td>✔ valmis</td><td><code>spec/qml/taskbar.qml</code> (<code>MouseArea</code> + <code>host.send("taskMenu", …)</code>)</td></tr>
-<tr><td>Isäntä ilmoittaa moduulille ja näyttää valikon</td><td>✔ valmis</td><td><code>host/src/ShellTaskMenu.cpp</code>, <code>TaskBar.cpp</code>, <code>Server.cpp</code></td></tr>
+<tr><td>Isäntä ilmoittaa moduulille ja näyttää valikon</td><td>✔ valmis</td><td><code>qonduit/host/src/ShellTaskMenu.cpp</code>, <code>TaskBar.cpp</code>, <code>Server.cpp</code></td></tr>
 <tr><td>Ikkunakäskyt (sulje, pienennä, suurenna, kiinnitys, työtila)</td><td>✔ valmis</td><td><code>Shell::runTaskCommand</code></td></tr>
 <tr><td>Oletusvalikko ilman moduulia (Pienennä / Suurenna / Sulje)</td><td>✔ valmis</td><td><code>Shell::showDefaultTaskMenu</code> – kokeile jo nyt: oikea painike toimii</td></tr>
-<tr><td>Java-kirjaston metodit (<code>HostUi</code>)</td><td>☐ sinun</td><td><code>src/pkhost/client/HostUi.java</code></td></tr>
-<tr><td>Valikon sisältö ja käskyt</td><td>☐ sinun</td><td>uusi <code>src/pkhost/app/TaskMenu.java</code> ja yksi rivi <code>PKDesktopModule</code>/<code>SessionModule</code>-käynnistykseen</td></tr>
+<tr><td>Java-kirjaston metodit (<code>HostUi</code>)</td><td>☐ sinun</td><td><code>qonduit/java/src/qonduit/client/HostUi.java</code></td></tr>
+<tr><td>Valikon sisältö ja käskyt</td><td>☐ sinun</td><td>uusi <code>src/pkdesktop/app/TaskMenu.java</code> ja yksi rivi <code>PKDesktopModule</code>/<code>SessionModule</code>-käynnistykseen</td></tr>
 </table>
 <div class="note tip"><strong>Kokeile ensin.</strong> Käynnistä työpöytä, avaa ikkuna ja paina tehtäväpalkin painiketta oikealla painikkeella: isännän oma vähimmäisvalikko aukeaa. Kun Java <em>tilaa</em> valikon (vaihe 1), se korvaa tämän sinun omalla valikollasi.</div>
 
@@ -46,7 +46,7 @@
 
 <h2>Vaihe 1 – <code>HostUi</code>: kolme metodia ja tapahtuma</h2>
 <p>Katso mallia olemassa olevista <code>setStartMenu</code>- ja <code>onMenuAction</code>-metodeista samassa tiedostossa. Viestit lähetetään <code>host.send(Map)</code>, tapahtumat tulevat <code>HostClient</code>:n tapahtumasilmukasta; seuraa, miten <code>onMenuAction</code> on kytketty, ja tee <code>task_menu_request</code> ja <code>menu_action</code> (<code>"menu":"task"</code>) samoin.</p>
-<pre><code class="java">// src/pkhost/client/HostUi.java
+<pre><code class="java">// qonduit/java/src/qonduit/client/HostUi.java
 
 /** Ikkunan tiedot, kun käyttäjä painoi tehtäväpalkin painiketta oikealla painikkeella. */
 public record TaskInfo(int taskId, String title, boolean minimized, boolean maximized, boolean active,
@@ -109,15 +109,15 @@ public void taskCommand(int taskId, String command, int workspace) {      // to_
 private static int num(Map&lt;String, Object&gt; m, String key) { return m.get( key ) instanceof Number n ? n.intValue() : 0; }</code></pre>
 
 <h2>Vaihe 2 – valikon sisältö Javassa</h2>
-<p>Uusi tiedosto <code>src/pkhost/app/TaskMenu.java</code>. Tämä on se osa, jossa päätät, mitä valikossa on. Tekstit kannattaa ottaa kielipaketista (<code>spec/strings.xml</code>; <code>window.close</code>, <code>window.minimize</code>, <code>window.maximize</code>, <code>window.restore</code> ovat jo olemassa).</p>
-<pre><code class="java">package pkhost.app;
+<p>Uusi tiedosto <code>src/pkdesktop/app/TaskMenu.java</code>. Tämä on se osa, jossa päätät, mitä valikossa on. Tekstit kannattaa ottaa kielipaketista (<code>spec/strings.xml</code>; <code>window.close</code>, <code>window.minimize</code>, <code>window.maximize</code>, <code>window.restore</code> ovat jo olemassa).</p>
+<pre><code class="java">package pkdesktop.app;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import pkhost.client.HostClient;
-import pkhost.client.HostUi.TaskInfo;
-import pkhost.client.Menu;
+import qonduit.client.HostClient;
+import qonduit.client.HostUi.TaskInfo;
+import qonduit.client.Menu;
 
 /** Tehtäväpalkin ikkunavalikko: oikea painike ikkunapainikkeessa. */
 final class TaskMenu {
@@ -169,10 +169,10 @@ Virheet tulevat <code>host.onError(msg -> …)</code>-käsittelijään.</p>
 <ol>
 <li>Rakenna: <code>ant jar</code> (rakentaa myös isännän). Käynnistä <code>java -jar dist/PKDesktop.jar --windowed</code>.</li>
 <li>Avaa ikkuna ja paina tehtäväpalkin painiketta oikealla. Ennen Javaa näet vähimmäisvalikon, sen jälkeen oman valikkosi.</li>
-<li>Isännän testit: <code>python3 host/tests/test_taskmenu.py</code> ja <code>test_taskmenu_x11.py</code> (kokeilevat viestit ilman Javaa). Nämä näyttävät myös, miltä viestit näyttävät – hyvä esimerkki Java-koodin kirjoittamiseen.</li>
+<li>Isännän testit: <code>python3 qonduit/host/tests/test_taskmenu.py</code> ja <code>test_taskmenu_x11.py</code> (kokeilevat viestit ilman Javaa). Nämä näyttävät myös, miltä viestit näyttävät – hyvä esimerkki Java-koodin kirjoittamiseen.</li>
 <li>Lisää Java-puolelle testi, kun menu toimii (<a href="testaus.html">sivu 10</a>).</li>
 </ol>
-<div class="note warn"><strong>Muista turvasäännöt:</strong> ajamasi testit voivat käyttää isännän binääriä ympäristömuuttujasta <code>PKHOST_BIN</code>. Jos se osoittaa asennettuun <code>/usr/lib/pkdesktop/pkhost</code>-versioon, testi ajaa vanhaa isäntää eikä uusia muutoksiasi. Aseta testiä varten <code>PKHOST_BIN=$PWD/host/build/pkhost</code>. Älä tapa prosesseja nimellä.</div>
+<div class="note warn"><strong>Muista turvasäännöt:</strong> ajamasi testit voivat käyttää isännän binääriä ympäristömuuttujasta <code>QONDUIT_BIN</code>. Jos se osoittaa asennettuun <code>/usr/lib/pkdesktop/qonduit-host</code>-versioon, testi ajaa vanhaa isäntää eikä uusia muutoksiasi. Aseta testiä varten <code>QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host</code>. Älä tapa prosesseja nimellä.</div>
 
 <h2>Vianetsintä</h2>
 <table>

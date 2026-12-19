@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// Olion nimen muokkaus ikonin kohdalla (PKHost-isäntä, ItemPane::beginRename). Moduuli lähettää tämän `set_shell_qml`-viestillä (target rename,
+// Olion nimen muokkaus ikonin kohdalla (Qonduit-isäntä, ItemPane::beginRename). Moduuli lähettää tämän `set_shell_qml`-viestillä (target rename,
 // protokolla 13.6). Isäntä asettaa näkymän ikonin nimen päälle (leveys vähintään 110 px, korkeus 26 px) ja antaa host.data: colors, text (nykyinen nimi),
 // maxLength. Tapahtumat isännälle: commit {text} (Enter) ja cancel (Esc). Kohdistuksen menetys vahvistaa nimen (isäntä lukee kentän `field`).
 // Isäntä lähettää moduulille item_rename_request vain, jos nimi muuttui; nimi vaihtuu vasta moduulin vahvistaessa.

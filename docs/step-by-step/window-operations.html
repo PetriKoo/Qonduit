@@ -42,7 +42,7 @@ xterm -T probe &amp;</code></pre>
 <p>A program cannot maximize itself or order the window manager around by calling a function: they are different processes. They talk by X11 <em>client messages</em> and <em>properties</em>, defined by the ICCCM and EWMH standards:</p>
 <pre><code class="">  program or script ──ClientMessage &quot;_NET_WM_STATE: add MAXIMIZED&quot;──▶ X server ──▶ window manager
   window manager    ──sets property _NET_WM_STATE on the window──────────────────▶ the program can read it</code></pre>
-<p>This is why a hotkey, a title bar button, a taskbar menu, <code>wmctrl</code> and a media player's "stay on top" checkbox are all the same thing to the window manager, and why any standards-following panel or tool works with PKHost.</p>
+<p>This is why a hotkey, a title bar button, a taskbar menu, <code>wmctrl</code> and a media player's "stay on top" checkbox are all the same thing to the window manager, and why any standards-following panel or tool works with Qonduit.</p>
 
 <h2>Maximize and restore</h2>
 <p>Experiment:</p>
@@ -87,7 +87,7 @@ wmctrl -a other                     # activate the other window ... probe still 
 xprop -name probe _NET_WM_STATE     # shows _NET_WM_STATE_ABOVE
 wmctrl -r probe -b remove,above</code></pre>
 <p>Inside: every window has a frame, and the host keeps a flag on the frame. Each time a window is raised the host raises all the flagged frames again, in order, so they end up above the rest. The <strong>taskbar stays above them</strong> (it must always be reachable), and the flag is published as <code>_NET_WM_STATE_ABOVE</code> so the program can see it. The setting is per window and is not remembered when the window closes.</p>
-<div class="why">Why can a program ask for this itself? A video player or a sticky-notes program wants it without the user doing anything; EWMH lets any program request <code>_NET_WM_STATE_ABOVE</code> and the window manager decides whether to grant it. PKHost grants it, which is what <code>wmctrl</code> did above.</div>
+<div class="why">Why can a program ask for this itself? A video player or a sticky-notes program wants it without the user doing anything; EWMH lets any program request <code>_NET_WM_STATE_ABOVE</code> and the window manager decides whether to grant it. Qonduit grants it, which is what <code>wmctrl</code> did above.</div>
 
 <h2>Workspaces and "on all workspaces"</h2>
 <p>Every window belongs to exactly one workspace (number 0 and up) or to all of them (-1). Windows of other workspaces are hidden, not destroyed. Experiment:</p>

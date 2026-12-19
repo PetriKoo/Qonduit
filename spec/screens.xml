@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   PKDesktop-moduulin täysruudun näkymien (kirjautuminen, tervetuloruutu) tekstit ja ajat. Näkymät rakennetaan koodissa
-  (src/pkhost/app/LoginUi.java) QML-ulkoasulla (spec/qml/login.qml ja welcome.qml; spec/host-protocol.md luvut 8 ja 13); ulkoasu tulee teemasta
+  (src/pkdesktop/app/LoginUi.java) QML-ulkoasulla (spec/qml/login.qml ja welcome.qml; qonduit/protocol.md luvut 8 ja 13); ulkoasu tulee teemasta
   (spec/theme.xml). Tekstit: {nimi} korvataan ajon aikana. Uusi kieli = käännä tämän tiedoston tekstit.
 -->
 <pkdesktop-screens version="1">

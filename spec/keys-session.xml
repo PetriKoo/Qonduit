@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Tavallisen työpöytäympäristön (session-tila) lisänäppäimet keys.xml:n päälle. Toiminto "session" suoritetaan SessionModule-luokassa (src/pkhost/app/SessionModule.java);
+  Tavallisen työpöytäympäristön (session-tila) lisänäppäimet keys.xml:n päälle. Toiminto "session" suoritetaan SessionModule-luokassa (src/pkdesktop/app/SessionModule.java);
   arg on toiminnon nimi:
     lock | suspend | run (komento-ikkuna) | terminal | files (kotikansio tiedostonhallinnassa) | screenshot
     volume-up | volume-down | volume-mute | mic-mute | brightness-up | brightness-down | media-play | media-next | media-prev | media-stop

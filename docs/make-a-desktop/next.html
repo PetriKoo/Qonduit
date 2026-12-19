@@ -29,7 +29,7 @@
 </ol>
 
 <h2>From ideas to mechanisms</h2>
-<p>A table to copy ideas from. The left column is a feature; the middle is which mechanism of PKHost it builds on; the right is the honest effort.</p>
+<p>A table to copy ideas from. The left column is a feature; the middle is which mechanism of Qonduit it builds on; the right is the honest effort.</p>
 <table>
 <tr><th>Idea</th><th>Built on</th><th>Effort</th></tr>
 <tr><td>Windows open in the right activity by program ("browsers in Home")</td><td><code>HostWm.setRules</code> with <code>WmRule.workspace</code></td><td>an hour</td></tr>
@@ -54,8 +54,8 @@
 </table>
 <p>The order of work is always the same, and the order is what makes it safe:</p>
 <ol class="steps">
-<li><strong>Write the protocol first.</strong> Add the message to <code>spec/host-protocol.md</code>: name, fields, errors, what it does, what it must <em>not</em> do. If you cannot describe it in a paragraph, the mechanism is not ready.</li>
-<li><strong>Write the test next.</strong> A test in <code>host/tests/</code> that uses the debug commands (<code>--allow-debug</code>) or, for the window manager, a real <code>xterm</code> in the persistent Xephyr display. It fails: that is the point.</li>
+<li><strong>Write the protocol first.</strong> Add the message to <code>qonduit/protocol.md</code>: name, fields, errors, what it does, what it must <em>not</em> do. If you cannot describe it in a paragraph, the mechanism is not ready.</li>
+<li><strong>Write the test next.</strong> A test in <code>qonduit/host/tests/</code> that uses the debug commands (<code>--allow-debug</code>) or, for the window manager, a real <code>xterm</code> in the persistent Xephyr display. It fails: that is the point.</li>
 <li><strong>Then the C++.</strong> The host's files are short and named after their job (<code>ShellTaskMenu.cpp</code>, <code>WindowManagerApi.cpp</code>); a new mechanism is rarely more than 50 lines.</li>
 <li><strong>Last the Java.</strong> The client library (<code>HostUi</code>, <code>HostWm</code>, <code>DesktopApi</code>) gets a method that sends the message, and your module uses it.</li>
 </ol>
@@ -69,7 +69,7 @@
 <li><strong>Wait for conditions, never sleep a fixed time.</strong> Everything in a desktop is asynchronous: events cross a socket and a thread. The harness's <code>wait_for</code> polls until the thing is true and fails with a message after a timeout.</li>
 <li><strong>Look for ordering assumptions.</strong> Two programs started together may map their windows in either order; the test that assumed "row 0" failed one time in ten. Find things by title, never by position.</li>
 </ul>
-<p>Run <code>python3 docs/check_making.py --test</code> after every change to a stage's files, and <code>python3 host/tests/run_all.py -j 4 --retries 1</code> after every change in the host.</p>
+<p>Run <code>python3 docs/check_making.py --test</code> after every change to a stage's files, and <code>python3 qonduit/host/tests/run_all.py -j 4 --retries 1</code> after every change in the host.</p>
 
 <h2>Keeping it honest</h2>
 <ul>

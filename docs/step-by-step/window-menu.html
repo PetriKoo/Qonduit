@@ -62,7 +62,7 @@
 
 <h2>Step 3 – A menu item with a check mark</h2>
 <p>"Always on top" and "On all workspaces" are switches, so their menu items need a check mark that shows the current state. The host's menu parser accepts the fields <code>check</code> and <code>checked</code>; the Java menu helper class needs a small method to set them:</p>
-<p class="file">File <code>src/pkhost/client/Menu.java</code></p><p class="file">Insert this just before the line <code>/** Kopio kohdasta, joka näkyy mutta on harmaana (ei valittavissa). */</code>:</p><pre><code class="java">    /** A copy of the item with a check mark; {@code checked} is the current state (re-send the menu to change it). */
+<p class="file">File <code>qonduit/java/src/qonduit/client/Menu.java</code></p><p class="file">Insert this just before the line <code>/** Kopio kohdasta, joka näkyy mutta on harmaana (ei valittavissa). */</code>:</p><pre><code class="java">    /** A copy of the item with a check mark; {@code checked} is the current state (re-send the menu to change it). */
     public static Map&lt;String, Object&gt; check(Map&lt;String, Object&gt; entry, boolean checked) {
         Map&lt;String, Object&gt; m = new LinkedHashMap&lt;&gt;( entry );
         m.put( &quot;check&quot;, &quot;check&quot; );
@@ -75,9 +75,9 @@
 <p><code>HostUi</code> is the part of the Java library that talks about the host's own user interface (Start menu, theme, QML of the shell). It needs methods for the four messages of the diagram. Three edits.</p>
 <p>(Some comments in the existing code are in Finnish. The patches below quote the lines exactly as they are in the file, so that you can find them with your editor's search.)</p>
 <p><strong>4a. An import</strong> for the two-argument callbacks:</p>
-<p class="file">File <code>src/pkhost/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>import java.util.function.Consumer;</code>:</p><pre><code class="java">import java.util.function.BiConsumer;</code></pre>
+<p class="file">File <code>qonduit/java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>import java.util.function.Consumer;</code>:</p><pre><code class="java">import java.util.function.BiConsumer;</code></pre>
 <p><strong>4b. The methods.</strong> <code>TaskInfo</code> carries what the host tells about the window; <code>onTaskMenu</code> subscribes; <code>popupTaskMenu</code> shows your menu; <code>taskCommand</code> commands the window:</p>
-<p class="file">File <code>src/pkhost/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>/** Käynnistä-valikon kohta valittu (kohdan {@code id}). */</code>:</p><pre><code class="java">    // --- window menu (protocol chapter 14) ---
+<p class="file">File <code>qonduit/java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>/** Käynnistä-valikon kohta valittu (kohdan {@code id}). */</code>:</p><pre><code class="java">    // --- window menu (protocol chapter 14) ---
 
     /** What the host tells about a window when the user right-clicks its taskbar button or title bar. {@code xid} and {@code workspace} exist only for other programs&#x27; windows. */
     public record TaskInfo(int taskId, String title, boolean minimized, boolean maximized, boolean active, boolean above, boolean sticky,
@@ -124,7 +124,7 @@
     /** Events from the taskbar QML that the host does not handle itself, e.g. {@code host.send(&quot;launch&quot;, {id: &quot;xterm&quot;})} (name and value). */
     public void onShellQmlEvent(BiConsumer&lt;String, Object&gt; handler) { this.onShellQmlEventHandler = handler; }</code></pre>
 <p><strong>4c. The events.</strong> Replies from the host arrive in <code>HostUi.dispatch</code>. Replace the end of that method with this:</p>
-<p class="file">File <code>src/pkhost/client/HostUi.java</code></p><p class="file">Find:</p><pre><code class="java">        if (!event.equals( &quot;menu_action&quot; )) return false;
+<p class="file">File <code>qonduit/java/src/qonduit/client/HostUi.java</code></p><p class="file">Find:</p><pre><code class="java">        if (!event.equals( &quot;menu_action&quot; )) return false;
         onMenuAction.accept( String.valueOf( m.get( &quot;id&quot; ) ) );
         return true;
     }</code></pre><p class="file">Replace with:</p><pre><code class="java">        if (event.equals( &quot;shell_qml_event&quot; )) {
@@ -154,13 +154,13 @@
 <h2>Step 5 – A key mode for Move and Resize</h2>
 <p>Move and Resize from a menu work like in Openbox: after you choose Move, the arrow keys move the window until you press Return (done) or Escape (cancel). While the mode is on, the arrow keys must reach the window manager and not the program in the window - so the mode temporarily <em>replaces all hotkeys</em> with the arrow keys, Return and Escape, and restores the normal ones afterwards. That belongs in <code>WmPolicy</code>, which owns the hotkeys. Four edits:</p>
 <p><strong>5a.</strong> <code>start</code> returns the policy object (so other code can use it). First the short form:</p>
-<p class="file">File <code>src/pkhost/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">    static void start(HostClient host) {
+<p class="file">File <code>src/pkdesktop/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">    static void start(HostClient host) {
         start( host, null, Map.of() );
     }</code></pre><p class="file">Replace with:</p><pre><code class="java">    static WmPolicy start(HostClient host) {
         return start( host, null, Map.of() );
     }</code></pre>
 <p><strong>5b.</strong> The full form, which also gets the mode methods:</p>
-<p class="file">File <code>src/pkhost/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">    static void start(HostClient host, String extraKeys, Map&lt;String, java.util.function.Consumer&lt;String&gt;&gt; custom) {
+<p class="file">File <code>src/pkdesktop/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">    static void start(HostClient host, String extraKeys, Map&lt;String, java.util.function.Consumer&lt;String&gt;&gt; custom) {
         try {
             WmPolicy p = new WmPolicy( host, custom );
             boolean base = p.load( &quot;keys.xml&quot; );
@@ -207,13 +207,13 @@
         return keys;
     }</code></pre>
 <p><strong>5c.</strong> The normal key map is now built in one place, so the start-up code uses it:</p>
-<p class="file">File <code>src/pkhost/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">        Map&lt;String, String&gt; keys = new LinkedHashMap&lt;&gt;();
+<p class="file">File <code>src/pkdesktop/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">        Map&lt;String, String&gt; keys = new LinkedHashMap&lt;&gt;();
         bindings.forEach( (id, b) -&gt; keys.put( id, b.combo() ) );
         wm.setWorkspaces( count, names );
         wm.setKeys( keys );</code></pre><p class="file">Replace with:</p><pre><code class="java">        wm.setWorkspaces( count, names );
         wm.setKeys( normalKeys() );</code></pre>
 <p><strong>5d.</strong> While a mode is active every key press goes to the mode's handler:</p>
-<p class="file">File <code>src/pkhost/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">    private void onKey(String id) {
+<p class="file">File <code>src/pkdesktop/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">    private void onKey(String id) {
         Binding b = bindings.get( id );</code></pre><p class="file">Replace with:</p><pre><code class="java">    private void onKey(String id) {
         java.util.function.Consumer&lt;String&gt; modal = modalHandler;
         if (modal != null) {                      // a mode (move/resize) is active: it gets every key
@@ -224,16 +224,16 @@
 <div class="why">Why replace <em>all</em> keys instead of adding some? <code>wm_set_keys</code> replaces the whole set of the module, and that is exactly what you want: during the mode <kbd>Super</kbd>+<kbd>1</kbd> must not switch workspace in the middle of a move, and Escape must not reach the program. Why not catch the arrow keys all the time? A global grab of a plain arrow key would break every text field in every program. The grab exists only for the seconds the mode lasts. Why must the host not implement the mode? It is a user-interface policy (which keys, what step, what Escape does), and policies are Java's.</div>
 
 <h2>Step 6 – The menu itself: <code>TaskMenu.java</code></h2>
-<p>Create the file <code>src/pkhost/app/TaskMenu.java</code>. Read it in the order: <code>install</code> (subscribe), <code>items</code> (the menu), <code>act</code> (the choices), then the mode.</p>
-<pre><code class="java">package pkhost.app;
+<p>Create the file <code>src/pkdesktop/app/TaskMenu.java</code>. Read it in the order: <code>install</code> (subscribe), <code>items</code> (the menu), <code>act</code> (the choices), then the mode.</p>
+<pre><code class="java">package pkdesktop.app;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import pkhost.client.HostClient;
-import pkhost.client.HostUi.TaskInfo;
-import pkhost.client.Menu;
+import qonduit.client.HostClient;
+import qonduit.client.HostUi.TaskInfo;
+import qonduit.client.Menu;
 
 /**
  * The window menu: what appears when you right-click a window&#x27;s taskbar button or title bar.
@@ -413,7 +413,7 @@ final class TaskMenu {
 
 <h2>Step 7 – Wire it in</h2>
 <p>The session module creates the window manager policy at start-up; keep the returned object and install the menu right after:</p>
-<p class="file">File <code>src/pkhost/app/SessionModule.java</code></p><p class="file">Find:</p><pre><code class="java">        WmPolicy.start( host, &quot;keys-session.xml&quot;, Map.of( &quot;session&quot;, this::sessionAction ) );</code></pre><p class="file">Replace with:</p><pre><code class="java">        WmPolicy policy = WmPolicy.start( host, &quot;keys-session.xml&quot;, Map.of( &quot;session&quot;, this::sessionAction ) );
+<p class="file">File <code>src/pkdesktop/app/SessionModule.java</code></p><p class="file">Find:</p><pre><code class="java">        WmPolicy.start( host, &quot;keys-session.xml&quot;, Map.of( &quot;session&quot;, this::sessionAction ) );</code></pre><p class="file">Replace with:</p><pre><code class="java">        WmPolicy policy = WmPolicy.start( host, &quot;keys-session.xml&quot;, Map.of( &quot;session&quot;, this::sessionAction ) );
         TaskMenu.install( host, dialogs, texts, policy );</code></pre>
 <div class="note tip">The same file also needs the panel wiring of chapter 8 (<code>session-panel</code>, <code>session-field</code>, <code>session-stop</code> patches). You can add them now or later; the window menu does not depend on them. Whenever you are unsure which edits are applied, <code>python3 docs/check_guide_code.py</code> tells you whether the patch set still fits the project.</div>
 
@@ -440,7 +440,7 @@ PKDESKTOP_USER_SPEC=$HOME/.config/pkdesktop/spec PKD_DIR=$PWD nested-desktop</co
 <pre><code class="bash">ant jar
 python3 docs/check_guide_code.py --e2e</code></pre>
 <p>The script first applies the guide's edits to a temporary copy of the project and compiles it (so it checks that the <em>guide</em> still matches the project), then starts the host in the persistent test display <code>:77</code> and the guide's Java module against it with a temporary home folder and a fake D-Bus address. The 30 checks include: the menu contents for a program window, the check mark, Always on top reaching the host, On all workspaces, three arrow presses moving the window exactly 30 px, Shift+arrow 50 px, Return ending the mode, Escape undoing it, Resize, Maximize/Restore, Minimize, the title bar menu, the Force close confirmation with No and Yes, and the process really ending.</p>
-<p>To run it against <em>your own</em> working copy instead of the guide's patched copy, compile your sources into a folder <code>WORK/out</code> and run <code>PKHOST_BIN=$PWD/host/build/pkhost python3 docs/src/step-by-step/code/e2e_window_menu.py WORK</code> (the script finds the test tools of <code>host/tests/</code> by itself).</p>
+<p>To run it against <em>your own</em> working copy instead of the guide's patched copy, compile your sources into a folder <code>WORK/out</code> and run <code>QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host python3 docs/src/step-by-step/code/e2e_window_menu.py WORK</code> (the script finds the test tools of <code>qonduit/host/tests/</code> by itself).</p>
 
 <h2>Ideas to make it yours</h2>
 <ul>

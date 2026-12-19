@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// Uuden olion nimikysely (PKHost-isäntä, ObjectDesktop::createWithPrompt). Moduuli lähettää tämän `set_shell_qml`-viestillä (target newname,
+// Uuden olion nimikysely (Qonduit-isäntä, ObjectDesktop::createWithPrompt). Moduuli lähettää tämän `set_shell_qml`-viestillä (target newname,
 // protokolla 13.6). host.data: colors (panel_bg, panel_text, accent, accent_hover, field_border), title, label, ok, cancel, text (alkuarvo).
 // Vastaus isännälle: answer {button: "ok", value} tai answer {button: "cancel"}. Enter = OK (kun nimi ei ole tyhjä), Esc = peruutus.
 Rectangle {

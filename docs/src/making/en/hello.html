@@ -7,13 +7,13 @@ markup: fences
 <p><strong>Goal.</strong> After this stage a desktop starts in a nested window with a violet gradient wallpaper, a dark taskbar whose button says "Studio", and one window "Hello, Studio" that was described entirely in Java.</p>
 
 <h2>Step 1 – The look: <code>Look.java</code></h2>
-<p>Create the folder <code>src/pkhost/studio/</code> in the project and, in it, this file. It is the first of Studio's decisions: the colors.</p>
+<p>Create the folder <code>src/qonduit/studio/</code> in the project and, in it, this file. It is the first of Studio's decisions: the colors.</p>
 {{stage 1 Look.java java}}
 <p>What the map means:</p>
 <ul>
 <li><code>colors</code> – named colors the <em>host</em> uses when it draws something itself: <code>accent</code> (selections, the active window's underline), <code>taskbar_*</code> (the host's own taskbar, until we replace it in stage 2), <code>frame_*</code> (title bars). Format <code>#RRGGBBAA</code>: red, green, blue, and <em>alpha</em> last (<code>FF</code> = opaque).</li>
 <li><code>wallpaper</code> – a gradient between two colors, <code>fill</code> mode.</li>
-<li>The list of all keys is in chapter 9 of <code>spec/host-protocol.md</code> and in the shipped <code>spec/theme.xml</code>, which is the default theme written as a file.</li>
+<li>The list of all keys is in chapter 9 of <code>qonduit/protocol.md</code> and in the shipped <code>spec/theme.xml</code>, which is the default theme written as a file.</li>
 </ul>
 ::: why
 <strong>Why a map and not a file?</strong> PKDesktop's own session reads <code>theme.xml</code> and sends it. Studio sends the map straight from Java because stage 6 will <em>compute</em> a different theme for every activity; a theme that is data in code can be calculated. The host does not care where the map comes from.
@@ -23,7 +23,7 @@ markup: fences
 {{stage 1 Studio.java java}}
 <p>Read it from top to bottom; each numbered comment is one idea.</p>
 <ol class="steps">
-<li><strong>Connect.</strong> <code>HostClient.connectWithRetry</code> opens a Unix socket to the host (its path is <code>$XDG_RUNTIME_DIR/pkhost/pkhost.sock</code>, or the variable <code>PKHOST_SOCKET</code>), does the handshake (<code>hello</code> and <code>welcome</code>, with the protocol version) and returns. It <em>retries</em> for ten seconds because, when the launcher starts both programs, the host may not be listening yet. The <code>try</code> block closes the connection when <code>run()</code> returns.</li>
+<li><strong>Connect.</strong> <code>HostClient.connectWithRetry</code> opens a Unix socket to the host (its path is <code>$XDG_RUNTIME_DIR/qonduit/qonduit.sock</code>, or the variable <code>QONDUIT_SOCKET</code>), does the handshake (<code>hello</code> and <code>welcome</code>, with the protocol version) and returns. It <em>retries</em> for ten seconds because, when the launcher starts both programs, the host may not be listening yet. The <code>try</code> block closes the connection when <code>run()</code> returns.</li>
 <li><strong><code>host.onError</code>.</strong> The host never throws at you: it sends an <code>error</code> message, for example when a theme contains a bad color. Without a handler these would be lost, and the symptom would be "nothing happened". Printing them is the single most useful debugging line in the whole project.</li>
 <li><strong>Tell the host how to look.</strong> <code>setTheme</code> sends the map; <code>setStrings</code> replaces a few words the host draws on its own ("Studio" on the taskbar's Start button).</li>
 <li><strong>Describe a window.</strong> <code>host.window(id, title)</code> only <em>describes</em> a window; <code>.show()</code> sends it. The window is made of components (<code>Ui.label</code>) and the host creates it, frames it and shows it in the taskbar. Your module will never touch a pixel.</li>
@@ -40,12 +40,12 @@ markup: fences
 ant jar
 Xephyr :2 -screen 1280x800 &  XEPHYR=$!
 env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u DBUS_SESSION_BUS_ADDRESS \
-    DISPLAY=:2 HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d -p /tmp pk.XXXX) PKHOST_BIN=$PWD/host/build/pkhost \
+    DISPLAY=:2 HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d -p /tmp pk.XXXX) QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host \
     java -jar dist/PKDesktop.jar --studio
 ```
 <p>(Stop it with Ctrl+C and then <code>kill $XEPHYR</code>.) You should see the violet gradient, a dark taskbar with a "Studio" button and a clock, and the window "Hello, Studio" in the middle with its taskbar button.</p>
 ::: tip
-Nothing appears? Read the terminal. Errors from the host start with <code>host:</code> (that is your <code>onError</code> line). If the terminal says the host was not found, <code>PKHOST_BIN</code> is wrong; if you see no <code>Studio</code> at all, did you run <code>ant jar</code> after the edits?
+Nothing appears? Read the terminal. Errors from the host start with <code>host:</code> (that is your <code>onError</code> line). If the terminal says the host was not found, <code>QONDUIT_BIN</code> is wrong; if you see no <code>Studio</code> at all, did you run <code>ant jar</code> after the edits?
 :::
 
 <figure class="shot"><img src="img/stage1-hello.png" alt="Stage 1: the violet gradient, the taskbar whose button says "Studio", and the window that Java described." loading="lazy"><figcaption>Stage 1: the violet gradient, the taskbar whose button says "Studio", and the window that Java described.</figcaption></figure>
@@ -59,7 +59,7 @@ module → host   {"action":"set_strings","strings":{"taskbar.start":"Studio"}}
 module → host   {"action":"create_window","window_id":"hello","title":"Hello, Studio","width":380,"height":140,"center":true,
                  "layout":"vbox","components":[{"type":"label","id":"greeting","text":"This window was described by Java."}]}
 ```
-<p>You can watch it live if you are curious: the protocol is plain text, and <code>spec/host-protocol.md</code> describes every message. This is also the reason a module could be written in any language: Java is just the one with a nice library.</p>
+<p>You can watch it live if you are curious: the protocol is plain text, and <code>qonduit/protocol.md</code> describes every message. This is also the reason a module could be written in any language: Java is just the one with a nice library.</p>
 
 <h2>Experiments</h2>
 <ol class="steps">

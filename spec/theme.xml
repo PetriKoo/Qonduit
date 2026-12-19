@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  PKHost-työpöydän teema: värit, mitat, ajat, fontti ja taustakuva. Muoto: spec/host-protocol.md luku 9.
+  Qonduit-työpöydän teema: värit, mitat, ajat, fontti ja taustakuva. Muoto: qonduit/protocol.md luku 9.
   PKDesktop-moduuli lähettää tämän isännälle käynnistyessään (set_theme). Arvot ovat samat kuin isännän sisäänrakennetut
   oletukset, joten tiedoston muokkaaminen riittää ulkoasun muuttamiseen (ei C++-muutoksia). Värit: #RRGGBB, #RRGGBBAA,
   rgb(r,g,b) tai rgba(r,g,b,a) (a = 0..1). Puuttuva arvo = oletus.

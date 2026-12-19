@@ -1,6 +1,9 @@
 /build/
 /dist/
-/host/build/
 /nbproject/private/
+/qonduit/host/build/
+/qonduit/host/build.old/
+/qonduit/java/build/
+/qonduit/java/dist/
 __pycache__/
 *.pyc

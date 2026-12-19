@@ -71,42 +71,17 @@
 
     -->
 
-    <!-- Rakentaa C++/Qt-isännän (host/build/pkhost). Vaatii Qt 6:n ja CMaken; puuttuessaan vain varoittaa. -->
-    <target name="-host-check">
-        <available file="host/build/CMakeCache.txt" property="host.configured"/>
+    <!-- Qonduit (qonduit/build.xml): Java-asiakas qonduit/java/dist/qonduit.jar (javac.classpath) ja isäntä
+         qonduit/host/build/qonduit-host. Rakennetaan ennen PKDesktopin käännöstä. -->
+    <target name="build-qonduit" description="Rakentaa Qonduitin (Java-asiakas ja C++/Qt-isäntä)">
+        <ant dir="qonduit" antfile="build.xml" target="all" inheritAll="false"/>
     </target>
 
-    <target name="-host-configure" depends="-host-check" unless="host.configured">
-        <exec executable="cmake" failonerror="false" failifexecutionfails="false" resultproperty="host.cfg">
-            <arg line="-S host -B host/build -G Ninja -DCMAKE_BUILD_TYPE=Release"/>
-        </exec>
-        <condition property="host.cfg.failed">
-            <and>
-                <isset property="host.cfg"/>
-                <not><equals arg1="${host.cfg}" arg2="0"/></not>
-            </and>
-        </condition>
+    <target name="build-host" description="Rakentaa vain Qonduit-isännän (qonduit/host/build/qonduit-host)">
+        <ant dir="qonduit" antfile="build.xml" target="host" inheritAll="false"/>
     </target>
 
-    <!-- Ninja puuttuu: yritetään CMaken oletusgeneraattorilla -->
-    <target name="-host-configure-fallback" depends="-host-configure" if="host.cfg.failed">
-        <delete dir="host/build"/>
-        <exec executable="cmake" failonerror="false" failifexecutionfails="false">
-            <arg line="-S host -B host/build -DCMAKE_BUILD_TYPE=Release"/>
-        </exec>
-    </target>
-
-    <target name="build-host" depends="-host-configure-fallback" description="Rakentaa C++/Qt-isännän (host/build/pkhost)">
-        <exec executable="cmake" failonerror="false" failifexecutionfails="false">
-            <arg line="--build host/build"/>
-        </exec>
-        <available file="host/build/pkhost" property="host.built"/>
-        <antcall target="-host-warn"/>
-    </target>
-
-    <target name="-host-warn" unless="host.built">
-        <echo level="warning">PKHost-isäntää ei rakennettu. Asenna Qt 6 (Widgets, Network, Sql), CMake ja g++ ja aja: ant build-host</echo>
-    </target>
+    <target name="-pre-compile" depends="build-qonduit"/>
 
     <!-- Paketit: siirrettävä tar.gz ja Debian-paketti (.deb) hakemistoon dist/ -->
     <target name="dist" depends="jar" description="Rakentaa siirrettävän tar.gz-paketin (dist/pkdesktop-VERSIO-linux-ARCH.tar.gz)">
@@ -127,8 +102,12 @@
         </exec>
     </target>
 
-    <!-- Kielestä riippumaton määrittely (spec/) mukaan käännöstuloksiin, jolloin se tulee myös jariin; isäntä rakennetaan samalla -->
-    <target name="-post-compile" depends="build-host">
+    <!-- Kielestä riippumaton määrittely (spec/) ja Qonduitin Java-asiakas mukaan käännöstuloksiin, jolloin PKDesktop.jar
+         toimii yksinään -->
+    <target name="-post-compile">
+        <unzip src="qonduit/java/dist/qonduit.jar" dest="${build.classes.dir}">
+            <patternset excludes="META-INF/**"/>
+        </unzip>
         <copy todir="${build.classes.dir}/spec">
             <fileset dir="spec"/>
         </copy>

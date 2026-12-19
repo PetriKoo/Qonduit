@@ -120,7 +120,7 @@ export XCURSOR_SIZE=&quot;${XCURSOR_SIZE:-24}&quot;</code></pre>
 <p>PKDesktop watches the monitor setup and adapts: the taskbar sits on the primary monitor, each monitor gets its own desktop (chapter 9). When you plug in or remove a monitor while the desktop runs, it reacts.</p>
 
 <h2>Step 7 – The compositor</h2>
-<p>A compositor draws windows into an off-screen image first and then to the screen, which allows shadows, rounded corners, fading and tear-free drawing. PKDesktop's session script starts <code>picom</code> if installed. To tune it, copy the project's example <code>packaging/picom.conf</code> to <code>~/.config/pkdesktop/picom.conf</code> and edit it; to switch the compositor off, set <code>PKDESKTOP_NO_COMPOSITOR=1</code> in the environment of the session. Each window has its own frame window named <code>pkhost-frame</code>, which is what makes per-window effects possible.</p>
+<p>A compositor draws windows into an off-screen image first and then to the screen, which allows shadows, rounded corners, fading and tear-free drawing. PKDesktop's session script starts <code>picom</code> if installed. To tune it, copy the project's example <code>packaging/picom.conf</code> to <code>~/.config/pkdesktop/picom.conf</code> and edit it; to switch the compositor off, set <code>PKDESKTOP_NO_COMPOSITOR=1</code> in the environment of the session. Each window has its own frame window named <code>qonduit-frame</code>, which is what makes per-window effects possible.</p>
 
 <h2>Step 8 – Check that everything runs</h2>
 <p>When something does not work, ask the system what is running. Useful commands in a terminal of the desktop:</p>

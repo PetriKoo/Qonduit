@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  English texts of the PKHost shell (language pack). Key -> text; {name} is replaced at run time. Format: spec/host-protocol.md chapter 9.
+  English texts of PKDesktop (language pack). Key -> text; {name} is replaced at run time. Format: qonduit/protocol.md chapter 9.
   Copy this file to ~/.config/pkdesktop/spec/strings.xml to use it. It has exactly the keys of spec/strings.xml.
 -->
 
@@ -18,7 +18,7 @@
   <string key="item.open">Open</string>
   <string key="item.rename">Rename…</string>
   <string key="locale">en</string>
-  <string key="menu.host_name">PKHost</string>
+  <string key="menu.host_name">PKDesktop</string>
   <string key="menu.no_modules">(no modules)</string>
   <string key="menu.shutdown">Shut down</string>
   <string key="notice.drop_invalid">Cannot drop here</string>
@@ -26,7 +26,7 @@
   <string key="notice.drop_timeout">The module did not answer the drop</string>
   <string key="notice.module_ended">{app} ended</string>
   <string key="notice.module_start_failed">Could not start module: {name}</string>
-  <string key="shutdown.question">Shut down PKHost?</string>
+  <string key="shutdown.question">Shut down PKDesktop?</string>
   <string key="shutdown.title">Shut down</string>
   <string key="taskbar.start">Start</string>
   <string key="window.above">Always on top</string>

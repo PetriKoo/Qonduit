@@ -34,7 +34,7 @@ Lock and suspend do not ask because they are instantly reversible (type your pas
 ```
 <p>Two things to notice. First, ending the session is <em>just the end of a program</em>: the session script is the session. Second, the other programs you started are <strong>not</strong> asked to close nicely: when the session ends, the X server goes away and programs lose their display and exit. Unsaved documents are lost. This is also how LXDE's logout behaves; a gentler design asks every window to close first (a "graceful logout" is an exercise at the end of the chapter).</p>
 ::: tip
-The confirmation dialog says "Shut down PKHost?" by default - the text of the host's own shutdown dialog - although for a session it means ending the session. Change the words in <code>strings.xml</code>: <code>&lt;string key="shutdown.title"&gt;End session&lt;/string&gt;</code> and <code>&lt;string key="shutdown.question"&gt;End your session?&lt;/string&gt;</code>.
+The confirmation dialog says "Shut down PKDesktop?" by default (the text in PKDesktop's <code>strings.xml</code>), although for a session it means ending the session. Change the words in <code>strings.xml</code>: <code>&lt;string key="shutdown.title"&gt;End session&lt;/string&gt;</code> and <code>&lt;string key="shutdown.question"&gt;End your session?&lt;/string&gt;</code>.
 :::
 
 <h2>Who is allowed to do it: logind and polkit</h2>

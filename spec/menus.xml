@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  PKDesktopin valikot (PKHost-isännän päällä). Muoto: spec/host-protocol.md luku 10.
+  PKDesktopin valikot (Qonduit-isännän päällä). Muoto: qonduit/protocol.md luku 10.
   Käynnistä-valikko: header (otsikko), separator, item (id = tapahtuma moduulille; action="shutdown" = isäntä sammuttaa),
-  submenu (label + sisäkkäiset kohdat) ja launchers (moduulit tiedostoista ~/.config/pkhost/modules/*.json).
+  submenu (label + sisäkkäiset kohdat) ja launchers (moduulit tiedostoista ~/.config/qonduit/modules/*.json).
   session="required": kohta näkyy vain kirjautuneelle; {user} korvataan käyttäjän tunnuksella.
   Työpöydän tyhjän kohdan valikko (desktop-menu): omat kohdat luontikohtien jälkeen (id tulee moduulille).
 -->

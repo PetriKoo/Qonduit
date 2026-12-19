@@ -30,7 +30,7 @@
 <div class="why"><strong>Why not implement hiding windows yourself?</strong> You could: iterate over windows and minimize those of other activities. It would be a bug farm: windows opened while you are away, programs that restore themselves, taskbar buttons for hidden windows, focus. The host's workspaces do all of that correctly, once. Reuse the mechanism, own the meaning. This is how most desktop features are made: <em>find the nearest mechanism and give it a purpose</em>.</div>
 
 <h2>Step 1 – Where Studio keeps its files: <code>Settings.java</code></h2>
-<pre><code class="java">package pkhost.studio;
+<pre><code class="java">package qonduit.studio;
 
 import java.nio.file.Path;
 
@@ -49,7 +49,7 @@ final class Settings {
 <p>Studio will save activities and (in stage 5) cards. By the freedesktop.org convention a program's configuration lives in <code>$XDG_CONFIG_HOME</code>, or <code>~/.config</code> when that is not set. A detail that costs hours if you miss it: <strong>read <code>HOME</code> from the environment, not from Java's <code>user.home</code></strong>. <code>user.home</code> comes from the password database and ignores <code>$HOME</code>, so a test (or a nested desktop) with a temporary <code>HOME</code> would silently write into your real home folder.</p>
 
 <h2>Step 2 – The idea as a class: <code>Activities.java</code></h2>
-<pre><code class="java">package pkhost.studio;
+<pre><code class="java">package qonduit.studio;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -61,8 +61,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import pkhost.client.HostClient;
-import pkhost.client.HostWm;
+import qonduit.client.HostClient;
+import qonduit.client.HostWm;
 
 /**
  * Activities: the idea of Studio. An activity is a named group of windows (&quot;Work&quot;, &quot;Home&quot;, &quot;Play&quot;); only the windows of the current
@@ -224,12 +224,12 @@ final class Activities {
 <div class="why"><strong>One source of truth.</strong> If <code>switchTo</code> set <code>current = index</code> itself, there would be two places that believe they know the current activity: your field and the window manager. They disagree the moment something else switches (a hotkey you did not write, <code>wmctrl -s 1</code>). Commands only <em>ask</em>; events <em>tell</em>; state is updated from events. You will use this rule again in the palette and the cards.</div>
 
 <h2>Step 3 – The keyboard: <code>Shortcuts.java</code></h2>
-<pre><code class="java">package pkhost.studio;
+<pre><code class="java">package qonduit.studio;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import pkhost.client.HostClient;
-import pkhost.client.HostWm;
+import qonduit.client.HostClient;
+import qonduit.client.HostWm;
 
 /**
  * The keyboard. The host grabs the key combinations we give it (a window manager is the only program that can, because keyboard focus belongs to
@@ -402,8 +402,8 @@ final class Shortcuts {
 <p>And <code>Studio.java</code> connects the new parts. Note the order: the bar first (so the QML exists), then the activities (which start sending data), then the keyboard:</p>
 <pre><code class="diff"><span class="hunk">@@ -4,9 +4,8 @@</span>
  import java.util.Map;
- import pkhost.client.HostClient;
-<span class="del">-import pkhost.client.Ui;</span>
+ import qonduit.client.HostClient;
+<span class="del">-import qonduit.client.Ui;</span>
  
  /**
 <span class="del">- * Studio: a desktop built around activities. This is its entry point.</span>

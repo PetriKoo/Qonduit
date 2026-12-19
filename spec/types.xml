@@ -3,7 +3,7 @@
   Työpöydän tyyppimääritykset. Katso kuvaus tiedostosta SPEC.md (luku 4).
   Tämä tiedosto on ohjelman "idea": mikä tahansa toteutus, joka lukee tämän, käyttäytyy samoin.
   Valikot: <menu> = ikonin oikean painikkeen valikko (id "open", "rename" ja "delete" suorittaa isäntä, muut tulevat moduulille),
-  <background-menu> = säiliön tyhjän kohdan omat kohdat. Muoto: SPEC.md luku 4 ja host-protocol.md luku 10.
+  <background-menu> = säiliön tyhjän kohdan omat kohdat. Muoto: SPEC.md luku 4 ja ../qonduit/protocol.md luku 10.
 -->
 <pkdesktop-types version="1">
 

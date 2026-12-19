@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// MDI-ikkunan otsikkopalkki (PKHost-isäntä, WindowFrame.cpp). Moduuli lähettää tämän `set_shell_qml`-viestillä (target windowframe, protokolla 13.6);
+// MDI-ikkunan otsikkopalkki (Qonduit-isäntä, WindowFrame.cpp). Moduuli lähettää tämän `set_shell_qml`-viestillä (target windowframe, protokolla 13.6);
 // uudet ikkunat saavat kehyksen siitä (jo auki olevat säilyttävät omansa). Koko kehyksen pinta (reunus ja otsikkopalkki) on tätä QML:ää; isäntä asettaa ikkunan sisällön reunusten ja otsikon sisään ja hoitaa koonmuutoksen reunoista.
 // host.data: colors (frame_active, frame_active_text, frame_inactive, frame_inactive_text, accent), texts (minimize, maximize, restore, close: painikkeiden vihjeet kielipaketista), title, active, maximized; titleHeight ja border (px; moduulin data voi
 // antaa ne: oletus 30 ja 4), joita isäntä käyttää asettelussaan.

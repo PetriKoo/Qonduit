@@ -5,7 +5,7 @@ It uses the persistent Xephyr display :77 that the test suites share (it is star
 runs it with a temporary home like the stage tests do, drives it into the situation the chapter describes and captures the display.
 
 Usage (from the project root, after `ant jar` and `ant build-host`):
-    PKHOST_BIN=$PWD/host/build/pkhost python3 docs/src/making/code/screenshots.py [stage ...]
+    QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host python3 docs/src/making/code/screenshots.py [stage ...]
 """
 import os
 import subprocess

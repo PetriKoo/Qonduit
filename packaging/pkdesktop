@@ -9,8 +9,8 @@ PREFIX="$(cd "$(dirname "$SELF")/.." && pwd)"     # /usr tai puretun paketin juu
 LIB="$PREFIX/lib/pkdesktop"           # arkkitehtuurikohtainen: isäntäohjelma
 SHARE="$PREFIX/share/pkdesktop"       # arkkitehtuurista riippumaton: jar ja määrittelyt
 
-export PKHOST_BIN="${PKHOST_BIN:-$LIB/pkhost}"
-export PKHOST_SPEC="${PKHOST_SPEC:-$SHARE/spec}"
+export QONDUIT_BIN="${QONDUIT_BIN:-$LIB/qonduit-host}"
+export QONDUIT_SPEC="${QONDUIT_SPEC:-$SHARE/spec}"
 # Java/Swing-ohjelmat (esim. NetBeans) eivät tunne PKDesktopin ikkunanhallintaa ja jättäisivät ikkunan sisällön tyhjäksi ilman tätä
 export _JAVA_AWT_WM_NONREPARENTING="${_JAVA_AWT_WM_NONREPARENTING:-1}"
 
@@ -27,8 +27,8 @@ major="$("$JAVA" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p')"
 case "${1:-}" in --version|--help|-h) exec "$JAVA" -jar "$SHARE/PKDesktop.jar" "$@" ;; esac
 
 # --- isäntä ja sen kirjastot ---
-[ -x "$PKHOST_BIN" ] || die "Isäntäohjelmaa ei löydy: $PKHOST_BIN"
-missing="$(ldd "$PKHOST_BIN" 2>/dev/null | grep 'not found' || true)"
+[ -x "$QONDUIT_BIN" ] || die "Isäntäohjelmaa ei löydy: $QONDUIT_BIN"
+missing="$(ldd "$QONDUIT_BIN" 2>/dev/null | grep 'not found' || true)"
 [ -z "$missing" ] || die $'puuttuvia kirjastoja:\n'"$missing"$'\nDebian/Ubuntu: sudo apt install libqt6widgets6 libqt6network6 libqt6sql6 libqt6sql6-sqlite'
 if ! { compgen -G "/usr/lib/*/qt6/plugins/sqldrivers/libqsqlite.so" \
        || compgen -G "/usr/lib*/qt6/plugins/sqldrivers/libqsqlite.so" \

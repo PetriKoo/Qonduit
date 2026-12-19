@@ -1,11 +1,11 @@
 # Paketointi – selvitys ja päätökset
 
 Tavoite: PKDesktop pitää voida viedä toiselle koneelle ja käynnistää siellä ilman rakennusympäristöä. Osat:
-Java-jar (`PKDesktop.jar`), C++/Qt-isäntä (`pkhost`) ja kielestä riippumaton määrittely (`spec/`).
+Java-jar (`PKDesktop.jar`), C++/Qt-isäntä (`qonduit-host`) ja kielestä riippumaton määrittely (`spec/`).
 
 ## Mitä isäntä tarvitsee ajaakseen (mitattu)
 
-`pkhost` on pieni (noin 0,5 Mt), mutta linkittyy dynaamisesti yli 80 kirjastoon: Qt 6 (Core, Gui, Widgets, Network,
+`qonduit-host` on pieni (noin 0,5 Mt), mutta linkittyy dynaamisesti yli 80 kirjastoon: Qt 6 (Core, Gui, Widgets, Network,
 Sql), ICU, glib, freetype, harfbuzz ja Qt6Networkin vetämät curl, gnutls, krb5 ja ldap. Qt:n SQLite-ajuri
 (`libqsqlite.so`) ja X11-liitännäinen (`libqxcb.so`) ladataan ajon aikana, joten ne eivät näy kirjastoriippuvuuksissa.
 

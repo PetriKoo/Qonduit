@@ -38,7 +38,7 @@
   Java (SessionModule) ── setShellQml(&quot;taskbar&quot;, …, data) ──┘      any OTHER event ──▶ shell_qml_event ──▶ Java
    clock formats, tray order, your widgets&#x27; data</code></pre>
 <p>The panel has two kinds of input: the host's data (windows, workspaces, tray, colors) and the module's data (<code>setShellQml</code>); and two kinds of output: events the host understands itself, and <strong>every other event</strong>, which the host passes on to the Java module that supplied the QML. That last rule is what makes your own widgets possible without touching C++: QML sends <code>host.send("launch", {id: "firefox"})</code>, the host does not know <code>launch</code>, so Java receives it as <code>shell_qml_event</code>.</p>
-<div class="why">Why can QML not just run a program or read a file? Because the QML sandbox forbids it (no file access, no network, no process start - chapter 13 of <code>spec/host-protocol.md</code>). A panel widget is "show these numbers, report this click", and Java does everything else: read <code>/sys</code>, run <code>wpctl</code>, start programs. The sandbox also means a QML file you download cannot harm you.</div>
+<div class="why">Why can QML not just run a program or read a file? Because the QML sandbox forbids it (no file access, no network, no process start - chapter 13 of <code>qonduit/protocol.md</code>). A panel widget is "show these numbers, report this click", and Java does everything else: read <code>/sys</code>, run <code>wpctl</code>, start programs. The sandbox also means a QML file you download cannot harm you.</div>
 
 <h2>Step 1 – Read the panel file</h2>
 <p>Run <code>java -jar dist/PKDesktop.jar --init-user-spec</code> if you have not, then open <code>~/.config/pkdesktop/spec/qml/taskbar.qml</code>. The header comments list every data field and every event. The structure is a <code>RowLayout</code> with, from left to right: the Start button, the workspace pager, the task area, a notice text, the tray and the clock. To change the panel, you add or reorder items in that row.</p>
@@ -139,7 +139,7 @@ OnlyShowIn=PKDesktop;</code></pre>
 
 <h3>3b. The Java: collect the facts</h3>
 <p>Two new files. <code>IconData</code> turns an icon name from a <code>.desktop</code> file into something QML can show. QML cannot read files, so Java reads the PNG and sends its bytes inside a <code>data:</code> URL:</p>
-<pre><code class="java">package pkhost.app;
+<pre><code class="java">package pkdesktop.app;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -186,7 +186,7 @@ final class IconData {
     }
 }</code></pre>
 <p><code>PanelWidgets</code> is the module of the panel: it periodically reads the battery and the volume, pushes data to the QML, and handles the clicks that come back:</p>
-<pre><code class="java">package pkhost.app;
+<pre><code class="java">package pkdesktop.app;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -199,7 +199,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import pkhost.client.HostClient;
+import qonduit.client.HostClient;
 
 /**
  * The extra parts of the panel: quick-launch buttons, a battery indicator and a volume indicator.
@@ -365,8 +365,8 @@ final class PanelWidgets {
 
 <h3>3c. Wire it into the session</h3>
 <p>Three small edits of <code>SessionModule.java</code>: start the widgets after the Start menu has been built, stop them when the session ends, and a field to hold the object.</p>
-<p class="file">File <code>src/pkhost/app/SessionModule.java</code></p><p class="file">Insert this just after the lines <code>private DirWatcher appWatcher;</code>:</p><pre><code class="java">    private PanelWidgets panel;</code></pre>
-<p class="file">File <code>src/pkhost/app/SessionModule.java</code></p><p class="file">Find:</p><pre><code class="java">        refreshStartMenu();
+<p class="file">File <code>src/pkdesktop/app/SessionModule.java</code></p><p class="file">Insert this just after the lines <code>private DirWatcher appWatcher;</code>:</p><pre><code class="java">    private PanelWidgets panel;</code></pre>
+<p class="file">File <code>src/pkdesktop/app/SessionModule.java</code></p><p class="file">Find:</p><pre><code class="java">        refreshStartMenu();
         if (autostart &amp;&amp; !&quot;0&quot;.equals( env.get( &quot;PKSESSION_AUTOSTART&quot; ) )) {</code></pre><p class="file">Replace with:</p><pre><code class="java">        refreshStartMenu();
         panel = new PanelWidgets( host, env, settings, () -&gt; {
             synchronized (SessionModule.this) {
@@ -375,7 +375,7 @@ final class PanelWidgets {
         } );
         panel.start();
         if (autostart &amp;&amp; !&quot;0&quot;.equals( env.get( &quot;PKSESSION_AUTOSTART&quot; ) )) {</code></pre>
-<p class="file">File <code>src/pkhost/app/SessionModule.java</code></p><p class="file">Find:</p><pre><code class="java">        if (appWatcher != null) appWatcher.close();
+<p class="file">File <code>src/pkdesktop/app/SessionModule.java</code></p><p class="file">Find:</p><pre><code class="java">        if (appWatcher != null) appWatcher.close();
     }</code></pre><p class="file">Replace with:</p><pre><code class="java">        if (appWatcher != null) appWatcher.close();
         if (panel != null) panel.stop();
     }</code></pre>

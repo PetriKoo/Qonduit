@@ -17,15 +17,15 @@
 <h1>Taskbar window menu</h1>
 <p class="lead">Right mouse button on a taskbar button: Close, Minimize, Maximize, Move. The C++ side is done – this is the Java part.</p>
 <h2>What is already done</h2>
-<p>The host (C++), the QML bar and the protocol are implemented (protocol 2.13, chapter 14 in <code>spec/host-protocol.md</code>). Your part is <strong>Java</strong>: decide what the menu contains and give commands to the window.</p>
+<p>The host (C++), the QML bar and the protocol are implemented (protocol 2.13, chapter 14 in <code>qonduit/protocol.md</code>). Your part is <strong>Java</strong>: decide what the menu contains and give commands to the window.</p>
 <table>
 <tr><th>Part</th><th>Status</th><th>Where</th></tr>
 <tr><td>Right button on a window button</td><td>✔ done</td><td><code>spec/qml/taskbar.qml</code> (<code>MouseArea</code> + <code>host.send("taskMenu", …)</code>)</td></tr>
-<tr><td>Host notifies the module and shows the menu</td><td>✔ done</td><td><code>host/src/ShellTaskMenu.cpp</code>, <code>TaskBar.cpp</code>, <code>Server.cpp</code></td></tr>
+<tr><td>Host notifies the module and shows the menu</td><td>✔ done</td><td><code>qonduit/host/src/ShellTaskMenu.cpp</code>, <code>TaskBar.cpp</code>, <code>Server.cpp</code></td></tr>
 <tr><td>Window commands (close, minimize, maximize, snap, workspace)</td><td>✔ done</td><td><code>Shell::runTaskCommand</code></td></tr>
 <tr><td>Default menu without a module (Minimize / Maximize / Close)</td><td>✔ done</td><td><code>Shell::showDefaultTaskMenu</code> – try it now: the right button works</td></tr>
-<tr><td>Java library methods (<code>HostUi</code>)</td><td>☐ yours</td><td><code>src/pkhost/client/HostUi.java</code></td></tr>
-<tr><td>Menu contents and commands</td><td>☐ yours</td><td>a new <code>src/pkhost/app/TaskMenu.java</code> and one line in the <code>PKDesktopModule</code>/<code>SessionModule</code> startup</td></tr>
+<tr><td>Java library methods (<code>HostUi</code>)</td><td>☐ yours</td><td><code>qonduit/java/src/qonduit/client/HostUi.java</code></td></tr>
+<tr><td>Menu contents and commands</td><td>☐ yours</td><td>a new <code>src/pkdesktop/app/TaskMenu.java</code> and one line in the <code>PKDesktopModule</code>/<code>SessionModule</code> startup</td></tr>
 </table>
 <div class="note tip"><strong>Try it first.</strong> Start the desktop, open a window and press its taskbar button with the right button: the host's own minimal menu opens. When Java <em>subscribes</em> to the menu (step 1), your own menu replaces it.</div>
 
@@ -46,7 +46,7 @@
 
 <h2>Step 1 – <code>HostUi</code>: three methods and an event</h2>
 <p>Use the existing <code>setStartMenu</code> and <code>onMenuAction</code> methods in the same file as a model. Messages are sent with <code>host.send(Map)</code>, events arrive from the <code>HostClient</code> event loop; see how <code>onMenuAction</code> is wired up, and do the same for <code>task_menu_request</code> and <code>menu_action</code> (<code>"menu":"task"</code>).</p>
-<pre><code class="java">// src/pkhost/client/HostUi.java
+<pre><code class="java">// qonduit/java/src/qonduit/client/HostUi.java
 
 /** The window&#x27;s details when the user pressed its taskbar button with the right button. */
 public record TaskInfo(int taskId, String title, boolean minimized, boolean maximized, boolean active,
@@ -110,15 +110,15 @@ for the taskbar menu too (the field <code>menu</code> is <code>"task"</code>), s
 private static int num(Map&lt;String, Object&gt; m, String key) { return m.get( key ) instanceof Number n ? n.intValue() : 0; }</code></pre>
 
 <h2>Step 2 – menu contents in Java</h2>
-<p>A new file <code>src/pkhost/app/TaskMenu.java</code>. This is the part where you decide what the menu contains. The texts should preferably come from the language pack (<code>spec/strings.xml</code>; <code>window.close</code>, <code>window.minimize</code>, <code>window.maximize</code>, <code>window.restore</code> already exist).</p>
-<pre><code class="java">package pkhost.app;
+<p>A new file <code>src/pkdesktop/app/TaskMenu.java</code>. This is the part where you decide what the menu contains. The texts should preferably come from the language pack (<code>spec/strings.xml</code>; <code>window.close</code>, <code>window.minimize</code>, <code>window.maximize</code>, <code>window.restore</code> already exist).</p>
+<pre><code class="java">package pkdesktop.app;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import pkhost.client.HostClient;
-import pkhost.client.HostUi.TaskInfo;
-import pkhost.client.Menu;
+import qonduit.client.HostClient;
+import qonduit.client.HostUi.TaskInfo;
+import qonduit.client.Menu;
 
 /** Taskbar window menu: right button on a window button. */
 final class TaskMenu {
@@ -170,10 +170,10 @@ Errors arrive in the <code>host.onError(msg -> …)</code> handler.</p>
 <ol>
 <li>Build: <code>ant jar</code> (also builds the host). Start <code>java -jar dist/PKDesktop.jar --windowed</code>.</li>
 <li>Open a window and press its taskbar button with the right button. Before Java you see the minimal menu, afterwards your own menu.</li>
-<li>Host tests: <code>python3 host/tests/test_taskmenu.py</code> and <code>test_taskmenu_x11.py</code> (they exercise the messages without Java). They also show what the messages look like – a good example for writing the Java code.</li>
+<li>Host tests: <code>python3 qonduit/host/tests/test_taskmenu.py</code> and <code>test_taskmenu_x11.py</code> (they exercise the messages without Java). They also show what the messages look like – a good example for writing the Java code.</li>
 <li>Add a test on the Java side once the menu works (<a href="testing.html">page 10</a>).</li>
 </ol>
-<div class="note warn"><strong>Remember the safety rules:</strong> the tests you run may use the host binary from the environment variable <code>PKHOST_BIN</code>. If it points to the installed <code>/usr/lib/pkdesktop/pkhost</code>, the test runs the old host and not your new changes. For a test set <code>PKHOST_BIN=$PWD/host/build/pkhost</code>. Do not kill processes by name.</div>
+<div class="note warn"><strong>Remember the safety rules:</strong> the tests you run may use the host binary from the environment variable <code>QONDUIT_BIN</code>. If it points to the installed <code>/usr/lib/pkdesktop/qonduit-host</code>, the test runs the old host and not your new changes. For a test set <code>QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host</code>. Do not kill processes by name.</div>
 
 <h2>Troubleshooting</h2>
 <table>

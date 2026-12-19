@@ -1,6 +1,6 @@
 import QtQuick
 
-// Ikonipaneeli (PKHost-isäntä, ItemPane): työpöydän ja säiliöikkunoiden ikonit, valinta, valintakehys ja pudotuskorostus. Moduuli lähettää tämän
+// Ikonipaneeli (Qonduit-isäntä, ItemPane): työpöydän ja säiliöikkunoiden ikonit, valinta, valintakehys ja pudotuskorostus. Moduuli lähettää tämän
 // `set_shell_qml`-viestillä (target iconpane, protokolla 13.6). Isäntä laskee asettelun ja hoitaa syötteet (klikkaus, raahaus, pudotus, vieritys, valikot);
 // tämä tiedosto vain piirtää. host.data: items [{key, x, y, name, icon (data-URL)}] (näkyvät ikonit asettelun koordinaateissa), itemsNonce, scrollY,
 // scrollbar {visible, x, w, h, thumbY, thumbH, hover, pressed} (Qt-palkki hoitaa syötteen, tämä piirtää), selected {avain: true}, dragActive, fileHover (avain tai ""), band {active, x, y, w, h} (paneelin koordinaatit), dropState (none | accept | deny), isRoot, onDark,

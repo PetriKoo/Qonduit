@@ -22,13 +22,13 @@ markup: fences
 :::
 
 <h2>Step 1 – Let the module hear the QML</h2>
-<p>The host passes on every QML event it does not understand itself. The Java library needs one method to receive them. This is an edit of the library, not of Studio: three small patches of <code>src/pkhost/client/HostUi.java</code>. (If you already applied the "taskbar window menu" edits of the companion guide, which contain the same method, skip these three.)</p>
+<p>The host passes on every QML event it does not understand itself. The Java library needs one method to receive them. This is an edit of the library, not of Studio: three small patches of <code>qonduit/java/src/qonduit/client/HostUi.java</code>. (If you already applied the "taskbar window menu" edits of the companion guide, which contain the same method, skip these three.)</p>
 {{patch hostui-event-import}}
 {{patch hostui-event-method}}
 {{patch hostui-event-dispatch}}
 
 <h2>Step 2 – The QML: <code>bar.qml</code></h2>
-<p>Create <code>src/pkhost/studio/bar.qml</code>. Ant packs everything under <code>src</code> that is not Java into the jar, so the file is found at run time next to the classes.</p>
+<p>Create <code>src/qonduit/studio/bar.qml</code>. Ant packs everything under <code>src</code> that is not Java into the jar, so the file is found at run time next to the classes.</p>
 {{stage 2 bar.qml qml}}
 <p>The things to notice:</p>
 <ul>

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-// Työpöydän taustakuva (PKHost-isäntä, Desktop): liukuväri hehkuineen tai kuva teeman (spec/theme.xml, luku 9) mukaan. Moduuli lähettää tämän `set_shell_qml`-viestillä
+// Työpöydän taustakuva (Qonduit-isäntä, Desktop): liukuväri hehkuineen tai kuva teeman (spec/theme.xml, luku 9) mukaan. Moduuli lähettää tämän `set_shell_qml`-viestillä
 // (target wallpaper, protokolla 13.6). host.data.wallpaper: type (gradient | image), mode (fill | fit | center | tile), from, to, glows [{x, y, radius, color}]
 // (x, y ja radius suhteessa ruudun leveyteen ja korkeuteen; säde suhteessa suurempaan sivuun), image (data-URL, kun type on image). Kuvan päälle ei piirretä hehkuja.
 // Läpinäkyvä hiirelle; ikkunat ja ikonit piirtyvät tämän päälle. Ilman tätä isäntä piirtää taustan itse.

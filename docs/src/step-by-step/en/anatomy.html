@@ -42,11 +42,11 @@ markup: fences
 <h2>What PKDesktop is made of</h2>
 <pre><code>  display manager ─▶ your session script ─▶ java -jar PKDesktop.jar --session
                                                   │ (one Java process starts and watches the host)
-                                                  ├─▶  <strong>pkhost</strong>  (C++/Qt 6 program)   = window manager + panel + desktop drawing
+                                                  ├─▶  <strong>qonduit-host</strong>  (C++/Qt 6 program)   = window manager + panel + desktop drawing
                                                   │        ▲  Unix socket, one JSON message per line
                                                   └─▶  <strong>SessionModule</strong> (Java, same JVM)   = all decisions: menus, rules, files, texts, QML
 </code></pre>
-<p><strong>PKHost</strong> (the host) is the fast, "dumb" part. It is an X11 window manager (it frames windows, handles focus, workspaces, hotkeys, the system tray and multiple monitors), and it draws the taskbar, menus, dialogs and icons. It contains no business logic: it shows what the socket tells it to show, and reports what the user did.</p>
+<p><strong>Qonduit</strong> (the host) is the fast, "dumb" part. It is an X11 window manager (it frames windows, handles focus, workspaces, hotkeys, the system tray and multiple monitors), and it draws the taskbar, menus, dialogs and icons. It contains no business logic: it shows what the socket tells it to show, and reports what the user did.</p>
 <p><strong>SessionModule</strong> and its helpers (Java) hold every decision: what is in the Start menu, what happens when you drop a file on the trash, which keys do what, what text appears. Even the <em>look</em> of the taskbar is a QML file that Java sends to the host.</p>
 ::: why
 That split is the central design rule: <em>the host is dumb, Java decides</em>. It is why you can change nearly everything by editing Java, XML or QML, and it is why this guide never asks you to touch C++. It also means a bug in a Java menu cannot crash the window manager that all your windows depend on.
@@ -72,11 +72,11 @@ That split is the central design rule: <em>the host is dumb, Java decides</em>. 
 <table>
 <tr><th>Path</th><th>What it is</th></tr>
 <tr><td><code>host/</code></td><td>the C++ host: window manager, drawing, tray, hotkeys (already complete)</td></tr>
-<tr><td><code>src/pkhost/app/SessionModule.java</code></td><td>the session: Start menu, desktop, autostart, power, hotkey actions</td></tr>
-<tr><td><code>src/pkhost/app/WmPolicy.java</code></td><td>the window-manager policy: key bindings, workspaces, layouts</td></tr>
-<tr><td><code>src/pkhost/app/AppEntries.java</code></td><td>reads <code>.desktop</code> files: menu, run, autostart</td></tr>
-<tr><td><code>src/pkhost/app/FolderDesktop.java</code></td><td>desktop icons, trash, disks, file operations</td></tr>
-<tr><td><code>src/pkhost/app/SessionTools.java</code></td><td>lock, suspend, volume, screenshot, notification daemon, polkit agent</td></tr>
+<tr><td><code>src/pkdesktop/app/SessionModule.java</code></td><td>the session: Start menu, desktop, autostart, power, hotkey actions</td></tr>
+<tr><td><code>src/pkdesktop/app/WmPolicy.java</code></td><td>the window-manager policy: key bindings, workspaces, layouts</td></tr>
+<tr><td><code>src/pkdesktop/app/AppEntries.java</code></td><td>reads <code>.desktop</code> files: menu, run, autostart</td></tr>
+<tr><td><code>src/pkdesktop/app/FolderDesktop.java</code></td><td>desktop icons, trash, disks, file operations</td></tr>
+<tr><td><code>src/pkdesktop/app/SessionTools.java</code></td><td>lock, suspend, volume, screenshot, notification daemon, polkit agent</td></tr>
 <tr><td><code>spec/</code></td><td>editable definitions: <code>keys.xml</code>, <code>windows.xml</code>, <code>theme.xml</code>, <code>strings.xml</code>, <code>screens.xml</code>, QML files</td></tr>
 <tr><td><code>packaging/pkdesktop-session</code></td><td>the project's own session script (you write your own in chapter 3, which is a good way to understand it)</td></tr>
 </table>

@@ -1,4 +1,4 @@
-package pkhost.app;
+package pkdesktop.app;
 
 import java.io.IOException;
 import java.nio.file.Files;

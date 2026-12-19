@@ -21,23 +21,23 @@
 (<code>qt6-declarative-dev</code>) and DBus. The Java target is 21 and no preview features are used.</p>
 
 <h2>Build and run</h2>
-<pre><code class="bash">ant jar                                       # Java + C++ host (cmake) -&gt; dist/PKDesktop.jar, host/build/pkhost
+<pre><code class="bash">ant jar                                       # Java + C++ host (cmake) -&gt; dist/PKDesktop.jar, qonduit/host/build/qonduit-host
 java -jar dist/PKDesktop.jar --windowed       # desktop in an ordinary window (for development)
 java -jar dist/PKDesktop.jar --session        # ordinary desktop session (no login)</code></pre>
 <p>In NetBeans, <strong>Run</strong> opens the desktop in a window and <strong>Build</strong> also builds the host. The host is found next to the jar
-(<code>host/build/pkhost</code>) or via the environment variable <code>PKHOST_BIN</code>.</p>
+(<code>qonduit/host/build/qonduit-host</code>) or via the environment variable <code>QONDUIT_BIN</code>.</p>
 
 <h2>Running your own module</h2>
 <p>Small demos are run separately while the host is already running:</p>
-<pre><code class="bash">java -cp dist/PKDesktop.jar pkhost.demo.HelloWorld</code></pre>
-<p>A started module gets the host's address from the environment variable <code>PKHOST_SOCKET</code>. You can also add your own programs to the Start menu
-with a file <code>~/.config/pkhost/modules/*.json</code>:</p>
+<pre><code class="bash">java -cp dist/PKDesktop.jar qonduit.demo.HelloWorld</code></pre>
+<p>A started module gets the host's address from the environment variable <code>QONDUIT_SOCKET</code>. You can also add your own programs to the Start menu
+with a file <code>~/.config/qonduit/modules/*.json</code>:</p>
 <pre><code class="json">{&quot;name&quot;:&quot;Inventory&quot;,&quot;command&quot;:[&quot;java&quot;,&quot;-jar&quot;,&quot;/path/inventory.jar&quot;],&quot;cwd&quot;:&quot;/path&quot;}</code></pre>
 
 <h2>Safe testing (read this!)</h2>
 <div class="note warn"><strong>Your own desktop may be PKDesktop.</strong> If you log in to a PKDesktop session, your development shell runs inside it. A wrong <code>pkill</code> ends your whole session – this has already happened once.</div>
 <ul>
-<li><strong>Do not kill processes by name</strong> (<code>pkill -x pkhost</code>, <code>pkill -f …</code>). Kill only a PID you started yourself (<code>$!</code>) and first check that it is <code>host/build/pkhost</code> and not <code>/usr/lib/pkdesktop/pkhost</code>.</li>
+<li><strong>Do not kill processes by name</strong> (<code>pkill -x qonduit-host</code>, <code>pkill -f …</code>). Kill only a PID you started yourself (<code>$!</code>) and first check that it is <code>qonduit/host/build/qonduit-host</code> and not <code>/usr/lib/pkdesktop/qonduit-host</code>.</li>
 <li>Start test hosts with a time limit: <code>timeout -s KILL 60 …</code>.</li>
 <li>Try things in <strong>Xephyr</strong> (a nested X server), not on your real display. The tests use a persistent instance <code>:77</code> (<code>PKTEST_DISPLAY</code>) – do not close it between tests.</li>
 <li>Do not touch the real <code>~/.pkdesktop</code> folder: use <code>--users-dir /tmp/pkxyz</code> or <code>--file test.xml</code> and temporary <code>HOME</code>/<code>XDG_*</code> folders.</li>
@@ -51,7 +51,7 @@ with a file <code>~/.config/pkhost/modules/*.json</code>:</p>
 <li>A QML load error falls back <em>silently</em> to the default – look at stderr and <code>onQmlError</code>.</li>
 <li>Memory errors: build the host with AddressSanitizer in your own /tmp folder (<code>cmake -DCMAKE_CXX_FLAGS=-fsanitize=address</code>).</li>
 </ul>
-<div class="note warn"><strong>Test with the right binary.</strong> If <code>PKHOST_BIN</code> in your shell points to the installed <code>/usr/lib/pkdesktop/pkhost</code>, tests run the old host instead of your changes. Run tests as <code>PKHOST_BIN=$PWD/host/build/pkhost python3 host/tests/…</code>.</div>
+<div class="note warn"><strong>Test with the right binary.</strong> If <code>QONDUIT_BIN</code> in your shell points to the installed <code>/usr/lib/pkdesktop/qonduit-host</code>, tests run the old host instead of your changes. Run tests as <code>QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host python3 qonduit/host/tests/…</code>.</div>
 <div class="pager"><a href="architecture.html">← Architecture</a><a href="first-module.html">First module →</a></div>
 </main>
 </div>

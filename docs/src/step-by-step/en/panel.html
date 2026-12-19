@@ -29,7 +29,7 @@ markup: fences
 ```
 <p>The panel has two kinds of input: the host's data (windows, workspaces, tray, colors) and the module's data (<code>setShellQml</code>); and two kinds of output: events the host understands itself, and <strong>every other event</strong>, which the host passes on to the Java module that supplied the QML. That last rule is what makes your own widgets possible without touching C++: QML sends <code>host.send("launch", {id: "firefox"})</code>, the host does not know <code>launch</code>, so Java receives it as <code>shell_qml_event</code>.</p>
 ::: why
-Why can QML not just run a program or read a file? Because the QML sandbox forbids it (no file access, no network, no process start - chapter 13 of <code>spec/host-protocol.md</code>). A panel widget is "show these numbers, report this click", and Java does everything else: read <code>/sys</code>, run <code>wpctl</code>, start programs. The sandbox also means a QML file you download cannot harm you.
+Why can QML not just run a program or read a file? Because the QML sandbox forbids it (no file access, no network, no process start - chapter 13 of <code>qonduit/protocol.md</code>). A panel widget is "show these numbers, report this click", and Java does everything else: read <code>/sys</code>, run <code>wpctl</code>, start programs. The sandbox also means a QML file you download cannot harm you.
 :::
 
 <h2>Step 1 – Read the panel file</h2>

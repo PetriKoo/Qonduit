@@ -18,7 +18,7 @@ lead: Typical wishes and where to solve them.
 <tr><td>a new hotkey</td><td><code>spec/keys.xml</code> (<code>launch COMMAND</code> is often enough)</td></tr>
 <tr><td>the contents of a folder to come from disk</td><td>see <code>FolderDesktop</code> and <code>onContainerOpen</code> as a model</td></tr>
 <tr><td>a new action in session mode (e.g. a power menu)</td><td><code>SessionModule</code>, <code>SessionTools</code>, <code>keys-session.xml</code></td></tr>
-<tr><td>something the protocol cannot do</td><td>a protocol extension – record it first in <code>spec/host-protocol.md</code>, only then C++ (and bump the version)</td></tr>
+<tr><td>something the protocol cannot do</td><td>a protocol extension – record it first in <code>qonduit/protocol.md</code>, only then C++ (and bump the version)</td></tr>
 </table>
 
 <h2>Recipe: a "Note" type with an icon and a menu action</h2>
@@ -31,9 +31,9 @@ lead: Typical wishes and where to solve them.
 
 <h2>Recipe: your own small tool (a new module)</h2>
 <ol>
-<li>Copy <code>HelloWorld.java</code> into the folder <code>src/pkhost/demo/</code> (or into a package of your own).</li>
+<li>Copy <code>HelloWorld.java</code> into the folder <code>qonduit/java/src/qonduit/demo/</code> (or into a package of your own).</li>
 <li>Build the view with <code>Ui.*</code> components or <code>Ui.qml(…)</code>.</li>
-<li>Register it in the Start menu: <code>~/.config/pkhost/modules/mine.json</code> (<a href="environment.html">page 2</a>).</li>
+<li>Register it in the Start menu: <code>~/.config/qonduit/modules/mine.json</code> (<a href="environment.html">page 2</a>).</li>
 <li>Write a test following <code>test_hello.py</code>.</li>
 </ol>
 
@@ -52,7 +52,7 @@ lead: Typical wishes and where to solve them.
 <h2>Further reading</h2>
 <ul>
 <li><code>spec/SPEC.md</code> – the idea of the program and the type description</li>
-<li><code>spec/host-protocol.md</code> – the whole host protocol (chapters: 3 windows, 7 object desktop, 9 theme, 10 menus, 12 window management, 13 QML, 14 taskbar window menu)</li>
-<li><code>host/README.md</code> – the structure of the host source code and the tests</li>
+<li><code>qonduit/protocol.md</code> – the whole host protocol (chapters: 3 windows, 7 object desktop, 9 theme, 10 menus, 12 window management, 13 QML, 14 taskbar window menu)</li>
+<li><code>qonduit/host/README.md</code> – the structure of the host source code and the tests</li>
 <li><code>CLAUDE.md</code> – the project's working instructions</li>
 </ul>

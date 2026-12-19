@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Muiden ohjelmien (X11) ikkunoiden säännöt. PKDesktop-moduuli lähettää nämä isännälle käynnistyessään (wm_set_rules,
-  spec/host-protocol.md luku 12.3); isäntä soveltaa niitä heti, kun ikkuna avautuu. Säännöt luetaan ylhäältä alas, ja
+  qonduit/protocol.md luku 12.3); isäntä soveltaa niitä heti, kun ikkuna avautuu. Säännöt luetaan ylhäältä alas, ja
   jokaisen ominaisuuden (place, x/y, width/height, state, decorated, taskbar) määrää ensimmäinen sitä asettava osuva sääntö.
 
   Ehdot: class (WM_CLASS, esim. XTerm tai firefox), title_contains (otsikko sisältää), type (normal | dialog | splash | notification).

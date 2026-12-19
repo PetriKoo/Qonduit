@@ -8,23 +8,23 @@ lead: Rakentaminen, käynnistys ja – tärkeimpänä – turvallinen testaus.
 (<code>qt6-declarative-dev</code>) ja DBus. Java-kohde on 21, eikä preview-ominaisuuksia käytetä.</p>
 
 <h2>Rakennus ja käynnistys</h2>
-<pre><code class="bash">ant jar                                       # Java + C++-isäntä (cmake) -&gt; dist/PKDesktop.jar, host/build/pkhost
+<pre><code class="bash">ant jar                                       # Java + C++-isäntä (cmake) -&gt; dist/PKDesktop.jar, qonduit/host/build/qonduit-host
 java -jar dist/PKDesktop.jar --windowed       # työpöytä tavalliseen ikkunaan (kehitykseen)
 java -jar dist/PKDesktop.jar --session        # tavallinen työpöytäistunto (ei kirjautumista)</code></pre>
 <p>NetBeansissa <strong>Run</strong> avaa työpöydän ikkunaan ja <strong>Build</strong> rakentaa myös isännän. Isäntä löytyy jarin vierestä
-(<code>host/build/pkhost</code>) tai ympäristömuuttujalla <code>PKHOST_BIN</code>.</p>
+(<code>qonduit/host/build/qonduit-host</code>) tai ympäristömuuttujalla <code>QONDUIT_BIN</code>.</p>
 
 <h2>Oma moduuli ajoon</h2>
 <p>Pienet demot ajetaan erikseen, kun isäntä on jo käynnissä:</p>
-<pre><code class="bash">java -cp dist/PKDesktop.jar pkhost.demo.HelloWorld</code></pre>
-<p>Käynnistetty moduuli saa isännän osoitteen ympäristömuuttujasta <code>PKHOST_SOCKET</code>. Omia ohjelmia saa myös Käynnistä-valikkoon
-tiedostolla <code>~/.config/pkhost/modules/*.json</code>:</p>
+<pre><code class="bash">java -cp dist/PKDesktop.jar qonduit.demo.HelloWorld</code></pre>
+<p>Käynnistetty moduuli saa isännän osoitteen ympäristömuuttujasta <code>QONDUIT_SOCKET</code>. Omia ohjelmia saa myös Käynnistä-valikkoon
+tiedostolla <code>~/.config/qonduit/modules/*.json</code>:</p>
 <pre><code class="json">{&quot;name&quot;:&quot;Varasto&quot;,&quot;command&quot;:[&quot;java&quot;,&quot;-jar&quot;,&quot;/polku/varasto.jar&quot;],&quot;cwd&quot;:&quot;/polku&quot;}</code></pre>
 
 <h2>Turvallinen testaus (lue tämä!)</h2>
 <div class="note warn"><strong>Oma työpöytäsi saattaa olla PKDesktop.</strong> Jos kirjaudut PKDesktop-istuntoon, kehitysshellisi ajaa sen sisällä. Väärä <code>pkill</code> lopettaa koko istuntosi – niin on jo kerran käynyt.</div>
 <ul>
-<li><strong>Älä tapa prosesseja nimellä</strong> (<code>pkill -x pkhost</code>, <code>pkill -f …</code>). Tapa vain itse käynnistämäsi PID (<code>$!</code>) ja tarkista ensin, että se on <code>host/build/pkhost</code> eikä <code>/usr/lib/pkdesktop/pkhost</code>.</li>
+<li><strong>Älä tapa prosesseja nimellä</strong> (<code>pkill -x qonduit-host</code>, <code>pkill -f …</code>). Tapa vain itse käynnistämäsi PID (<code>$!</code>) ja tarkista ensin, että se on <code>qonduit/host/build/qonduit-host</code> eikä <code>/usr/lib/pkdesktop/qonduit-host</code>.</li>
 <li>Käynnistä testi-isännät aikarajalla: <code>timeout -s KILL 60 …</code>.</li>
 <li>Kokeile <strong>Xephyrissä</strong> (sisäkkäinen X-palvelin), älä oikealla näytöllä. Testit käyttävät pysyvää instanssia <code>:77</code> (<code>PKTEST_DISPLAY</code>) – älä sulje sitä testien välillä.</li>
 <li>Älä kosketa oikeaa <code>~/.pkdesktop</code>-kansiota: käytä <code>--users-dir /tmp/pkxyz</code> tai <code>--file testi.xml</code> ja väliaikaisia <code>HOME</code>/<code>XDG_*</code>-kansioita.</li>

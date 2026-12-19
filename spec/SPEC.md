@@ -12,7 +12,7 @@ Tiedostot tässä kansiossa:
 | `types.xml` | tyyppimääritykset (ohjelman sovelluskohtainen osa) |
 | `demo.xml` | esimerkkityöpöytä, kun tallennettua ei ole |
 | `icons/` | tyyppien ikonikuvat |
-| `host-protocol.md` | PKHost-isännän ja moduulien protokolla (C++/Qt-isäntä, `host/`) |
+| [`../qonduit/protocol.md`](../qonduit/protocol.md) | Qonduit-isännän ja moduulien protokolla (C++/Qt-isäntä `qonduit/host/`; Qonduit on oma projektinsa) |
 | `logo.png`, `logo-mark.png` | logo (merkki + nimi, tummalle taustalle) ja pelkkä merkki |
 | `conformance.xml` | kielestä riippumattomat testitapaukset |
 
@@ -78,7 +78,7 @@ samasta kehyksestä.
   poistaa olion säiliöstään (sisältö poistuu mukana).
 
 ### 2.5 Kenttälomake
-Lomake on tämän luvun mukaan **QML-näkymä** PKHost-toteutuksessa (`spec/qml/form.qml`, `FormUi`); käyttäytyminen on kieliriippumatonta:
+Lomake on tämän luvun mukaan **QML-näkymä** Qonduit-toteutuksessa (`spec/qml/form.qml`, `FormUi`); käyttäytyminen on kieliriippumatonta:
 - Kenttä riviksi: nimi, arvo ja kentän lajin mukainen muokkain (2.5.2); vierityslista, Tab siirtää kentästä toiseen, Enter seuraavaan.
 - Muokkaus kirjoitetaan olioon ja tallennetaan heti (viiveellä < 0,2 s ja kohdistuksen poistuessa); lomake näyttää hetken "Tallennettu".
 - **Kumoa/tee uudelleen** (Ctrl+Z, Ctrl+Shift+Z) ja leikkaa/kopioi/liitä-valikko (oikea painike) kuuluvat jokaiseen tekstikenttään.
@@ -140,8 +140,8 @@ Käynnistys etenee vaiheittain samassa ikkunassa:
 3. **Tervetuloruutu**: musta tausta, merkki ja teksti *Tervetuloa, `<tunnus>`* (noin 1,7 s, ohitettavissa).
 4. **Työpöytä** (2.8).
 
-> PKHost-isännässä sama käynnistys ja kirjautuminen toimii niin, että moduuli rakentaa ruudut isännän täysruudun
-> näkymistä ja tarkistaa tunnukset itse (`host-protocol.md` luku 8, tekstit `screens.xml`); käyttäytyminen (tervetuloruutu, viive väärän salasanan jälkeen, luontitila
+> Qonduit-isännässä sama käynnistys ja kirjautuminen toimii niin, että moduuli rakentaa ruudut isännän täysruudun
+> näkymistä ja tarkistaa tunnukset itse (`qonduit/protocol.md` luku 8, tekstit `screens.xml`); käyttäytyminen (tervetuloruutu, viive väärän salasanan jälkeen, luontitila
 > ensimmäisellä käynnistyksellä, uloskirjautuminen valikosta) on tässä luvussa kuvattu.
 
 ### 2.8 Työpöytäympäristön ulkoasu
@@ -369,8 +369,8 @@ Vertailu on tarkka merkkijonovertailu.
 ## 8. Java-toteutuksen kartta
 
 Vertailutoteutus koostuu UI-riippumattomasta **moottorista** (Java), joka toteuttaa tämän määrittelyn säännöt, ja
-**PKHost**-isännästä (C++/Qt), joka piirtää käyttöliittymän (luvut 2.1–2.8). Niiden välinen protokolla on
-`host-protocol.md`. Aiempi Java/Swing-käyttöliittymä on poistettu.
+**Qonduit**-isännästä (C++/Qt), joka piirtää käyttöliittymän (luvut 2.1–2.8). Niiden välinen protokolla on
+`qonduit/protocol.md`. Aiempi Java/Swing-käyttöliittymä on poistettu.
 
 | Käsite | Toteutus |
 |---|---|
@@ -382,9 +382,9 @@ Vertailutoteutus koostuu UI-riippumattomasta **moottorista** (Java), joka toteut
 | tallennus (luku 5) | `DesktopStorage` |
 | käyttäjät, salasanat (5.1) | `UserStore` |
 | tiedostojen haku (`spec/`) | `SpecFiles` |
-| speksimoottori isännän päällä: pudotukset, kysymykset, yhteenvedot, lomake, kirjautuminen, käyttäjäkohtaiset työpöydät | `src/pkhost/app/PKDesktopModule`, `DropRunner` |
+| speksimoottori isännän päällä: pudotukset, kysymykset, yhteenvedot, lomake, kirjautuminen, käyttäjäkohtaiset työpöydät | `src/pkdesktop/app/PKDesktopModule`, `DropRunner` |
 | käynnistys (isäntä + moduuli) | `src/pkdesktop/PKDesktop` |
-| kirjautumis- ja tervetuloruutu (2.7): sisältö ja tekstit | `src/pkhost/app/LoginUi`, `spec/screens.xml` |
+| kirjautumis- ja tervetuloruutu (2.7): sisältö ja tekstit | `src/pkdesktop/app/LoginUi`, `spec/screens.xml` |
 | täysruudun näkymien piirto, käynnistyslogo, työpöytäympäristö (2.8), ikonit, ikkunat, raahaus (2.1–2.4) | `host/` (C++/Qt) |
-| moduulirajapinta Javalle | `src/pkhost/client/` |
-| testit | `test/pkdesktop/ConformanceTest`, `UserStoreTest`; `host/tests/` |
+| moduulirajapinta Javalle | `qonduit/java/src/qonduit/client/` |
+| testit | `test/pkdesktop/ConformanceTest`, `UserStoreTest`; `qonduit/host/tests/` |

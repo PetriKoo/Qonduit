@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Qonduit: Qt-isäntä (host/, C++), protokolla (protocol.md) ja Java-asiakas (java/src, paketti qonduit.client).
+  ant jar     Java-asiakas ja esimerkit: java/dist/qonduit.jar
+  ant host    C++/Qt-isäntä: host/build/qonduit-host (vaatii Qt 6:n ja CMaken; puuttuessaan vain varoittaa)
+  ant all     molemmat (oletus)
+  ant clean   poistaa Java-käännöksen (isännän cmake-kansio jää)
+-->
+<project name="Qonduit" default="all" basedir=".">
+
+    <property name="java.release" value="21"/>
+    <property name="java.src" location="java/src"/>
+    <property name="java.classes" location="java/build/classes"/>
+    <property name="java.jar" location="java/dist/qonduit.jar"/>
+    <property name="host.dir" location="host"/>
+    <property name="host.build" location="host/build"/>
+
+    <target name="all" depends="jar,host" description="Java-asiakas ja isäntä"/>
+
+    <target name="jar" description="Java-asiakas ja esimerkit (java/dist/qonduit.jar)">
+        <mkdir dir="${java.classes}"/>
+        <javac srcdir="${java.src}" destdir="${java.classes}" release="${java.release}" encoding="UTF-8"
+               includeantruntime="false" debug="true">
+            <compilerarg value="-Xlint:-options"/>
+        </javac>
+        <copy todir="${java.classes}">
+            <fileset dir="${java.src}" excludes="**/*.java"/>
+        </copy>
+        <copy file="VERSION" tofile="${java.classes}/qonduit/VERSION"/>
+        <mkdir dir="java/dist"/>
+        <jar destfile="${java.jar}" basedir="${java.classes}"/>
+    </target>
+
+    <target name="clean" description="Poistaa Java-käännöksen">
+        <delete dir="java/build"/>
+        <delete dir="java/dist"/>
+    </target>
+
+    <!-- C++/Qt-isäntä -->
+    <target name="-host-check">
+        <available file="${host.build}/CMakeCache.txt" property="host.configured"/>
+    </target>
+
+    <target name="-host-configure" depends="-host-check" unless="host.configured">
+        <exec executable="cmake" failonerror="false" failifexecutionfails="false" resultproperty="host.cfg">
+            <arg line="-S '${host.dir}' -B '${host.build}' -G Ninja -DCMAKE_BUILD_TYPE=Release"/>
+        </exec>
+        <condition property="host.cfg.failed">
+            <and>
+                <isset property="host.cfg"/>
+                <not><equals arg1="${host.cfg}" arg2="0"/></not>
+            </and>
+        </condition>
+    </target>
+
+    <!-- Ninja puuttuu: yritetään CMaken oletusgeneraattorilla -->
+    <target name="-host-configure-fallback" depends="-host-configure" if="host.cfg.failed">
+        <delete dir="${host.build}"/>
+        <exec executable="cmake" failonerror="false" failifexecutionfails="false">
+            <arg line="-S '${host.dir}' -B '${host.build}' -DCMAKE_BUILD_TYPE=Release"/>
+        </exec>
+    </target>
+
+    <target name="host" depends="-host-configure-fallback" description="C++/Qt-isäntä (host/build/qonduit-host)">
+        <exec executable="cmake" failonerror="false" failifexecutionfails="false">
+            <arg line="--build '${host.build}'"/>
+        </exec>
+        <available file="${host.build}/qonduit-host" property="host.built"/>
+        <antcall target="-host-warn"/>
+    </target>
+
+    <target name="-host-warn" unless="host.built">
+        <echo level="warning">Qonduit-isäntää ei rakennettu. Asenna Qt 6 (Widgets, Network, Sql, Qml, Quick), CMake ja g++ ja aja: ant host</echo>
+    </target>
+
+</project>

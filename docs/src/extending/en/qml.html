@@ -8,7 +8,7 @@ login, forms, dialogs, the taskbar, the Start menu, the icon pane and window fra
 <code>spec/qml/</code> that can be edited without C++.</p>
 
 <h2>A complete example</h2>
-<p>Based on <code>pkhost.demo.QmlDemo</code>:</p>
+<p>Based on <code>qonduit.demo.QmlDemo</code>:</p>
 <pre><code class="java">static final String QML = &quot;&quot;&quot;
         import QtQuick
         import QtQuick.Controls
@@ -50,7 +50,7 @@ w.onQmlError( &quot;ui&quot;, msg -&gt; System.err.println( &quot;QML error: &qu
 <li>Allowed imports: <code>QtQuick</code>, <code>QtQuick.Controls</code>, <code>QtQuick.Layouts</code>, <code>QtQuick.Shapes</code>, <code>QtQml</code>, <code>QtQml.Models</code>. Other imports, file imports and <code>pragma</code> are rejected.</li>
 <li>Forbidden: <code>XMLHttpRequest</code>, <code>createQmlObject</code>, <code>createComponent</code>, <code>Qt.include</code>, <code>openUrlExternally</code>, <code>WorkerScript</code>, <code>LocalStorage</code>, <code>eval(</code>, <code>Function(</code>.</li>
 <li>The network is blocked. Images only from <code>data:</code> or <code>qrc:</code> addresses – <code>file:</code> does not work. That is why e.g. the logo is passed as data (a <code>data:</code> URL).</li>
-<li>The source is at most 256 kB. Rendering is software rendering by default (works in Xephyr); <code>PKHOST_QML_GL=1</code> uses the GPU.</li>
+<li>The source is at most 256 kB. Rendering is software rendering by default (works in Xephyr); <code>QONDUIT_QML_GL=1</code> uses the GPU.</li>
 </ul>
 
 <h2>A new view for PKDesktop: workflow</h2>

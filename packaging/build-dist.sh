@@ -12,7 +12,7 @@ case "$WHAT" in tar|deb|all) ;; *) echo "Käyttö: $0 [tar|deb|all]" >&2; exit 2
 VERSION="$(tr -d '[:space:]' < VERSION)"
 ARCH="$(dpkg --print-architecture 2>/dev/null || uname -m)"
 JAR="dist/PKDesktop.jar"
-HOST="host/build/pkhost"
+HOST="qonduit/host/build/qonduit-host"
 OUT="dist"
 
 [ -f "$JAR" ]  || { echo "build-dist: $JAR puuttuu. Aja ensin: ant jar" >&2; exit 1; }
@@ -30,11 +30,11 @@ install -m 755 packaging/pkdesktop-session "$STAGE/bin/pkdesktop-session"
 install -m 755 packaging/pkdesktop-probe       "$STAGE/bin/pkdesktop-probe"
 install -m 755 packaging/pkdesktop-trace-merge "$STAGE/bin/pkdesktop-trace-merge"
 install -d "$STAGE/share/pkdesktop/tools"
-install -m 644 host/tools/trace-merge.py       "$STAGE/share/pkdesktop/tools/trace-merge.py"
+install -m 644 qonduit/host/tools/trace-merge.py       "$STAGE/share/pkdesktop/tools/trace-merge.py"
 install -m 644 "$JAR"                      "$STAGE/share/pkdesktop/PKDesktop.jar"
-install -m 755 "$HOST"                     "$STAGE/lib/pkdesktop/pkhost"
-strip --strip-unneeded "$STAGE/lib/pkdesktop/pkhost" 2>/dev/null || true
-install -m 755 host/build/pkprobe          "$STAGE/lib/pkdesktop/pkprobe"
+install -m 755 "$HOST"                     "$STAGE/lib/pkdesktop/qonduit-host"
+strip --strip-unneeded "$STAGE/lib/pkdesktop/qonduit-host" 2>/dev/null || true
+install -m 755 qonduit/host/build/pkprobe          "$STAGE/lib/pkdesktop/pkprobe"
 strip --strip-unneeded "$STAGE/lib/pkdesktop/pkprobe" 2>/dev/null || true
 cp -r spec "$STAGE/share/pkdesktop/spec"
 install -m 644 packaging/picom.conf "$STAGE/share/pkdesktop/picom.conf"
@@ -75,7 +75,7 @@ if [ "$WHAT" = deb ] || [ "$WHAT" = all ]; then
     # Qt- ja C-kirjastojen riippuvuudet isäntäohjelmasta (dpkg-shlibdeps tarvitsee debian/control-tiedoston)
     mkdir -p "$WORK/shl/debian"
     printf 'Source: pkdesktop\n\nPackage: pkdesktop\nArchitecture: any\n' > "$WORK/shl/debian/control"
-    SHLIBS="$(cd "$WORK/shl" && dpkg-shlibdeps -O "$DEB_DIR/usr/lib/pkdesktop/pkhost" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')"
+    SHLIBS="$(cd "$WORK/shl" && dpkg-shlibdeps -O "$DEB_DIR/usr/lib/pkdesktop/qonduit-host" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')"
     [ -n "$SHLIBS" ] || { echo "build-dist: riippuvuuksia ei saatu selville (dpkg-shlibdeps)" >&2; exit 1; }
     # Ajonaikaisesti ladattavat osat eivät näy kirjastoriippuvuuksissa: Qt:n SQLite-ajuri, QML-moduulit (QML-komponentti) ja Java
     DEPENDS="$SHLIBS, libqt6sql6-sqlite, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-shapes, qml6-module-qtquick-templates, qml6-module-qtquick-window, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, default-jre-headless (>= 2:1.21) | java-runtime-headless (>= 21)"

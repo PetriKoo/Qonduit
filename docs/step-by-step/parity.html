@@ -117,7 +117,7 @@
 <table>
 <tr><th>Kind</th><th>Examples</th><th>Effort</th></tr>
 <tr><td><strong>Java and QML only</strong></td><td>calendar, system monitors, keyboard layout indicator, wallpaper slideshow, a settings window, graceful logout, Favorites in the Start menu</td><td>an afternoon each, using the patterns of chapters 7 and 8</td></tr>
-<tr><td><strong>A small host mechanism, then Java</strong></td><td>"not responding" detection, Alt+Tab popup, shade, always on bottom, panel position</td><td>a C++ change in <code>host/</code> (a new command or event), documented first in <code>spec/host-protocol.md</code>, then the Java code that uses it</td></tr>
+<tr><td><strong>A small host mechanism, then Java</strong></td><td>"not responding" detection, Alt+Tab popup, shade, always on bottom, panel position</td><td>a C++ change in <code>host/</code> (a new command or event), documented first in <code>qonduit/protocol.md</code>, then the Java code that uses it</td></tr>
 <tr><td><strong>A policy choice</strong></td><td>focus follows mouse, Openbox themes</td><td>a design decision before any code</td></tr>
 </table>
 <div class="why">This split is the architecture again. Anything that is "what should happen" is Java or QML and cheap to change. Anything that needs <em>X11 power</em> the host does not yet expose (a new window state, a mouse grab) needs the host to offer a new mechanism first. The two always change in this order: protocol document, host, Java.</div>

@@ -28,9 +28,9 @@ META = re.compile(r"\A<!--meta\n(.*?)\n-->\n", re.S)
 
 
 def stage_file(guide_dir, n, name):
-    """Path of FILE (under src/pkhost/studio) as of stage n: the latest stage <= n that contains it; None when there is none."""
+    """Path of FILE (under src/qonduit/studio) as of stage n: the latest stage <= n that contains it; None when there is none."""
     for k in range(n, 0, -1):
-        p = os.path.join(guide_dir, "code", "stage%d" % k, "src", "pkhost", "studio", name)
+        p = os.path.join(guide_dir, "code", "stage%d" % k, "src", "qonduit", "studio", name)
         if os.path.exists(p):
             return p, k
     return None, 0
@@ -62,7 +62,7 @@ def expand(text, guide_dir):
       ::: tip|warn|rule|why  a note box (why = the reason behind a step); a line with only ::: ends it; the content is HTML
       {{include FILE LANG}}  a code block with the contents of docs/src/<guide>/code/FILE
       {{patch NAME}}         an edit from docs/src/<guide>/code/patches.py (PATCHES, QML_PATCHES or STAGE_PATCHES), shown as a find/replace or insert
-      {{stage N FILE LANG}}  the whole file docs/src/<guide>/code/stageK/src/pkhost/studio/FILE as it is at stage N (K = the latest stage <= N that has it)
+      {{stage N FILE LANG}}  the whole file docs/src/<guide>/code/stageK/src/qonduit/studio/FILE as it is at stage N (K = the latest stage <= N that has it)
       {{diff N FILE LANG}}   what stage N changed in FILE compared with the version before it (a unified diff, + and - lines colored)
     """
     blocks = []

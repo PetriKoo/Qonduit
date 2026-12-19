@@ -31,7 +31,7 @@
 <tr><td>uuden pikanäppäimen</td><td><code>spec/keys.xml</code> (<code>launch KOMENTO</code> riittää usein)</td></tr>
 <tr><td>että kansion sisältö tulee levyltä</td><td>mallina <code>FolderDesktop</code> ja <code>onContainerOpen</code></td></tr>
 <tr><td>uuden toiminnon istuntotilaan (esim. virtavalikko)</td><td><code>SessionModule</code>, <code>SessionTools</code>, <code>keys-session.xml</code></td></tr>
-<tr><td>jotain, mitä protokolla ei osaa</td><td>protokollan laajennus – kirjaa ensin <code>spec/host-protocol.md</code>:hen, vasta sitten C++ (ja kasvata versiota)</td></tr>
+<tr><td>jotain, mitä protokolla ei osaa</td><td>protokollan laajennus – kirjaa ensin <code>qonduit/protocol.md</code>:hen, vasta sitten C++ (ja kasvata versiota)</td></tr>
 </table>
 
 <h2>Resepti: ”Muistiinpano”-tyyppi kuvakkeella ja valikon toiminnolla</h2>
@@ -44,9 +44,9 @@
 
 <h2>Resepti: oma pieni työkalu (uusi moduuli)</h2>
 <ol>
-<li>Kopioi <code>HelloWorld.java</code> kansioon <code>src/pkhost/demo/</code> (tai omaan pakettiin).</li>
+<li>Kopioi <code>HelloWorld.java</code> kansioon <code>qonduit/java/src/qonduit/demo/</code> (tai omaan pakettiin).</li>
 <li>Rakenna näkymä <code>Ui.*</code>-komponenteilla tai <code>Ui.qml(…)</code>.</li>
-<li>Rekisteröi Käynnistä-valikkoon: <code>~/.config/pkhost/modules/oma.json</code> (<a href="ymparisto.html">sivu 2</a>).</li>
+<li>Rekisteröi Käynnistä-valikkoon: <code>~/.config/qonduit/modules/oma.json</code> (<a href="ymparisto.html">sivu 2</a>).</li>
 <li>Kirjoita testi <code>test_hello.py</code>:n mallilla.</li>
 </ol>
 
@@ -65,8 +65,8 @@
 <h2>Lisälukemista</h2>
 <ul>
 <li><code>spec/SPEC.md</code> – ohjelman idea ja tyyppien kuvaus</li>
-<li><code>spec/host-protocol.md</code> – koko isäntäprotokolla (luvut: 3 ikkunat, 7 oliotyöpöytä, 9 teema, 10 valikot, 12 ikkunanhallinta, 13 QML)</li>
-<li><code>host/README.md</code> – isännän lähdekoodin rakenne ja testit</li>
+<li><code>qonduit/protocol.md</code> – koko isäntäprotokolla (luvut: 3 ikkunat, 7 oliotyöpöytä, 9 teema, 10 valikot, 12 ikkunanhallinta, 13 QML)</li>
+<li><code>qonduit/host/README.md</code> – isännän lähdekoodin rakenne ja testit</li>
 <li><code>CLAUDE.md</code> – projektin työohjeet</li>
 </ul>
 <div class="pager"><a href="testaus.html">← Testaus</a><span></span></div>

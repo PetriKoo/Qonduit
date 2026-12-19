@@ -6,7 +6,7 @@ LOGDIR="${XDG_CACHE_HOME:-$HOME/.cache}/pkdesktop"
 mkdir -p "$LOGDIR"
 command -v xsetroot >/dev/null 2>&1 && xsetroot -cursor_name left_ptr -solid black
 export QT_QPA_PLATFORM=xcb
-# Ikkunanhallinnan vianetsintäloki on oletuksena pois; käynnistä pkhost ympäristömuuttujalla PKHOST_WM_TRACE=1 -> ~/.cache/pkdesktop/wm-trace.log
+# Ikkunanhallinnan vianetsintäloki on oletuksena pois; käynnistä qonduit-host ympäristömuuttujalla QONDUIT_WM_TRACE=1 -> ~/.cache/pkdesktop/wm-trace.log
 LOG="$LOGDIR/session.log"
 # Koostaja (picom): varjot, pyöristetyt kulmat, häivytys ja sumennus ohjelmien ikkunoille. Käynnistetään vain, jos picom on asennettu
 # eikä sitä ole kielletty (PKDESKTOP_NO_COMPOSITOR=1 tai tiedosto ~/.config/pkdesktop/no-compositor). Asetukset: ~/.config/pkdesktop/picom.conf

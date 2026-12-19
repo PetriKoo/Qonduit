@@ -5,12 +5,12 @@ lead: A test for every feature: without a display, against the real host.
 -->
 <h2>Running</h2>
 <pre><code class="bash">ant jar                                                      # module and launcher tests need the jar
-python3 host/tests/run_all.py -j 4 --retries 1               # all host and Java tests with a summary
-python3 host/tests/run_all.py menus qml                      # only the selected ones (name parts)
-python3 host/tests/test_hello.py                             # a single test</code></pre>
+python3 qonduit/host/tests/run_all.py -j 4 --retries 1               # all host and Java tests with a summary
+python3 qonduit/host/tests/run_all.py menus qml                      # only the selected ones (name parts)
+python3 qonduit/host/tests/test_hello.py                             # a single test</code></pre>
 <p>X11 tests are always run in series on the persistent Xephyr instance <code>:77</code>; the others run without a display. The Java engine's tests
 (<code>test/pkdesktop</code>: <code>ConformanceTest</code>, <code>UserStoreTest</code>, <code>SessionTest</code>) are part of the same run.</p>
-<div class="note warn"><strong>Use the right host binary:</strong> <code>PKHOST_BIN=$PWD/host/build/pkhost python3 host/tests/…</code> – see <a href='environment.html'>page 2</a>.</div>
+<div class="note warn"><strong>Use the right host binary:</strong> <code>QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host python3 qonduit/host/tests/…</code> – see <a href='environment.html'>page 2</a>.</div>
 
 <h2>How a test works</h2>
 <p>The tests are Python scripts. They start the <strong>real host</strong> without a display (offscreen) with the option <code>--allow-debug</code> and talk to it over the socket.
@@ -27,15 +27,15 @@ JAR = os.path.join(ROOT, &quot;dist&quot;, &quot;PKDesktop.jar&quot;)
 
 def main():
     with running_host() as (sock, cache, run):
-        mod = subprocess.Popen([&quot;java&quot;, &quot;-Djava.awt.headless=true&quot;, &quot;-cp&quot;, JAR, &quot;pkhost.demo.HelloWorld&quot;],
-                               env=dict(os.environ, PKHOST_SOCKET=sock))
+        mod = subprocess.Popen([&quot;java&quot;, &quot;-Djava.awt.headless=true&quot;, &quot;-cp&quot;, JAR, &quot;qonduit.demo.HelloWorld&quot;],
+                               env=dict(os.environ, QONDUIT_SOCKET=sock))
         c = Client(sock)
         me = c.hello(&quot;test&quot;)[&quot;client_id&quot;]
         # ... wait for the window with the debug_state command, click with debug_click,
         # read the texts with debug_widgets and check: check(condition, &quot;description&quot;, info)</code></pre>
 <p>Copy the closest existing test as a starting point: <code>test_hello.py</code> (window), <code>test_objects.py</code> (object API), <code>test_qml.py</code> (QML),
 <code>test_menus.py</code> (menus), <code>test_wm.py</code> (window management), <code>test_session.py</code> (session, temporary HOME).
-The helper functions are in <code>host/tests/testlib.py</code> (login: <code>login_do</code>; dialogs: <code>dialog_answer</code>, <code>dialog_press</code>).</p>
+The helper functions are in <code>qonduit/host/tests/testlib.py</code> (login: <code>login_do</code>; dialogs: <code>dialog_answer</code>, <code>dialog_press</code>).</p>
 
 <h2>What to test after which change</h2>
 <table>

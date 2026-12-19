@@ -1,6 +1,6 @@
 import QtQuick
 
-// Säiliöikkunan tilarivi (PKHost-isäntä, ContainerView): moduulin asettama teksti olion `status`-kentästä (esim. tilauksen yhteenveto "Tuotteita: 3   Yhteensä: 13,50 €").
+// Säiliöikkunan tilarivi (Qonduit-isäntä, ContainerView): moduulin asettama teksti olion `status`-kentästä (esim. tilauksen yhteenveto "Tuotteita: 3   Yhteensä: 13,50 €").
 // Moduuli lähettää tämän `set_shell_qml`-viestillä (target statusbar, protokolla 13.6). host.data: text, colors (panel_bg, panel_text, field_border, accent);
 // moduulin data voi antaa `height` (px, oletus 26). Rivi piilotetaan, kun teksti on tyhjä. Ilman tätä isäntä käyttää QLabelia.
 Rectangle {

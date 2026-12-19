@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// Sammutusvahvistus (PKHost-isäntä, ShutdownDialog Shell.cpp:ssä). Moduuli lähettää tämän `set_shell_qml`-viestillä (target shutdown, protokolla 13.6). Värit tulevat teemasta (spec/theme.xml), tekstit isännän kielipaketista
+// Sammutusvahvistus (Qonduit-isäntä, ShutdownDialog Shell.cpp:ssä). Moduuli lähettää tämän `set_shell_qml`-viestillä (target shutdown, protokolla 13.6). Värit tulevat teemasta (spec/theme.xml), tekstit isännän kielipaketista
 // (spec/strings.xml: shutdown.title, shutdown.question, button.yes, button.no) isäntä antaa ne QML:lle (host.data).
 // Vastaus menee isännälle tapahtumana answer {button: "yes" | "no"}. Esc = Ei; kohdistus alkaa turvallisesta vaihtoehdosta (Ei).
 // Jos moduuli ei ole lähettänyt tätä, isäntä käyttää Qt:n tavallista valintaikkunaa.

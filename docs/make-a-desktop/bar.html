@@ -30,19 +30,19 @@
 <div class="why"><strong>Why QML?</strong> QML is a declarative language made for drawing user interfaces with animation. The host already runs Qt Quick, so sending QML costs nothing and gives you real vector graphics, layouts and animations without C++. And because the QML <em>sandbox</em> forbids files, networking and starting processes, a bar written by someone else cannot harm your session; all "doing" stays in Java, where you can see it.</div>
 
 <h2>Step 1 – Let the module hear the QML</h2>
-<p>The host passes on every QML event it does not understand itself. The Java library needs one method to receive them. This is an edit of the library, not of Studio: three small patches of <code>src/pkhost/client/HostUi.java</code>. (If you already applied the "taskbar window menu" edits of the companion guide, which contain the same method, skip these three.)</p>
-<p class="file">File <code>src/pkhost/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>import java.util.function.Consumer;</code>:</p><pre><code class="java">import java.util.function.BiConsumer;</code></pre>
-<p class="file">File <code>src/pkhost/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>/** Käynnistä-valikon kohta valittu (kohdan {@code id}). */</code>:</p><pre><code class="java">    private BiConsumer&lt;String, Object&gt; onShellQmlEvent = (name, value) -&gt; { };
+<p>The host passes on every QML event it does not understand itself. The Java library needs one method to receive them. This is an edit of the library, not of Studio: three small patches of <code>qonduit/java/src/qonduit/client/HostUi.java</code>. (If you already applied the "taskbar window menu" edits of the companion guide, which contain the same method, skip these three.)</p>
+<p class="file">File <code>qonduit/java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>import java.util.function.Consumer;</code>:</p><pre><code class="java">import java.util.function.BiConsumer;</code></pre>
+<p class="file">File <code>qonduit/java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>/** Käynnistä-valikon kohta valittu (kohdan {@code id}). */</code>:</p><pre><code class="java">    private BiConsumer&lt;String, Object&gt; onShellQmlEvent = (name, value) -&gt; { };
 
     /** An event from the QML of the taskbar that the host does not handle itself, e.g. {@code host.send(&quot;palette&quot;)}: its name and value. */
     public void onShellQmlEvent(BiConsumer&lt;String, Object&gt; handler) { this.onShellQmlEvent = handler; }</code></pre>
-<p class="file">File <code>src/pkhost/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>if (!event.equals( &quot;menu_action&quot; )) return false;</code>:</p><pre><code class="java">        if (event.equals( &quot;shell_qml_event&quot; )) {
+<p class="file">File <code>qonduit/java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>if (!event.equals( &quot;menu_action&quot; )) return false;</code>:</p><pre><code class="java">        if (event.equals( &quot;shell_qml_event&quot; )) {
             onShellQmlEvent.accept( String.valueOf( m.get( &quot;name&quot; ) ), m.get( &quot;value&quot; ) );
             return true;
         }</code></pre>
 
 <h2>Step 2 – The QML: <code>bar.qml</code></h2>
-<p>Create <code>src/pkhost/studio/bar.qml</code>. Ant packs everything under <code>src</code> that is not Java into the jar, so the file is found at run time next to the classes.</p>
+<p>Create <code>src/qonduit/studio/bar.qml</code>. Ant packs everything under <code>src</code> that is not Java into the jar, so the file is found at run time next to the classes.</p>
 <pre><code class="qml">import QtQuick
 import QtQuick.Layouts
 
@@ -149,14 +149,14 @@ Item {
 </ul>
 
 <h2>Step 3 – The Java: <code>Bar.java</code></h2>
-<pre><code class="java">package pkhost.studio;
+<pre><code class="java">package qonduit.studio;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import pkhost.client.HostClient;
+import qonduit.client.HostClient;
 
 /**
  * The bar: Java sends the host a QML file (the look) and data (the facts); the QML sends events back.

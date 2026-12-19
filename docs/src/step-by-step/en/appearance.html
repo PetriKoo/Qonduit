@@ -9,7 +9,7 @@ markup: fences
 <h2>Who draws what</h2>
 <table>
 <tr><th>On the screen</th><th>Drawn by</th><th>Configured in</th></tr>
-<tr><td>taskbar, Start menu, right-click menus, title bars, desktop icons, dialogs of PKDesktop</td><td>PKHost (Qt Quick / QML)</td><td><code>theme.xml</code> (colors, sizes, font), the <code>qml/*.qml</code> files, <code>settings.properties</code></td></tr>
+<tr><td>taskbar, Start menu, right-click menus, title bars, desktop icons, dialogs of PKDesktop</td><td>Qonduit (Qt Quick / QML)</td><td><code>theme.xml</code> (colors, sizes, font), the <code>qml/*.qml</code> files, <code>settings.properties</code></td></tr>
 <tr><td>windows of GTK programs (Firefox, Thunar, Gedit, pavucontrol…)</td><td>GTK 3 or 4</td><td><code>~/.config/gtk-3.0/settings.ini</code>, <code>~/.config/gtk-4.0/settings.ini</code>, <code>gsettings</code>; XSETTINGS if a manager runs</td></tr>
 <tr><td>windows of Qt programs (VLC, Qt Creator, KDE programs)</td><td>Qt 5 / Qt 6</td><td><code>qt5ct</code> / <code>qt6ct</code> (via <code>QT_QPA_PLATFORMTHEME</code>)</td></tr>
 <tr><td>mouse pointer</td><td>the X server and each toolkit</td><td>cursor theme: <code>~/.icons/default/index.theme</code>, <code>XCURSOR_THEME</code>, X resources</td></tr>
@@ -67,7 +67,7 @@ sudo apt install qt5ct qt6ct
 # in my-pkdesktop-session, next to the other exports:
 export QT_QPA_PLATFORMTHEME=qt6ct       # qt5ct for Qt 5 programs; programs of both kinds need both tools installed
 ```
-<p>Then run <code>qt6ct</code> (and <code>qt5ct</code>) once and pick the style, the icon theme and fonts. Note that the variable also reaches PKHost, which is a Qt 6 program: it draws its panel in QML with its own styling, so the platform theme only affects the few places that fall back to standard Qt widgets (the minimal menu fallback). If you see anything odd in the panel, remove the variable and see whether it was the cause.</p>
+<p>Then run <code>qt6ct</code> (and <code>qt5ct</code>) once and pick the style, the icon theme and fonts. Note that the variable also reaches Qonduit, which is a Qt 6 program: it draws its panel in QML with its own styling, so the platform theme only affects the few places that fall back to standard Qt widgets (the minimal menu fallback). If you see anything odd in the panel, remove the variable and see whether it was the cause.</p>
 
 <h2>Step 4 – Cursor theme and size</h2>
 <p>X programs read the cursor theme from the X resources, the environment, and the default theme file. Set all three to agree:</p>

@@ -18,7 +18,7 @@ sudo apt install openjdk-21-jdk ant cmake g++ ninja-build pkg-config \
 ```
 <p>On Fedora the equivalents are <code>java-21-openjdk-devel ant cmake gcc-c++ ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel libxcb-devel xorg-x11-server-Xephyr xdotool wmctrl xterm</code>; on Arch <code>jdk21-openjdk ant cmake gcc ninja qt6-base qt6-declarative libxcb xorg-server-xephyr xdotool wmctrl xterm</code>. Package names differ between distributions; if one is not found, search for it with your package manager.</p>
 ::: why
-Each group has a reason. The JDK and Ant build the Java side; CMake, g++ and Qt build the host (<code>pkhost</code>), which is a Qt program that draws everything; <code>libxcb</code> is how the host talks to the X server as a window manager; the <code>qml6-module-*</code> packages are the QML libraries the host loads at run time, because the panel, menus and title bars are QML. <strong>Xephyr</strong> is an X server that runs as a window: the safe workshop. <code>xdotool</code> and <code>wmctrl</code> let tests press keys and query windows. If a QML module is missing the host starts but the panel stays empty, so install them all.
+Each group has a reason. The JDK and Ant build the Java side; CMake, g++ and Qt build the host (<code>qonduit-host</code>), which is a Qt program that draws everything; <code>libxcb</code> is how the host talks to the X server as a window manager; the <code>qml6-module-*</code> packages are the QML libraries the host loads at run time, because the panel, menus and title bars are QML. <strong>Xephyr</strong> is an X server that runs as a window: the safe workshop. <code>xdotool</code> and <code>wmctrl</code> let tests press keys and query windows. If a QML module is missing the host starts but the panel stays empty, so install them all.
 :::
 
 <h2>Step 2 – Build</h2>
@@ -26,13 +26,13 @@ Each group has a reason. The JDK and Ant build the Java side; CMake, g++ and Qt 
 ```bash
 ant jar
 ```
-<p>This does two things: it compiles the Java code and packs it, together with the <code>spec/</code> folder, into <code>dist/PKDesktop.jar</code>; and it builds the C++ host with CMake into <code>host/build/pkhost</code>. The first build takes a few minutes, later ones seconds.</p>
+<p>This does two things: it compiles the Java code and packs it, together with the <code>spec/</code> folder, into <code>dist/PKDesktop.jar</code>; and it builds the C++ host with CMake into <code>qonduit/host/build/qonduit-host</code>. The first build takes a few minutes, later ones seconds.</p>
 ::: why
-The jar contains <code>spec/</code> (menus, keys, QML) as resources, so the Java program is self-contained, and it finds the host at <code>host/build/pkhost</code> relative to itself. That is why <code>java -jar dist/PKDesktop.jar</code> works from a checkout with no installation step.
+The jar contains <code>spec/</code> (menus, keys, QML) as resources, so the Java program is self-contained, and it finds the host at <code>qonduit/host/build/qonduit-host</code> relative to itself. That is why <code>java -jar dist/PKDesktop.jar</code> works from a checkout with no installation step.
 :::
 
 <h2>Step 3 – A safe place to run a desktop: Xephyr</h2>
-<p>Why not just run the desktop? Because a desktop wants the whole screen and keyboard, and because two desktops on one machine disturb each other in ways that are hard to diagnose. The host listens on a socket in <code>$XDG_RUNTIME_DIR/pkhost/pkhost.sock</code>; start a second host in the same session and it replaces the first one's socket. If your real desktop is PKDesktop, that is the end of your real desktop.</p>
+<p>Why not just run the desktop? Because a desktop wants the whole screen and keyboard, and because two desktops on one machine disturb each other in ways that are hard to diagnose. The host listens on a socket in <code>$XDG_RUNTIME_DIR/qonduit/qonduit.sock</code>; start a second host in the same session and it replaces the first one's socket. If your real desktop is PKDesktop, that is the end of your real desktop.</p>
 <p>The guide therefore ships a small script that builds a throw-away workshop: <code>docs/src/step-by-step/code/session/nested-desktop</code>. Copy it somewhere on your PATH:</p>
 ```bash
 mkdir -p ~/bin
@@ -55,7 +55,7 @@ PKD_DIR=$PWD nested-desktop
 <tr><td><code>kill -TERM -- -$SPID</code></td><td>stops only the processes it started, by process group</td><td>you would be tempted to use <code>pkill</code> - never do that, it can kill your real desktop</td></tr>
 </table>
 ::: warn
-<strong>Never test with <code>pkill</code> or <code>killall</code>.</strong> If your real desktop is PKDesktop, <code>pkill pkhost</code> ends your whole login session, losing every unsaved document. Kill only a process ID you started yourself (<code>kill $!</code>), or use the script above, which does it for you.
+<strong>Never test with <code>pkill</code> or <code>killall</code>.</strong> If your real desktop is PKDesktop, <code>pkill qonduit-host</code> ends your whole login session, losing every unsaved document. Kill only a process ID you started yourself (<code>kill $!</code>), or use the script above, which does it for you.
 :::
 
 <h2>Step 4 – Know where things go wrong</h2>
@@ -78,7 +78,7 @@ Do this only when you start customizing for real (chapter 4), and remember that 
 
 <h2>Checkpoint</h2>
 <ul class="check">
-<li><code>ant jar</code> finishes without errors and <code>host/build/pkhost</code> exists.</li>
+<li><code>ant jar</code> finishes without errors and <code>qonduit/host/build/qonduit-host</code> exists.</li>
 <li><code>PKD_DIR=$PWD nested-desktop</code> opens a window with a working desktop, and Ctrl+C removes it.</li>
 <li>You can name the three isolation tricks (own X server, own HOME, own runtime directory) and why each one is needed.</li>
 </ul>

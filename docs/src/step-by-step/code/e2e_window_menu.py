@@ -2,18 +2,18 @@
 """End-to-end check of the Java code of the step-by-step guide: the window menu (taskbar button and title bar), keyboard move and resize mode,
 always on top, all workspaces, force close, quick launchers and the battery and volume widgets.
 
-It runs the real host in the persistent Xephyr display (:77, like host/tests/test_wm.py) and the guide's Java module (compiled classes in WORK/out)
+It runs the real host in the persistent Xephyr display (:77, like qonduit/host/tests/test_wm.py) and the guide's Java module (compiled classes in WORK/out)
 against it, with a temporary HOME and a fake D-Bus address, so nothing of the real session is touched.
 
 Usage (from the project root, after `ant jar`):
-    PKHOST_BIN=$PWD/host/build/pkhost python3 docs/src/step-by-step/code/e2e_window_menu.py WORK
+    QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host python3 docs/src/step-by-step/code/e2e_window_menu.py WORK
 where WORK is a project copy whose Java sources have the guide's edits and whose classes are compiled into WORK/out
 (docs/check_guide_code.py --e2e does all of that).
 """
 import os, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
-sys.path.insert(0, ROOT + "/host/tests"); sys.path.insert(0, HERE)
+sys.path.insert(0, ROOT + "/qonduit/host/tests"); sys.path.insert(0, HERE)
 from testlib import Results
 from test_wm import Session, wait_for, xterm
 import patches
@@ -57,8 +57,8 @@ def main():
         c = s.c
         menv = dict(s.env, HOME=home, XDG_CONFIG_HOME=home + "/.config", XDG_DATA_HOME=tmp + "/data", XDG_DATA_DIRS=tmp + "/share", XDG_CONFIG_DIRS=tmp + "/etc",
                     PKDESKTOP_USER_SPEC=spec, DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent/none", PKSESSION_AUTOSTART="0", LANG="en_US.UTF-8",
-                    PATH=tmp + "/bin:" + os.environ["PATH"], PKHOST_SOCKET=s.sock)
-        mod = subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", WORK + "/out:" + JAR, "pkhost.app.SessionModule", "--no-autostart"], env=menv,
+                    PATH=tmp + "/bin:" + os.environ["PATH"], QONDUIT_SOCKET=s.sock)
+        mod = subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", WORK + "/out:" + JAR, "pkdesktop.app.SessionModule", "--no-autostart"], env=menv,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
         def qget(win, obj, prop):

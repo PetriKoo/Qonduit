@@ -12,7 +12,7 @@ import java.util.function.Function;
 /**
  * Olion tyyppi (esim. henkilö, tuote, tilaus), joka on määritelty spec/types.xml-tiedostossa: ikonin nimi,
  * oletuskentät, onko olio säiliö (ja mitä se hyväksyy), yhteenveto, pudotuskysymykset ja toiminto.
- * Tämä on pelkkää tietoa; käyttöliittymä (PKHost) piirtää ja kysyy.
+ * Tämä on pelkkää tietoa; käyttöliittymä (Qonduit) piirtää ja kysyy.
  *
  * @author petri
  */

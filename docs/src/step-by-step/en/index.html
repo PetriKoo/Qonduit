@@ -16,9 +16,9 @@ markup: fences
 <table>
 <tr><th>Job</th><th>In LXDE</th><th>In your PKDesktop desktop</th><th>Chapter</th></tr>
 <tr><td>Log in, start the session</td><td>LXDM / LightDM + <code>startlxde</code></td><td>any display manager + <strong>your session script</strong></td><td><a href="session.html">3</a></td></tr>
-<tr><td>Window frames, focus, workspaces, hotkeys</td><td>Openbox</td><td><strong>PKHost</strong>, the C++ host, acts as the X11 window manager; <code>keys.xml</code> and <code>WmPolicy</code> hold the policy</td><td><a href="window-manager.html">5</a></td></tr>
+<tr><td>Window frames, focus, workspaces, hotkeys</td><td>Openbox</td><td><strong>Qonduit</strong>, the C++ host, acts as the X11 window manager; <code>keys.xml</code> and <code>WmPolicy</code> hold the policy</td><td><a href="window-manager.html">5</a></td></tr>
 <tr><td>Window operations (maximize, move, minimize, close, force close, keep on top…)</td><td>Openbox window menu and key bindings</td><td>title bar, hotkeys and <strong>the window menu you write in Java</strong></td><td><a href="window-operations.html">6</a>, <a href="window-menu.html">7</a></td></tr>
-<tr><td>Panel: taskbar, launchers, clock, pager, tray, battery, volume</td><td>LXPanel</td><td>PKHost taskbar (QML) + <strong>panel widgets you write</strong> + tray applets</td><td><a href="panel.html">8</a></td></tr>
+<tr><td>Panel: taskbar, launchers, clock, pager, tray, battery, volume</td><td>LXPanel</td><td>Qonduit taskbar (QML) + <strong>panel widgets you write</strong> + tray applets</td><td><a href="panel.html">8</a></td></tr>
 <tr><td>Desktop icons, trash, removable disks, wallpaper</td><td>PCManFM in desktop mode</td><td><code>FolderDesktop</code> (Java) + an automounter + a file manager</td><td><a href="desktop.html">9</a></td></tr>
 <tr><td>Application menu, "Run" dialog</td><td>lxmenu-data, LXPanel menu</td><td><code>AppEntries</code> (Java): the Start menu from <code>.desktop</code> files</td><td><a href="applications.html">10</a></td></tr>
 <tr><td>Background services: notifications, authentication prompts, clipboard, network, Bluetooth, keyring, screen locker</td><td>lxsession autostart, lxpolkit, applets</td><td>autostart + helpers started by <code>SessionModule</code></td><td><a href="services.html">11</a></td></tr>
@@ -49,5 +49,5 @@ markup: fences
 <p>The Java, QML and XML edits of the guide are kept as real files in <code>docs/src/step-by-step/code/</code>. <code>python3 docs/check_guide_code.py</code> applies them to a copy of the project and compiles them, and <code>--e2e</code> runs them against the real host. So the code you copy has been run.</p>
 
 ::: warn
-<strong>Safety first.</strong> If you log in to a desktop and your terminal runs inside it, a careless command can end your whole session – for example <code>pkill pkhost</code> kills the very desktop you are working in. In this guide: test in a nested X server (chapter 2), never kill programs by name (kill only the process IDs you started yourself) and never point experiments at your real <code>~/.config</code> before they work.
+<strong>Safety first.</strong> If you log in to a desktop and your terminal runs inside it, a careless command can end your whole session – for example <code>pkill qonduit-host</code> kills the very desktop you are working in. In this guide: test in a nested X server (chapter 2), never kill programs by name (kill only the process IDs you started yourself) and never point experiments at your real <code>~/.config</code> before they work.
 :::

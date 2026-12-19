@@ -1,6 +1,6 @@
 import QtQuick
 
-// Raahauksen haamu (PKHost-isäntä, IconWidget::startDrag): ikonin kuva ja nimi seuraavat hiirtä kaikkien ikkunoiden päällä; usean olion raahauksessa
+// Raahauksen haamu (Qonduit-isäntä, IconWidget::startDrag): ikonin kuva ja nimi seuraavat hiirtä kaikkien ikkunoiden päällä; usean olion raahauksessa
 // kulmassa lukumäärä. Moduuli lähettää tämän `set_shell_qml`-viestillä (target dragghost, protokolla 13.6). host.data: icon (data-URL), name, count, colors (accent,
 // desktop_text, panel_text), cellW, cellH, iconSize. Läpinäkyvä, ei ota hiirtä vastaan; isäntä liikuttaa näkymää. Ilman tätä isäntä piirtää haamun itse.
 Item {

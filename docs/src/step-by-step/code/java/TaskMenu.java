@@ -1,12 +1,12 @@
-package pkhost.app;
+package pkdesktop.app;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import pkhost.client.HostClient;
-import pkhost.client.HostUi.TaskInfo;
-import pkhost.client.Menu;
+import qonduit.client.HostClient;
+import qonduit.client.HostUi.TaskInfo;
+import qonduit.client.Menu;
 
 /**
  * The window menu: what appears when you right-click a window's taskbar button or title bar.

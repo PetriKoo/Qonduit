@@ -8,7 +8,7 @@ oletus, Ctrl kopioi**. Tyypit, kentät, säännöt, yhteenvedot ja pudotuskysymy
 ## Käynnistys
 
 ```bash
-ant jar                         # rakentaa Java-osan ja C++/Qt-isännän (host/build/pkhost)
+ant jar                         # rakentaa Java-osan ja C++/Qt-isännän (qonduit/host/build/qonduit-host)
 java -jar dist/PKDesktop.jar    # avautuu kokoruudulle: logo → kirjautuminen → työpöytä
 java -jar dist/PKDesktop.jar --windowed      # tavalliseen ikkunaan
 ```
@@ -22,7 +22,7 @@ roskakori, levyt, usean monitorin tuki): `java -jar dist/PKDesktop.jar --session
 
 Vaatimukset: JDK 21+, Ant, CMake, g++ (Ninja suositeltu), xcb ja Qt 6 (Widgets, Network, Sql + SQLite-ajuri, Qml/Quick/QuickWidgets
 eli `qt6-declarative-dev`, DBus).
-Isäntä etsitään jarin vierestä (`host/build/pkhost`); muu sijainti: ympäristömuuttuja `PKHOST_BIN`.
+Isäntä etsitään jarin vierestä (`qonduit/host/build/qonduit-host`); muu sijainti: ympäristömuuttuja `QONDUIT_BIN`.
 
 ## Paketit
 
@@ -39,12 +39,12 @@ vaihtoehdot ja rajaukset: [`packaging/PAKETOINTI.md`](packaging/PAKETOINTI.md). 
 
 | Osa | Mitä se on |
 |---|---|
-| [`spec/`](spec/SPEC.md) | **Ohjelman idea** kielestä riippumatta: käyttäytyminen, `types.xml`, esimerkkityöpöytä, ikonit, logo, yhteensopivuustestit ja [isäntäprotokolla](spec/host-protocol.md) |
-| [`host/`](host/README.md) | **PKHost**: "tyhmä" C++/Qt-työpöytäisäntä – kokoruutu, ikonit, ikkunat, raahaus, tehtäväpalkki, X11-ikkunanhallinta, ilmoitusalue; ulkoasu on Javan lähettämää QML:ää |
+| [`spec/`](spec/SPEC.md) | **Ohjelman idea** kielestä riippumatta: käyttäytyminen, `types.xml`, esimerkkityöpöytä, ikonit, logo, yhteensopivuustestit ja [isäntäprotokolla](qonduit/protocol.md) |
+| [`qonduit/`](qonduit/README.md) | **Qonduit** (oma projektinsa, jota PKDesktop käyttää): "tyhmä" C++/Qt-työpöytäisäntä – kokoruutu, ikonit, ikkunat, raahaus, tehtäväpalkki, X11-ikkunanhallinta, ilmoitusalue; ulkoasu on Javan lähettämää QML:ää |
 | `src/pkdesktop/` | Java-**moottori**: tyypit, tietomalli, yhteenvedot, tallennus, käyttäjät; käynnistin `PKDesktop` |
-| `src/pkhost/app/` | PKDesktop-moduuli: moottori isännän päällä (pudotukset, kysymykset, kirjautuminen) |
-| `src/pkhost/client/` | Java-kirjasto moduulien kirjoittamiseen isännälle (ks. [`host/README.md`](host/README.md)) |
-| `src/pkhost/demo/` | Esimerkkimoduulit |
+| `src/pkdesktop/app/` | PKDesktop-moduuli: moottori isännän päällä (pudotukset, kysymykset, kirjautuminen) |
+| `qonduit/java/src/qonduit/client/` | Qonduitin Java-asiakas moduulien kirjoittamiseen isännälle (ks. [`qonduit/host/README.md`](qonduit/host/README.md)) |
+| `qonduit/java/src/qonduit/demo/` | Qonduitin esimerkkimoduulit (`src/pkdesktop/demo/`: PKDesktopin moottoria käyttävä esimerkki) |
 | [`packaging/`](packaging/PAKETOINTI.md) | `.deb`- ja `tar.gz`-paketointi, käynnistin, X-istunto, man-sivut, pakettitesti |
 
 Isäntä piirtää ja siirtelee; **Java-moduuli omistaa tiedot ja säännöt**. Uuden tyypin lisäämiseen riittää rivi
@@ -74,10 +74,10 @@ Muokkaa vain `docs/src/`-tiedostoja – tulostekansiot ylikirjoitetaan.
 
 ```bash
 ant jar                                          # moduuli-, käynnistin- ja pakettitestit vaativat jarin
-python3 host/tests/run_all.py -j 4 --retries 1   # kaikki isäntä- ja Java-testit yhteenvedolla (X11-testit sarjassa)
-python3 host/tests/test_menus.py                 # yksittäinen testi
+python3 qonduit/host/tests/run_all.py -j 4 --retries 1   # kaikki isäntä- ja Java-testit yhteenvedolla (X11-testit sarjassa)
+python3 qonduit/host/tests/test_menus.py                 # yksittäinen testi
 ```
 
 X11-/ikkunanhallintatestit tarvitsevat Xephyrin (pysyvä instanssi :77), xdotoolin ja wmctrl:n; muut ajetaan ilman näyttöä.
 Java-moottorin testit (`test/pkdesktop`: ConformanceTest, UserStoreTest, SessionTest) kuuluvat samaan ajoon.
-Työohjeet ja turvallisen testauksen säännöt: [`CLAUDE.md`](CLAUDE.md). Yksityiskohdat: [`host/README.md`](host/README.md).
+Työohjeet ja turvallisen testauksen säännöt: [`CLAUDE.md`](CLAUDE.md). Yksityiskohdat: [`qonduit/host/README.md`](qonduit/host/README.md).

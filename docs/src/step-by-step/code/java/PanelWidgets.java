@@ -1,4 +1,4 @@
-package pkhost.app;
+package pkdesktop.app;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -11,7 +11,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import pkhost.client.HostClient;
+import qonduit.client.HostClient;
 
 /**
  * The extra parts of the panel: quick-launch buttons, a battery indicator and a volume indicator.

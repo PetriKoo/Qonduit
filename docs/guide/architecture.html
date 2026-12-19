@@ -18,19 +18,19 @@
 <p class="lead">What lives where – and where a new feature belongs.</p>
 <pre class="diagram">  Java module ───┐                     ┌── windows, icons, taskbar, clock
   Java module ───┼── Unix socket ──────┤   QML views, X11 window manager, tray
-  (other lang) ──┘   JSON lines        └── pkhost (C++ / Qt 6)</pre>
+  (other lang) ──┘   JSON lines        └── qonduit-host (C++ / Qt 6)</pre>
 <p>The connection is a Unix socket and the messages are JSON, one line at a time (NDJSON). The full protocol is described in
-<code>spec/host-protocol.md</code>; the Java library <code>pkhost.client</code> hides the JSON, so you rarely have to write it by hand.</p>
+<code>qonduit/protocol.md</code>; the Java library <code>qonduit.client</code> hides the JSON, so you rarely have to write it by hand.</p>
 
 <h2>Directories</h2>
 <table>
 <tr><th>Path</th><th>Role</th><th>Does a new feature touch it?</th></tr>
 <tr><td><code>spec/</code></td><td>Language-neutral "idea": <code>types.xml</code>, <code>menus.xml</code>, <code>theme.xml</code>, <code>strings.xml</code>, <code>screens.xml</code>, <code>windows.xml</code>, <code>keys*.xml</code>, <code>qml/</code>, icons, protocol</td><td><strong>Often.</strong> Start here</td></tr>
 <tr><td><code>src/pkdesktop/</code></td><td>UI-free Java engine: types, data model, summaries, storage, users</td><td>When you change rules or the data model</td></tr>
-<tr><td><code>src/pkhost/app/</code></td><td>Modules: <code>PKDesktopModule</code> (object desktop + login) and <code>SessionModule</code> (ordinary session: <code>--session</code>)</td><td><strong>Often.</strong> UI logic</td></tr>
-<tr><td><code>src/pkhost/client/</code></td><td>Java library for the protocol: <code>HostClient</code>, <code>HostWindow</code>, <code>Ui</code>, <code>DesktopApi</code>, <code>HostUi</code>, <code>HostWm</code>, <code>Menu</code></td><td>Only when the protocol grows</td></tr>
-<tr><td><code>src/pkhost/demo/</code></td><td>Small example modules (HelloWorld, QmlDemo, ObjectDesktopDemo, TilingDemo…)</td><td>Copy as a starting point</td></tr>
-<tr><td><code>host/</code></td><td>C++ host and all tests (<code>host/tests/</code>)</td><td>No – except for a new protocol command</td></tr>
+<tr><td><code>src/pkdesktop/app/</code></td><td>Modules: <code>PKDesktopModule</code> (object desktop + login) and <code>SessionModule</code> (ordinary session: <code>--session</code>)</td><td><strong>Often.</strong> UI logic</td></tr>
+<tr><td><code>qonduit/java/src/qonduit/client/</code></td><td>Java library for the protocol: <code>HostClient</code>, <code>HostWindow</code>, <code>Ui</code>, <code>DesktopApi</code>, <code>HostUi</code>, <code>HostWm</code>, <code>Menu</code></td><td>Only when the protocol grows</td></tr>
+<tr><td><code>qonduit/java/src/qonduit/demo/</code></td><td>Small example modules (HelloWorld, QmlDemo, ObjectDesktopDemo, TilingDemo…)</td><td>Copy as a starting point</td></tr>
+<tr><td><code>host/</code></td><td>C++ host and all tests (<code>qonduit/host/tests/</code>)</td><td>No – except for a new protocol command</td></tr>
 </table>
 
 <h2>Principle: the host is dumb</h2>
@@ -39,8 +39,8 @@
 <ol>
 <li><strong>Edit a definition file</strong> (<code>spec/*.xml</code>) – no code, no compilation.</li>
 <li><strong>Edit a QML file</strong> (<code>spec/qml/*.qml</code>) – look and animations.</li>
-<li><strong>Write Java</strong> in a module (<code>src/pkhost/app/</code>) – a new action, window or rule.</li>
-<li><strong>Extend the protocol</strong> – only if the host cannot do something (e.g. a new way of drawing). This is rare and needs C++; record the change in <code>spec/host-protocol.md</code> first.</li>
+<li><strong>Write Java</strong> in a module (<code>src/pkdesktop/app/</code>) – a new action, window or rule.</li>
+<li><strong>Extend the protocol</strong> – only if the host cannot do something (e.g. a new way of drawing). This is rare and needs C++; record the change in <code>qonduit/protocol.md</code> first.</li>
 </ol>
 
 <h2>Lifecycle in brief</h2>

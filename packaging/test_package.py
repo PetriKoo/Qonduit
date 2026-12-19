@@ -16,7 +16,7 @@ import tempfile
 import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-sys.path.insert(0, os.path.join(ROOT, "host", "tests"))
+sys.path.insert(0, os.path.join(ROOT, "qonduit", "host", "tests"))
 from testlib import Client, Results  # noqa: E402
 
 R = Results()
@@ -63,9 +63,9 @@ def run_installed(label, prefix):
     run = tempfile.mkdtemp(prefix="pkt")
     os.chmod(run, 0o700)
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", XDG_RUNTIME_DIR=run)
-    for var in ("PKHOST_BIN", "PKHOST_SPEC"):
+    for var in ("QONDUIT_BIN", "QONDUIT_SPEC"):
         env.pop(var, None)
-    sock = os.path.join(run, "pkhost", "pkhost.sock")
+    sock = os.path.join(run, "qonduit", "qonduit.sock")
     try:
         r = sh(os.path.join(prefix, "bin", "pkdesktop"), "--version", env=env, cwd=work)
         check(r.returncode == 0 and r.stdout.strip() == f"PKDesktop {VERSION}" and not r.stderr.strip(),
@@ -77,7 +77,7 @@ def run_installed(label, prefix):
         check(ok, f"{label}: käynnistyy ja kirjautumisruutu näkyy (cwd ilman projektia)")
         kids = children(p.pid)
         host_exe = os.path.realpath(f"/proc/{kids[0]}/exe") if kids else ""
-        check(host_exe == os.path.realpath(os.path.join(prefix, "lib", "pkdesktop", "pkhost")),
+        check(host_exe == os.path.realpath(os.path.join(prefix, "lib", "pkdesktop", "qonduit-host")),
               f"{label}: käytössä on paketin oma isäntä", host_exe)
         p.send_signal(signal.SIGTERM)
         try:
@@ -121,7 +121,7 @@ def wrapper_errors(prefix):
         r = sh(wrapper, env=base)
         check(r.returncode == 1 and "libqt6fake" in r.stderr and "apt install" in r.stderr,
               "kirjastoja puuttuu: virhe luettelee ne ja neuvoo asennuksen", r.stderr)
-        r = sh(wrapper, env=dict(base, PKHOST_BIN=os.path.join(stubs, "ei-ole")))
+        r = sh(wrapper, env=dict(base, QONDUIT_BIN=os.path.join(stubs, "ei-ole")))
         check(r.returncode == 1 and "Isäntäohjelmaa ei löydy" in r.stderr, "isäntä puuttuu: virhe", r.stderr)
     finally:
         shutil.rmtree(stubs, ignore_errors=True)
@@ -149,13 +149,13 @@ def main():
         check(sh("tar", "-xzf", TAR, "-C", tdir).returncode == 0, "tar.gz purkautuu")
         top = os.path.join(tdir, f"pkdesktop-{VERSION}")
         check(os.path.isdir(top), "tar.gz: juurikansio pkdesktop-<versio>", os.listdir(tdir))
-        for rel in ("bin/pkdesktop", "bin/pkdesktop-session", "lib/pkdesktop/pkhost", "share/pkdesktop/PKDesktop.jar",
+        for rel in ("bin/pkdesktop", "bin/pkdesktop-session", "lib/pkdesktop/qonduit-host", "share/pkdesktop/PKDesktop.jar",
                     "share/pkdesktop/spec/types.xml", "share/pkdesktop/spec/logo.png", "share/pkdesktop/spec/icons/user.png",
                     "share/applications/pkdesktop.desktop", "share/doc/pkdesktop/README.md", "share/doc/pkdesktop/changelog.gz",
                     "share/man/man1/pkdesktop.1.gz", "share/man/man1/pkdesktop-session.1.gz",
                     "share/icons/hicolor/256x256/apps/pkdesktop.png"):
             check(os.path.isfile(os.path.join(top, rel)), f"tar.gz: {rel}")
-        check(os.access(os.path.join(top, "bin", "pkdesktop"), os.X_OK) and os.access(os.path.join(top, "lib/pkdesktop/pkhost"), os.X_OK),
+        check(os.access(os.path.join(top, "bin", "pkdesktop"), os.X_OK) and os.access(os.path.join(top, "lib/pkdesktop/qonduit-host"), os.X_OK),
               "tar.gz: ohjelmat ovat suoritettavia")
         run_installed("tar.gz", top)
         wrapper_errors(top)
@@ -173,7 +173,7 @@ def main():
         os.makedirs(root)
         check(sh("dpkg-deb", "-x", DEB, root).returncode == 0, "deb purkautuu")
         usr = os.path.join(root, "usr")
-        for rel in ("bin/pkdesktop", "bin/pkdesktop-session", "lib/pkdesktop/pkhost", "share/pkdesktop/PKDesktop.jar",
+        for rel in ("bin/pkdesktop", "bin/pkdesktop-session", "lib/pkdesktop/qonduit-host", "share/pkdesktop/PKDesktop.jar",
                     "share/pkdesktop/spec/types.xml", "share/xsessions/pkdesktop.desktop", "share/applications/pkdesktop.desktop",
                     "share/doc/pkdesktop/copyright", "share/icons/hicolor/256x256/apps/pkdesktop.png"):
             check(os.path.isfile(os.path.join(usr, rel)), f"deb: usr/{rel}")

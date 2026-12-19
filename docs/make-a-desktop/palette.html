@@ -30,7 +30,7 @@
 
 <h2>Step 1 – The installed programs: <code>Apps.java</code></h2>
 <p>Every graphical program installs a <strong>desktop entry</strong> – a small text file ending in <code>.desktop</code> in <code>/usr/share/applications</code> (and in <code>~/.local/share/applications</code>) – that says what it is called and how to start it. The standard is the freedesktop.org Desktop Entry specification. A launcher is: read those files, search them, start one.</p>
-<pre><code class="java">package pkhost.studio;
+<pre><code class="java">package qonduit.studio;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -274,7 +274,7 @@ Item {
 </ul>
 
 <h2>Step 3 – The logic: <code>Palette.java</code></h2>
-<pre><code class="java">package pkhost.studio;
+<pre><code class="java">package qonduit.studio;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -282,10 +282,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import pkhost.client.HostClient;
-import pkhost.client.HostWindow;
-import pkhost.client.HostWm;
-import pkhost.client.Ui;
+import qonduit.client.HostClient;
+import qonduit.client.HostWindow;
+import qonduit.client.HostWm;
+import qonduit.client.Ui;
 
 /**
  * The palette: one place to find anything. Type, and it lists the open windows, the installed programs and a few commands that match;
@@ -493,7 +493,7 @@ final class Palette {
 
 <h2>A lesson from the host: the keyboard has to move</h2>
 <p>Try this in the stage-4 desktop: open an <code>xterm</code>, click into it, then press <kbd>Super</kbd>+<kbd>Space</kbd>. The palette appears, and when you type… the text goes to the <em>terminal</em>. The palette never had the keyboard: in X11 the keyboard belongs to <em>one</em> window at a time, and it still belonged to the terminal.</p>
-<p>This is exactly the kind of problem that cannot be solved in Java. Only the window manager can move the keyboard focus. So the host got a small new rule, and it is a good example of how the host grows: <strong>when a full-screen view opens, the host takes the keyboard focus from the active program, and gives it back to that program when the last view closes</strong>. (It is a few lines in <code>Shell::addScreen</code> and has its own test, <code>host/tests/test_screenfocus.py</code>.) You will do the same kind of thing yourself in <a href="next.html">the last chapter</a>.</p>
+<p>This is exactly the kind of problem that cannot be solved in Java. Only the window manager can move the keyboard focus. So the host got a small new rule, and it is a good example of how the host grows: <strong>when a full-screen view opens, the host takes the keyboard focus from the active program, and gives it back to that program when the last view closes</strong>. (It is a few lines in <code>Shell::addScreen</code> and has its own test, <code>qonduit/host/tests/test_screenfocus.py</code>.) You will do the same kind of thing yourself in <a href="next.html">the last chapter</a>.</p>
 <div class="why"><strong>The method.</strong> Notice what happened: a feature of the module (a palette that must take the keyboard) revealed a missing <em>mechanism</em> in the host (full-screen views did not take focus). The right place for the fix was the host, in a way that helps <em>every</em> module that shows a full-screen view, not a workaround in the palette. When you hit this kind of wall, resist the hack in Java; write down the missing mechanism instead.</div>
 
 <figure class="shot"><img src="img/stage4-palette-empty.png" alt="Stage 4: the palette opened with nothing typed shows open windows and commands." loading="lazy"><figcaption>Stage 4: the palette opened with nothing typed shows open windows and commands.</figcaption></figure>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  PKHost-työpöydän tekstit (kielipaketti). Avain -> teksti; {nimi} korvataan ajon aikana. Muoto: spec/host-protocol.md luku 9.
+  PKDesktopin tekstit (kielipaketti). Avain -> teksti; {nimi} korvataan ajon aikana. Muoto: qonduit/protocol.md luku 9.
   PKDesktop-moduuli lähettää tämän isännälle käynnistyessään (set_strings). Arvot ovat samat kuin isännän sisäänrakennetut
-  oletukset: uusi kieli = kopioi tiedosto ja käännä tekstit.
+  oletukset (paitsi isännän nimi: menu.host_name ja shutdown.question): uusi kieli = kopioi tiedosto ja käännä tekstit.
 -->
 <pkdesktop-strings language="fi" version="1">
   <string key="button.cancel">Peruuta</string>
@@ -18,7 +18,7 @@
   <string key="item.open">Avaa</string>
   <string key="item.rename">Nimeä uudelleen…</string>
   <string key="locale">fi</string>
-  <string key="menu.host_name">PKHost</string>
+  <string key="menu.host_name">PKDesktop</string>
   <string key="menu.no_modules">(ei moduuleja)</string>
   <string key="menu.shutdown">Sammuta</string>
   <string key="notice.drop_invalid">Pudotus ei kelpaa</string>
@@ -26,7 +26,7 @@
   <string key="notice.drop_timeout">Moduuli ei vastannut pudotukseen</string>
   <string key="notice.module_ended">{app} päättyi</string>
   <string key="notice.module_start_failed">Moduulin käynnistys epäonnistui: {name}</string>
-  <string key="shutdown.question">Sammutetaanko PKHost?</string>
+  <string key="shutdown.question">Sammutetaanko PKDesktop?</string>
   <string key="shutdown.title">Sammuta</string>
   <string key="taskbar.start">Käynnistä</string>
   <string key="window.above">Pidä päällimmäisenä</string>

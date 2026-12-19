@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Tehtäväpalkki (PKHost-isäntä, TaskBar Shell.cpp:ssä). Isäntä antaa tilan (host.data) ja ottaa vastaan tapahtumat:
+// Tehtäväpalkki (Qonduit-isäntä, TaskBar Shell.cpp:ssä). Isäntä antaa tilan (host.data) ja ottaa vastaan tapahtumat:
 // Moduuli lähettää tämän tiedoston `set_shell_qml`-viestillä (protokolla 13.6); isäntä ei sisällä omaa ulkoasua. Data: colors, flags, tasks, workspaces,
 // notice, startText, startIcon (isäntä) sekä locale, timeFormat, dateFormat (moduuli).
 //   trayGeometry {id, x, y, w, h}    XEmbed-kuvakkeen paikka (embed: true), jonka päälle isäntä upottaa ohjelman ikkunan

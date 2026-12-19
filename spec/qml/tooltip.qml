@@ -1,6 +1,6 @@
 import QtQuick
 
-// Vihje (PKHost-isäntä, ObjectDesktop::showTooltip): ikonin yli viipyvän hiiren kohdalle. Moduuli lähettää tämän `set_shell_qml`-viestillä (target tooltip, protokolla 13.6).
+// Vihje (Qonduit-isäntä, ObjectDesktop::showTooltip): ikonin yli viipyvän hiiren kohdalle. Moduuli lähettää tämän `set_shell_qml`-viestillä (target tooltip, protokolla 13.6).
 // host.data: text, colors (panel_bg, panel_text, field_border). Näkymän koko on juuriolion koko; isäntä sijoittaa sen hiiren alle ruudun sisään ja piilottaa sen, kun
 // hiiri poistuu tai painetaan. Läpinäkyvä, ei ota hiirtä vastaan. Ilman tätä isäntä käyttää Qt:n omaa vihjettä.
 Rectangle {

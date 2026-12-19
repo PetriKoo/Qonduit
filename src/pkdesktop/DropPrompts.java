@@ -6,7 +6,7 @@ import org.w3c.dom.Element;
 
 /**
  * Pudotuskoukun kysymykset, jotka on määritelty types.xml:ssä (SPEC.md 4.4): tieto ja sen tarkistuslogiikka.
- * Kysyminen kuuluu käyttöliittymälle (PKHost-moduuli).
+ * Kysyminen kuuluu käyttöliittymälle (Qonduit-moduuli).
  *
  * @author petri
  */

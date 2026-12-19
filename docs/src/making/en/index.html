@@ -39,7 +39,7 @@ markup: fences
 
 <h2>What you need</h2>
 <ul>
-<li>PKDesktop built: <code>ant jar</code> in the project folder gives <code>dist/PKDesktop.jar</code> and the host <code>host/build/pkhost</code>. (Build requirements and a nested test display are explained in the companion guide, <a href="../step-by-step/setup.html">chapter 2 of "Build your own Linux desktop environment"</a>; that guide is about installing PKDesktop as a login session on a Linux system, this one is about writing a desktop.)</li>
+<li>PKDesktop built: <code>ant jar</code> in the project folder gives <code>dist/PKDesktop.jar</code> and the host <code>qonduit/host/build/qonduit-host</code>. (Build requirements and a nested test display are explained in the companion guide, <a href="../step-by-step/setup.html">chapter 2 of "Build your own Linux desktop environment"</a>; that guide is about installing PKDesktop as a login session on a Linux system, this one is about writing a desktop.)</li>
 <li>JDK 21 or newer, and a text editor or IDE. NetBeans works well: the project is a NetBeans project.</li>
 <li>X11 with <code>Xephyr</code> and <code>xdotool</code> to try things in a window (<code>sudo apt install xserver-xephyr xdotool xterm</code>).</li>
 </ul>
@@ -51,13 +51,13 @@ ant jar                                          # compiles your edits into dist
 Xephyr :2 -screen 1280x800 &                     # a window that is a whole X display
 XEPHYR=$!                                        # remember: kill only this PID, never by name
 env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u DBUS_SESSION_BUS_ADDRESS \
-    DISPLAY=:2 HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d -p /tmp pk.XXXX) PKHOST_BIN=$PWD/host/build/pkhost \
+    DISPLAY=:2 HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d -p /tmp pk.XXXX) QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host \
     java -jar dist/PKDesktop.jar --studio        # the launcher starts the host AND your module
 kill $XEPHYR
 ```
-<p>Every part of that command is a safety measure. The temporary <code>HOME</code> (and removing <code>XDG_CONFIG_HOME</code> and friends, which would still point at your real folders) keeps Studio's saved files away from your real <code>~/.config</code>; the temporary <code>XDG_RUNTIME_DIR</code> keeps its socket away from the socket of a desktop you might already be running; the removed <code>DBUS_SESSION_BUS_ADDRESS</code> keeps it from registering anything on your real D-Bus; <code>PKHOST_BIN</code> makes sure the freshly built host runs, not an installed one. Two of them matter most: the host listens on <code>$XDG_RUNTIME_DIR/pkhost/pkhost.sock</code>, and a second host would replace the first one's socket.</p>
+<p>Every part of that command is a safety measure. The temporary <code>HOME</code> (and removing <code>XDG_CONFIG_HOME</code> and friends, which would still point at your real folders) keeps Studio's saved files away from your real <code>~/.config</code>; the temporary <code>XDG_RUNTIME_DIR</code> keeps its socket away from the socket of a desktop you might already be running; the removed <code>DBUS_SESSION_BUS_ADDRESS</code> keeps it from registering anything on your real D-Bus; <code>QONDUIT_BIN</code> makes sure the freshly built host runs, not an installed one. Two of them matter most: the host listens on <code>$XDG_RUNTIME_DIR/qonduit/qonduit.sock</code>, and a second host would replace the first one's socket.</p>
 ::: warn
-<strong>Never test with <code>pkill</code> or <code>killall</code>.</strong> If your real desktop is PKDesktop, <code>pkill pkhost</code> ends your whole login session. Kill only the process ID you started (<code>kill $XEPHYR</code>), or let a test do its own cleanup.
+<strong>Never test with <code>pkill</code> or <code>killall</code>.</strong> If your real desktop is PKDesktop, <code>pkill qonduit-host</code> ends your whole login session. Kill only the process ID you started (<code>kill $XEPHYR</code>), or let a test do its own cleanup.
 :::
 
 <h2>Where to start</h2>

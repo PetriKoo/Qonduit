@@ -9,7 +9,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "host", "tests"))
+sys.path.insert(0, os.path.join(ROOT, "qonduit", "host", "tests"))
 from testlib import Results   # noqa: E402
 from test_wm import Session, wait_for, xterm, ensure_display   # noqa: E402
 from testlib import Client   # noqa: E402
@@ -43,13 +43,13 @@ class Desktop:
         self.mod = None
         self.env = dict(self.s.env, HOME=self.home, XDG_CONFIG_HOME=self.home + "/.config", XDG_DATA_HOME=self.tmp + "/data",
                         XDG_DATA_DIRS=self.tmp + "/share", XDG_CONFIG_DIRS=self.tmp + "/etc", DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent/none",
-                        LANG="en_US.UTF-8", PATH=self.tmp + "/bin:" + os.environ["PATH"], PKHOST_SOCKET=self.s.sock)
+                        LANG="en_US.UTF-8", PATH=self.tmp + "/bin:" + os.environ["PATH"], QONDUIT_SOCKET=self.s.sock)
 
     def app(self, filename, name, exec_, extra=""):
         write(self.tmp + "/share/applications/" + filename, f"[Desktop Entry]\nType=Application\nName={name}\nExec={exec_}\n{extra}")
 
     def start_module(self):
-        self.mod = subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", self.work + "/out:" + JAR, "pkhost.studio.Studio"], env=self.env,
+        self.mod = subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", self.work + "/out:" + JAR, "qonduit.studio.Studio"], env=self.env,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         return self.mod
 
@@ -157,14 +157,14 @@ def launcher_check(work, extra_args=("--studio",)):
     os.makedirs(tmp + "/run", mode=0o700)
     os.makedirs(tmp + "/home/.config", exist_ok=True)
     env = dict(os.environ, DISPLAY=ensure_display(), HOME=tmp + "/home", XDG_RUNTIME_DIR=tmp + "/run", XDG_CONFIG_HOME=tmp + "/home/.config",
-               XDG_DATA_HOME=tmp + "/data", XDG_DATA_DIRS=tmp + "/share", XDG_CONFIG_DIRS=tmp + "/etc", QT_QPA_PLATFORM="xcb", PKHOST_TRAY="0",
-               DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent/none", STUDIO_AUTOSTART="0", PKHOST_BIN=os.path.join(ROOT, "host", "build", "pkhost"))
+               XDG_DATA_HOME=tmp + "/data", XDG_DATA_DIRS=tmp + "/share", XDG_CONFIG_DIRS=tmp + "/etc", QT_QPA_PLATFORM="xcb", QONDUIT_TRAY="0",
+               DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent/none", STUDIO_AUTOSTART="0", QONDUIT_BIN=os.path.join(ROOT, "qonduit", "host", "build", "qonduit-host"))
     env.pop("WAYLAND_DISPLAY", None)
     proc = subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", work + "/out:" + JAR, "pkdesktop.PKDesktop", "--no-splash", "--allow-debug"] + list(extra_args),
                             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     visible = False
     try:
-        sock = tmp + "/run/pkhost/pkhost.sock"
+        sock = tmp + "/run/qonduit/qonduit.sock"
         if wait_for(lambda: os.path.exists(sock), 20):
             time.sleep(1.5)
             c = Client(sock)

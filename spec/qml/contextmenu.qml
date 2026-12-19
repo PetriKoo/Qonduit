@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// Kontekstivalikko (PKHost-isäntä, ObjectDesktop::popupMenu): ponnahdusikkuna hiiren kohdalla (olion valikko sekä työpöydän ja säiliön tyhjän kohdan valikko).
+// Kontekstivalikko (Qonduit-isäntä, ObjectDesktop::popupMenu): ponnahdusikkuna hiiren kohdalla (olion valikko sekä työpöydän ja säiliön tyhjän kohdan valikko).
 // Moduuli lähettää tämän `set_shell_qml`-viestillä (target contextmenu, protokolla 13.6). host.data.items on valikon rivit (`kind`: item, separator, header,
 // submenu + children; label, enabled, ref; valinnaiset icon (data-URL), shortcut (esim. "Ctrl+Q"), check ("check" tai "radio") ja checked), colors (panel_bg, panel_text, accent, field_border) teemasta. Alivalikot avautuvat paikallaan (▸/▾).
 // Näppäimet: ↑ ↓ liikkuu, Enter valitsee, → avaa ja ← sulkee alivalikon, Esc sulkee valikon. Tapahtumat isännälle: choose {ref}, close.

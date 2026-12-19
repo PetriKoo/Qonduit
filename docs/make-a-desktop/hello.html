@@ -19,8 +19,8 @@
 <p><strong>Goal.</strong> After this stage a desktop starts in a nested window with a violet gradient wallpaper, a dark taskbar whose button says "Studio", and one window "Hello, Studio" that was described entirely in Java.</p>
 
 <h2>Step 1 – The look: <code>Look.java</code></h2>
-<p>Create the folder <code>src/pkhost/studio/</code> in the project and, in it, this file. It is the first of Studio's decisions: the colors.</p>
-<pre><code class="java">package pkhost.studio;
+<p>Create the folder <code>src/qonduit/studio/</code> in the project and, in it, this file. It is the first of Studio's decisions: the colors.</p>
+<pre><code class="java">package qonduit.studio;
 
 import java.util.Map;
 
@@ -49,17 +49,17 @@ final class Look {
 <ul>
 <li><code>colors</code> – named colors the <em>host</em> uses when it draws something itself: <code>accent</code> (selections, the active window's underline), <code>taskbar_*</code> (the host's own taskbar, until we replace it in stage 2), <code>frame_*</code> (title bars). Format <code>#RRGGBBAA</code>: red, green, blue, and <em>alpha</em> last (<code>FF</code> = opaque).</li>
 <li><code>wallpaper</code> – a gradient between two colors, <code>fill</code> mode.</li>
-<li>The list of all keys is in chapter 9 of <code>spec/host-protocol.md</code> and in the shipped <code>spec/theme.xml</code>, which is the default theme written as a file.</li>
+<li>The list of all keys is in chapter 9 of <code>qonduit/protocol.md</code> and in the shipped <code>spec/theme.xml</code>, which is the default theme written as a file.</li>
 </ul>
 <div class="why"><strong>Why a map and not a file?</strong> PKDesktop's own session reads <code>theme.xml</code> and sends it. Studio sends the map straight from Java because stage 6 will <em>compute</em> a different theme for every activity; a theme that is data in code can be calculated. The host does not care where the map comes from.</div>
 
 <h2>Step 2 – The entry point: <code>Studio.java</code></h2>
-<pre><code class="java">package pkhost.studio;
+<pre><code class="java">package qonduit.studio;
 
 import java.io.IOException;
 import java.util.Map;
-import pkhost.client.HostClient;
-import pkhost.client.Ui;
+import qonduit.client.HostClient;
+import qonduit.client.Ui;
 
 /**
  * Studio: a desktop built around activities. This is its entry point.
@@ -92,7 +92,7 @@ public final class Studio {
 }</code></pre>
 <p>Read it from top to bottom; each numbered comment is one idea.</p>
 <ol class="steps">
-<li><strong>Connect.</strong> <code>HostClient.connectWithRetry</code> opens a Unix socket to the host (its path is <code>$XDG_RUNTIME_DIR/pkhost/pkhost.sock</code>, or the variable <code>PKHOST_SOCKET</code>), does the handshake (<code>hello</code> and <code>welcome</code>, with the protocol version) and returns. It <em>retries</em> for ten seconds because, when the launcher starts both programs, the host may not be listening yet. The <code>try</code> block closes the connection when <code>run()</code> returns.</li>
+<li><strong>Connect.</strong> <code>HostClient.connectWithRetry</code> opens a Unix socket to the host (its path is <code>$XDG_RUNTIME_DIR/qonduit/qonduit.sock</code>, or the variable <code>QONDUIT_SOCKET</code>), does the handshake (<code>hello</code> and <code>welcome</code>, with the protocol version) and returns. It <em>retries</em> for ten seconds because, when the launcher starts both programs, the host may not be listening yet. The <code>try</code> block closes the connection when <code>run()</code> returns.</li>
 <li><strong><code>host.onError</code>.</strong> The host never throws at you: it sends an <code>error</code> message, for example when a theme contains a bad color. Without a handler these would be lost, and the symptom would be "nothing happened". Printing them is the single most useful debugging line in the whole project.</li>
 <li><strong>Tell the host how to look.</strong> <code>setTheme</code> sends the map; <code>setStrings</code> replaces a few words the host draws on its own ("Studio" on the taskbar's Start button).</li>
 <li><strong>Describe a window.</strong> <code>host.window(id, title)</code> only <em>describes</em> a window; <code>.show()</code> sends it. The window is made of components (<code>Ui.label</code>) and the host creates it, frames it and shows it in the taskbar. Your module will never touch a pixel.</li>
@@ -101,7 +101,7 @@ public final class Studio {
 
 <h2>Step 3 – Start it with <code>--studio</code></h2>
 <p>The project's launcher, <code>pkdesktop.PKDesktop</code>, starts the host process and runs a module in the same Java program. It knows two modules (<code>--session</code> and the default); give it a third. Three small edits of <code>src/pkdesktop/PKDesktop.java</code>:</p>
-<p class="file">File <code>src/pkdesktop/PKDesktop.java</code></p><p class="file">Insert this just after the lines <code>import pkhost.app.SessionModule;</code>:</p><pre><code class="java">import pkhost.studio.Studio;</code></pre>
+<p class="file">File <code>src/pkdesktop/PKDesktop.java</code></p><p class="file">Insert this just after the lines <code>import pkdesktop.app.SessionModule;</code>:</p><pre><code class="java">import qonduit.studio.Studio;</code></pre>
 <p class="file">File <code>src/pkdesktop/PKDesktop.java</code></p><p class="file">Insert this just after the lines <code>boolean session = moduleArgs.remove( &quot;--session&quot; );</code>:</p><pre><code class="java">        boolean studio = moduleArgs.remove( &quot;--studio&quot; );</code></pre>
 <p class="file">File <code>src/pkdesktop/PKDesktop.java</code></p><p class="file">Find:</p><pre><code class="java">            if (session) SessionModule.run( moduleArgs.toArray( new String[0] ) );</code></pre><p class="file">Replace with:</p><pre><code class="java">            if (studio) Studio.run( moduleArgs.toArray( new String[0] ) );
             else if (session) SessionModule.run( moduleArgs.toArray( new String[0] ) );</code></pre>
@@ -109,10 +109,10 @@ public final class Studio {
 <pre><code class="bash">ant jar
 Xephyr :2 -screen 1280x800 &amp;  XEPHYR=$!
 env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u DBUS_SESSION_BUS_ADDRESS \
-    DISPLAY=:2 HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d -p /tmp pk.XXXX) PKHOST_BIN=$PWD/host/build/pkhost \
+    DISPLAY=:2 HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d -p /tmp pk.XXXX) QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host \
     java -jar dist/PKDesktop.jar --studio</code></pre>
 <p>(Stop it with Ctrl+C and then <code>kill $XEPHYR</code>.) You should see the violet gradient, a dark taskbar with a "Studio" button and a clock, and the window "Hello, Studio" in the middle with its taskbar button.</p>
-<div class="note tip">Nothing appears? Read the terminal. Errors from the host start with <code>host:</code> (that is your <code>onError</code> line). If the terminal says the host was not found, <code>PKHOST_BIN</code> is wrong; if you see no <code>Studio</code> at all, did you run <code>ant jar</code> after the edits?</div>
+<div class="note tip">Nothing appears? Read the terminal. Errors from the host start with <code>host:</code> (that is your <code>onError</code> line). If the terminal says the host was not found, <code>QONDUIT_BIN</code> is wrong; if you see no <code>Studio</code> at all, did you run <code>ant jar</code> after the edits?</div>
 
 <figure class="shot"><img src="img/stage1-hello.png" alt="Stage 1: the violet gradient, the taskbar whose button says "Studio", and the window that Java described." loading="lazy"><figcaption>Stage 1: the violet gradient, the taskbar whose button says "Studio", and the window that Java described.</figcaption></figure>
 <h2>What really happened</h2>
@@ -123,7 +123,7 @@ module → host   {&quot;action&quot;:&quot;set_theme&quot;,&quot;theme&quot;:{&
 module → host   {&quot;action&quot;:&quot;set_strings&quot;,&quot;strings&quot;:{&quot;taskbar.start&quot;:&quot;Studio&quot;}}
 module → host   {&quot;action&quot;:&quot;create_window&quot;,&quot;window_id&quot;:&quot;hello&quot;,&quot;title&quot;:&quot;Hello, Studio&quot;,&quot;width&quot;:380,&quot;height&quot;:140,&quot;center&quot;:true,
                  &quot;layout&quot;:&quot;vbox&quot;,&quot;components&quot;:[{&quot;type&quot;:&quot;label&quot;,&quot;id&quot;:&quot;greeting&quot;,&quot;text&quot;:&quot;This window was described by Java.&quot;}]}</code></pre>
-<p>You can watch it live if you are curious: the protocol is plain text, and <code>spec/host-protocol.md</code> describes every message. This is also the reason a module could be written in any language: Java is just the one with a nice library.</p>
+<p>You can watch it live if you are curious: the protocol is plain text, and <code>qonduit/protocol.md</code> describes every message. This is also the reason a module could be written in any language: Java is just the one with a nice library.</p>
 
 <h2>Experiments</h2>
 <ol class="steps">

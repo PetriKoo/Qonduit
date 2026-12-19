@@ -29,7 +29,7 @@
 <p>All three are fed by one function: <code>Look.color(activity)</code>.</p>
 
 <h2>Step 1 – Compute the look: <code>Look.java</code></h2>
-<pre><code class="java">package pkhost.studio;
+<pre><code class="java">package qonduit.studio;
 
 import java.util.Map;
 
@@ -92,10 +92,10 @@ final class Look {
 <div class="why"><strong>Why compute colors instead of listing them?</strong> A hand-picked list of nine themes is nine files to keep consistent. With <code>mix</code>, adding a tenth activity color is one entry in an array, and changing how strong the tint is, is changing one number. Whenever you find yourself copying a block of settings and editing one value in it, look for the function that produces both.</div>
 
 <h2>Step 2 – Apply it when the activity changes: <code>Skin.java</code></h2>
-<pre><code class="java">package pkhost.studio;
+<pre><code class="java">package qonduit.studio;
 
 import java.util.Map;
-import pkhost.client.HostClient;
+import qonduit.client.HostClient;
 
 /** Gives the desktop its character: the words, the window frames and a theme that follows the current activity. */
 final class Skin {
@@ -216,7 +216,7 @@ Rectangle {
  
  import java.io.IOException;
 <span class="del">-import java.util.Map;</span>
- import pkhost.client.HostClient;
+ import qonduit.client.HostClient;
  
  /**
   * Studio: a desktop built around activities. This is its entry point and the place where the parts are connected.

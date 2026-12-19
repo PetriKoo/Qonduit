@@ -5,7 +5,7 @@ import java.util.TreeMap;
 
 /**
  * Valmiit toiminnot, joihin types.xml viittaa kind-arvolla (SPEC.md 4.5). Moottori tuntee toiminnot ja niiden
- * tulokset; käyttöliittymä (PKHost-moduuli) näyttää ne.
+ * tulokset; käyttöliittymä (Qonduit-moduuli) näyttää ne.
  *
  * @author petri
  */

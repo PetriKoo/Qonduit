@@ -72,7 +72,7 @@ Why replace <em>all</em> keys instead of adding some? <code>wm_set_keys</code> r
 :::
 
 <h2>Step 6 – The menu itself: <code>TaskMenu.java</code></h2>
-<p>Create the file <code>src/pkhost/app/TaskMenu.java</code>. Read it in the order: <code>install</code> (subscribe), <code>items</code> (the menu), <code>act</code> (the choices), then the mode.</p>
+<p>Create the file <code>src/pkdesktop/app/TaskMenu.java</code>. Read it in the order: <code>install</code> (subscribe), <code>items</code> (the menu), <code>act</code> (the choices), then the mode.</p>
 {{include java/TaskMenu.java java}}
 
 <h3>Walkthrough: the decisions in this file</h3>
@@ -127,7 +127,7 @@ ant jar
 python3 docs/check_guide_code.py --e2e
 ```
 <p>The script first applies the guide's edits to a temporary copy of the project and compiles it (so it checks that the <em>guide</em> still matches the project), then starts the host in the persistent test display <code>:77</code> and the guide's Java module against it with a temporary home folder and a fake D-Bus address. The 30 checks include: the menu contents for a program window, the check mark, Always on top reaching the host, On all workspaces, three arrow presses moving the window exactly 30 px, Shift+arrow 50 px, Return ending the mode, Escape undoing it, Resize, Maximize/Restore, Minimize, the title bar menu, the Force close confirmation with No and Yes, and the process really ending.</p>
-<p>To run it against <em>your own</em> working copy instead of the guide's patched copy, compile your sources into a folder <code>WORK/out</code> and run <code>PKHOST_BIN=$PWD/host/build/pkhost python3 docs/src/step-by-step/code/e2e_window_menu.py WORK</code> (the script finds the test tools of <code>host/tests/</code> by itself).</p>
+<p>To run it against <em>your own</em> working copy instead of the guide's patched copy, compile your sources into a folder <code>WORK/out</code> and run <code>QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host python3 docs/src/step-by-step/code/e2e_window_menu.py WORK</code> (the script finds the test tools of <code>qonduit/host/tests/</code> by itself).</p>
 
 <h2>Ideas to make it yours</h2>
 <ul>

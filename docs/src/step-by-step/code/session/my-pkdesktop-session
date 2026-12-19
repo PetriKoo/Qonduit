@@ -26,9 +26,9 @@ echo "=== $(date '+%F %T') session starts (user $USER, display $DISPLAY) ==="
 export XDG_CURRENT_DESKTOP=PKDesktop      # applications pick menus, autostart entries (OnlyShowIn) and settings by this name
 export XDG_SESSION_DESKTOP=PKDesktop
 export XDG_SESSION_TYPE=x11
-export QT_QPA_PLATFORM=xcb                # PKHost is a Qt program that must use X11, also when a Wayland variable leaks in
+export QT_QPA_PLATFORM=xcb                # Qonduit is a Qt program that must use X11, also when a Wayland variable leaks in
 export _JAVA_AWT_WM_NONREPARENTING=1      # Java Swing programs (NetBeans, IntelliJ) misplace their windows under non-reparenting window managers otherwise
-export PKHOST_BIN="${PKHOST_BIN:-$PKD_DIR/host/build/pkhost}"
+export QONDUIT_BIN="${QONDUIT_BIN:-$PKD_DIR/qonduit/host/build/qonduit-host}"
 
 # --- 5. Settings of the X server itself ----------------------------------------------------
 [ -f "$HOME/.Xresources" ] && xrdb -merge "$HOME/.Xresources"   # X resources: Xft.dpi, cursor theme, xterm colours...

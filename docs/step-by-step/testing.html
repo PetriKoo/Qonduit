@@ -21,22 +21,22 @@
 <h2>Three levels of testing</h2>
 <table>
 <tr><th>Level</th><th>What it checks</th><th>Command</th><th>Needs</th></tr>
-<tr><td>1. Host and engine tests</td><td>the host (window manager, drawing, tray, hotkeys, protocol) and the Java engine</td><td><code>python3 host/tests/run_all.py -j 4 --retries 1</code></td><td><code>ant jar</code>; Xephyr for the window-manager tests</td></tr>
+<tr><td>1. Host and engine tests</td><td>the host (window manager, drawing, tray, hotkeys, protocol) and the Java engine</td><td><code>python3 qonduit/host/tests/run_all.py -j 4 --retries 1</code></td><td><code>ant jar</code>; Xephyr for the window-manager tests</td></tr>
 <tr><td>2. The guide's Java code</td><td>the edits of chapters 7, 8 and 13 apply, compile and work against the real host</td><td><code>python3 docs/check_guide_code.py --e2e</code></td><td>as above</td></tr>
 <tr><td>3. Acceptance on a real login</td><td>the whole desktop as a user sees it</td><td>the twenty-point list of chapter 14</td><td>a real session</td></tr>
 </table>
 
 <h2>Level 1 – The host and engine tests</h2>
 <pre><code class="bash">ant jar
-PKHOST_BIN=$PWD/host/build/pkhost python3 host/tests/run_all.py -j 4 --retries 1</code></pre>
+QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host python3 qonduit/host/tests/run_all.py -j 4 --retries 1</code></pre>
 <p>It runs about fifty test programs (the C++ host from Python, plus the Java tests) and prints a summary. Things to know:</p>
 <ul>
-<li><strong><code>PKHOST_BIN</code>.</strong> If this variable in your shell points to an <em>installed</em> host (<code>/usr/lib/pkdesktop/pkhost</code>), the tests silently run that old binary and miss your changes. Always give the freshly built one as above.</li>
+<li><strong><code>QONDUIT_BIN</code>.</strong> If this variable in your shell points to an <em>installed</em> host (<code>/usr/lib/pkdesktop/qonduit-host</code>), the tests silently run that old binary and miss your changes. Always give the freshly built one as above.</li>
 <li>Tests that do not need a screen run in parallel (<code>-j 4</code>) with the host in "offscreen" mode. Tests of the window manager (<code>test_wm*</code>, <code>test_taskmenu_x11</code>, <code>test_xframe</code>) run one after another on a persistent Xephyr display <code>:77</code>, which the tests start when needed and <strong>never close</strong>.</li>
 <li><code>--retries 1</code> reruns a failed test once and reports "passed on rerun - random failure!", which separates a real bug from a timing flake.</li>
-<li>One test: <code>python3 host/tests/test_taskmenu.py</code>. A few by name part: <code>run_all.py menus qml</code>.</li>
+<li>One test: <code>python3 qonduit/host/tests/test_taskmenu.py</code>. A few by name part: <code>run_all.py menus qml</code>.</li>
 </ul>
-<div class="note warn">The tests start their own hosts and kill only those. <strong>Never</strong> run <code>pkill pkhost</code> or <code>killall</code> to clean up after a test: if your real desktop is PKDesktop, that kills it. If a test hangs, kill the process ID you see in <code>ps</code> (it contains <code>host/build/pkhost</code>, never <code>/usr/lib/pkdesktop/pkhost</code>), or let the <code>timeout</code> do it: <code>timeout -s KILL 120 python3 host/tests/test_x.py</code>.</div>
+<div class="note warn">The tests start their own hosts and kill only those. <strong>Never</strong> run <code>pkill qonduit-host</code> or <code>killall</code> to clean up after a test: if your real desktop is PKDesktop, that kills it. If a test hangs, kill the process ID you see in <code>ps</code> (it contains <code>qonduit/host/build/qonduit-host</code>, never <code>/usr/lib/pkdesktop/qonduit-host</code>), or let the <code>timeout</code> do it: <code>timeout -s KILL 120 python3 qonduit/host/tests/test_x.py</code>.</div>
 <table>
 <tr><th>Group</th><th>Tests</th></tr>
 <tr><td>protocol and basics</td><td><code>test_protocol</code>, <code>test_objects</code>, <code>test_module</code>, <code>test_hello</code></td></tr>
@@ -48,10 +48,10 @@ PKHOST_BIN=$PWD/host/build/pkhost python3 host/tests/run_all.py -j 4 --retries 1
 
 <h2>How a test works – and how to write one</h2>
 <p>The host accepts <em>debug commands</em> only when started with <code>--allow-debug</code> (tests do; your desktop does not). They let a script (a) look: <code>debug_state</code> lists windows and their geometry, <code>debug_popup</code> lists the rows of the open menu, <code>debug_qml</code> reads a property of a QML object, <code>debug_wm</code> lists managed windows; and (b) act: <code>debug_task_menu</code> right-clicks a taskbar row, <code>debug_qml_invoke</code> calls a method of a QML object (<code>click</code>), <code>debug_click</code> presses a button of a window.</p>
-<pre><code class="">  test script (Python)  ─── JSON lines over the Unix socket ───▶  pkhost (real host, offscreen or in Xephyr)
+<pre><code class="">  test script (Python)  ─── JSON lines over the Unix socket ───▶  qonduit-host (real host, offscreen or in Xephyr)
         │  sends commands, reads events                              │
         └──── starts the Java module as a separate process ─────────┘     the module is the real code under test</code></pre>
-<p>The best way to write a test is to copy the nearest existing one: <code>host/tests/test_taskmenu.py</code> (a module window's menu and commands), <code>test_taskmenu_x11.py</code> (another program's windows, real key grabs, force close), and the guide's own <code>docs/src/step-by-step/code/e2e_window_menu.py</code> (the Java module of the guide against the host, with fake programs). Their skeleton is always the same:</p>
+<p>The best way to write a test is to copy the nearest existing one: <code>qonduit/host/tests/test_taskmenu.py</code> (a module window's menu and commands), <code>test_taskmenu_x11.py</code> (another program's windows, real key grabs, force close), and the guide's own <code>docs/src/step-by-step/code/e2e_window_menu.py</code> (the Java module of the guide against the host, with fake programs). Their skeleton is always the same:</p>
 <ol>
 <li>start the host (<code>running_host()</code> for offscreen, <code>Session()</code> for Xephyr),</li>
 <li>connect a client (<code>Client(sock)</code>, <code>hello</code>) and, if needed, start the Java module with a <em>temporary</em> <code>HOME</code>,</li>
@@ -71,7 +71,7 @@ python3 docs/check_guide_code.py --e2e      # also runs them against the real ho
 <table>
 <tr><th>You want to know…</th><th>Tool</th></tr>
 <tr><td>what the session printed</td><td><code>~/.cache/pkdesktop/session.log</code> (previous session: <code>session.log.1</code>); in the nested desktop <code>/tmp/pknest.*/home/.cache/pkdesktop/session.log</code></td></tr>
-<tr><td>why the window manager did something with a window</td><td>start the session with <code>PKHOST_WM_TRACE=1</code>: the host logs its conversation with every program to <code>~/.cache/pkdesktop/wm-trace.log</code> (or the file in <code>PKHOST_WM_TRACE_FILE</code>)</td></tr>
+<tr><td>why the window manager did something with a window</td><td>start the session with <code>QONDUIT_WM_TRACE=1</code>: the host logs its conversation with every program to <code>~/.cache/pkdesktop/wm-trace.log</code> (or the file in <code>QONDUIT_WM_TRACE_FILE</code>)</td></tr>
 <tr><td>which windows exist, geometry, class, workspace</td><td><code>wmctrl -l -G -x</code>, <code>xwininfo -root -tree</code></td></tr>
 <tr><td>a window's properties (state, PID, class, hints)</td><td><code>xprop</code> then click the window; <code>xprop -id 0x… _NET_WM_STATE _NET_WM_PID WM_CLASS WM_NORMAL_HINTS</code></td></tr>
 <tr><td>which key or mouse event arrives where</td><td><code>xev</code></td></tr>
@@ -86,7 +86,7 @@ python3 docs/check_guide_code.py --e2e      # also runs them against the real ho
 <table>
 <tr><th>Symptom</th><th>Likely cause</th><th>What to do</th></tr>
 <tr><td>Taskbar or menus are empty or missing</td><td>a QML module is not installed, or a QML file has an error (the host falls back silently)</td><td>install the <code>qml6-module-*</code> packages of chapter 2; read the log for lines naming a QML file</td></tr>
-<tr><td>"PKHost-isäntää … ei löytynyt" at start</td><td>the host is not built or <code>PKHOST_BIN</code> is wrong</td><td><code>ant jar</code>; check <code>host/build/pkhost</code></td></tr>
+<tr><td>"Qonduit-isäntää … ei löytynyt" at start</td><td>the host is not built or <code>QONDUIT_BIN</code> is wrong</td><td><code>ant jar</code>; check <code>qonduit/host/build/qonduit-host</code></td></tr>
 <tr><td>Back at the login screen right after login</td><td>the session script failed: wrong <code>PKD_DIR</code>, missing Java, a syntax error</td><td>text console (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F3</kbd>), read <code>session.log</code>; try the script in <code>nested-desktop</code></td></tr>
 <tr><td>Everything is Finnish</td><td>the defaults are Finnish</td><td>chapter 4, step 2</td></tr>
 <tr><td>A Java program (NetBeans, IntelliJ) has a blank window</td><td>Java does not know this window manager</td><td>the session script exports <code>_JAVA_AWT_WM_NONREPARENTING=1</code>; check it is set</td></tr>
@@ -109,7 +109,7 @@ python3 docs/check_guide_code.py --e2e      # also runs them against the real ho
 <li><strong>Your files</strong> (<code>~/.config/pkdesktop</code>, the session script and entry, your autostart entries) belong in version control (chapter 4).</li>
 <li><strong>After updating the project</strong> run <code>python3 docs/check_guide_code.py</code> (do the guide's edits still apply?) and the test suite, then log in again in the nested desktop before the real one.</li>
 <li><strong>Keep a second session available</strong> (your previous desktop) until you trust this one. Switching the session at the login screen is the whole rollback.</li>
-<li><strong>Where to read more:</strong> <code>spec/host-protocol.md</code> (the protocol, chapter 12: window manager, chapter 13: QML, chapter 14: window menu), <code>host/README.md</code> (the host's source layout), <code>docs/guide/</code> (how to extend PKDesktop in Java), <code>CLAUDE.md</code> (project rules).</li>
+<li><strong>Where to read more:</strong> <code>qonduit/protocol.md</code> (the protocol, chapter 12: window manager, chapter 13: QML, chapter 14: window menu), <code>qonduit/host/README.md</code> (the host's source layout), <code>docs/guide/</code> (how to extend PKDesktop in Java), <code>CLAUDE.md</code> (project rules).</li>
 </ul>
 
 <h2>Where you are now</h2>

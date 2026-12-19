@@ -15,8 +15,8 @@
 </nav>
 <main>
 <h1>The window manager</h1>
-<p class="lead">What a window manager does, how PKHost does it, and how to change its rules, hotkeys and workspaces with plain files.</p>
-<p>The window manager is the heart of a desktop: it decides what you can do with a window. Openbox plays this role in LXDE. In PKDesktop the host, <code>pkhost</code>, is the window manager. This chapter explains the job, shows PKHost doing it, and then changes its behaviour.</p>
+<p class="lead">What a window manager does, how Qonduit does it, and how to change its rules, hotkeys and workspaces with plain files.</p>
+<p>The window manager is the heart of a desktop: it decides what you can do with a window. Openbox plays this role in LXDE. In PKDesktop the host, <code>qonduit-host</code>, is the window manager. This chapter explains the job, shows Qonduit doing it, and then changes its behaviour.</p>
 
 <h2>The five jobs of a window manager</h2>
 <ol>
@@ -28,23 +28,23 @@
 </ol>
 <p>It also owns <strong>workspaces</strong> (virtual desktops) and <strong>global hotkeys</strong>, because only the one program that sees all windows can switch them or grab keys for the whole screen.</p>
 
-<h2>Step 1 – Watch PKHost do it</h2>
+<h2>Step 1 – Watch Qonduit do it</h2>
 <p>Start the nested desktop (chapter 2) and, in another terminal, point the X11 tools at it. The display is <code>:2</code> if you used the default:</p>
 <pre><code class="bash">export DISPLAY=:2                 # only in this terminal; it makes the tools talk to the nested desktop
 wmctrl -m                         # who is the window manager?
 xterm -T probe &amp;                  # open a program window in the nested desktop
 wmctrl -l                         # list managed windows
-xwininfo -root -tree | grep -E &quot;pkhost|probe&quot;</code></pre>
+xwininfo -root -tree | grep -E &quot;qonduit|probe&quot;</code></pre>
 <p>You should see:</p>
 <ul>
-<li><code>Name: PKHost</code> from <code>wmctrl -m</code>: PKHost announced itself as the window manager by the standard <code>_NET_SUPPORTING_WM_CHECK</code> property.</li>
+<li><code>Name: Qonduit</code> from <code>wmctrl -m</code>: Qonduit announced itself as the window manager by the standard <code>_NET_SUPPORTING_WM_CHECK</code> property.</li>
 <li>the <code>probe</code> window in <code>wmctrl -l</code> with a workspace number.</li>
-<li>in the window tree a window named <code>pkhost-frame</code> that <em>contains</em> <code>probe</code>. That is the frame: PKHost made a top-level window of its own and reparented the program's window into it.</li>
+<li>in the window tree a window named <code>qonduit-frame</code> that <em>contains</em> <code>probe</code>. That is the frame: Qonduit made a top-level window of its own and reparented the program's window into it.</li>
 </ul>
 <div class="why">Why is the frame a separate window at all? Because the X server cannot draw a title bar around somebody else's window. The frame window is what the compositor (picom) sees, which is why shadows and rounded corners work, and it is what "keep on top" reorders: stacking order is the order of frame windows under the root window.</div>
 <div class="note warn"><code>export DISPLAY=:2</code> affects only that terminal. Close the terminal afterwards or run <code>unset DISPLAY</code> (your normal terminals get <code>DISPLAY</code> from the session), otherwise programs you start there appear in the wrong place.</div>
 
-<h2>Step 2 – What PKHost manages and what it leaves alone</h2>
+<h2>Step 2 – What Qonduit manages and what it leaves alone</h2>
 <table>
 <tr><th>Kind of window</th><th>Treatment</th><th>Why</th></tr>
 <tr><td>ordinary program windows</td><td>framed, taskbar button, focus, workspace</td><td>the normal case</td></tr>
@@ -52,9 +52,9 @@ xwininfo -root -tree | grep -E &quot;pkhost|probe&quot;</code></pre>
 <tr><td>menus and tooltips ("override-redirect")</td><td>not managed at all</td><td>they ask not to be touched; framing a pop-up menu would break it</td></tr>
 <tr><td>docks (<code>_NET_WM_WINDOW_TYPE_DOCK</code>, panels of other programs)</td><td>shown as they are; their reserved edge (<code>_NET_WM_STRUT_PARTIAL</code>) shrinks the work area</td><td>so a third-party panel can coexist and maximized windows do not cover it</td></tr>
 <tr><td>notifications (<code>_NET_WM_WINDOW_TYPE_NOTIFICATION</code>)</td><td>no frame, no taskbar button, no focus, at the requested place</td><td>a pop-up must not steal the keyboard</td></tr>
-<tr><td>windows that existed before PKHost started</td><td>taken over at start-up</td><td>restarting the desktop does not lose your windows</td></tr>
+<tr><td>windows that existed before Qonduit started</td><td>taken over at start-up</td><td>restarting the desktop does not lose your windows</td></tr>
 </table>
-<p>The full list of the standard properties PKHost honours (workspaces, fullscreen, close requests, urgency, size hints) is in chapter 12 of <code>spec/host-protocol.md</code>.</p>
+<p>The full list of the standard properties Qonduit honours (workspaces, fullscreen, close requests, urgency, size hints) is in chapter 12 of <code>qonduit/protocol.md</code>.</p>
 
 <h2>Step 3 – Workspaces and hotkeys: <code>keys.xml</code></h2>
 <p>The number of workspaces and the global hotkeys live in <code>spec/keys.xml</code>; the session adds more from <code>keys-session.xml</code>. Look at the start of <code>~/.config/pkdesktop/spec/keys.xml</code> (after <code>--init-user-spec</code>):</p>
@@ -112,17 +112,17 @@ xwininfo -root -tree | grep -E &quot;pkhost|probe&quot;</code></pre>
 <h2>Where this lives in the code</h2>
 <table>
 <tr><th>Piece</th><th>File</th><th>Role</th></tr>
-<tr><td>the window manager itself</td><td><code>host/src/WindowManager*.cpp</code></td><td>C++: manage, frames, EWMH, grabs, workspaces</td></tr>
-<tr><td>frame drawing</td><td><code>host/src/WindowFrame.cpp</code>, <code>spec/qml/windowframe.qml</code></td><td>title bar buttons, dragging, snapping, edge resizing</td></tr>
-<tr><td>the policy</td><td><code>src/pkhost/app/WmPolicy.java</code></td><td>reads <code>keys.xml</code>, runs the actions of the hotkeys, layouts</td></tr>
-<tr><td>rules</td><td><code>src/pkhost/app/WmSettings.java</code></td><td>reads <code>windows.xml</code> and sends the rules to the host</td></tr>
-<tr><td>Java API of the window manager</td><td><code>src/pkhost/client/HostWm.java</code></td><td>commands and events: windows, workspaces, keys, rules</td></tr>
+<tr><td>the window manager itself</td><td><code>qonduit/host/src/WindowManager*.cpp</code></td><td>C++: manage, frames, EWMH, grabs, workspaces</td></tr>
+<tr><td>frame drawing</td><td><code>qonduit/host/src/WindowFrame.cpp</code>, <code>spec/qml/windowframe.qml</code></td><td>title bar buttons, dragging, snapping, edge resizing</td></tr>
+<tr><td>the policy</td><td><code>src/pkdesktop/app/WmPolicy.java</code></td><td>reads <code>keys.xml</code>, runs the actions of the hotkeys, layouts</td></tr>
+<tr><td>rules</td><td><code>src/pkdesktop/app/WmSettings.java</code></td><td>reads <code>windows.xml</code> and sends the rules to the host</td></tr>
+<tr><td>Java API of the window manager</td><td><code>qonduit/java/src/qonduit/client/HostWm.java</code></td><td>commands and events: windows, workspaces, keys, rules</td></tr>
 </table>
 <p>The split is the same as everywhere: the host provides the <em>mechanism</em> (grab a key, move a window, switch the workspace), Java provides the <em>policy</em> (which key, which action, what a layout means).</p>
 
 <h2>Checkpoint</h2>
 <ul class="check">
-<li><code>wmctrl -m</code> in the nested desktop names PKHost, and you saw the <code>pkhost-frame</code> window around a program window.</li>
+<li><code>wmctrl -m</code> in the nested desktop names Qonduit, and you saw the <code>qonduit-frame</code> window around a program window.</li>
 <li>Your own hotkey works, or you know why not (log message about a combination in use).</li>
 <li>A rule in <code>windows.xml</code> changed where a program opens.</li>
 <li>You can say why a window manager needs key grabs and why menus are not framed.</li>

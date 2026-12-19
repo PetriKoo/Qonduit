@@ -39,7 +39,7 @@ markup: fences
 {{diff 7 Studio.java java}}
 
 <h2>Step 4 – One command: the launcher</h2>
-<p>You already did this in stage 1: <code>java -jar dist/PKDesktop.jar --studio</code> starts the host process and runs Studio in the same Java program; when the host exits, so does the module and vice versa. That is the whole "start script" a desktop needs, and the reason why the launcher takes care of finding the host binary (<code>PKHOST_BIN</code>, or <code>host/build/pkhost</code> next to the jar).</p>
+<p>You already did this in stage 1: <code>java -jar dist/PKDesktop.jar --studio</code> starts the host process and runs Studio in the same Java program; when the host exits, so does the module and vice versa. That is the whole "start script" a desktop needs, and the reason why the launcher takes care of finding the host binary (<code>QONDUIT_BIN</code>, or <code>qonduit/host/build/qonduit-host</code> next to the jar).</p>
 
 <h2>Step 5 – The session script and the login entry</h2>
 <p>A login screen does not run <code>java</code>; it runs a <em>session script</em> that it finds through an entry in <code>/usr/share/xsessions</code>. Two small files (the companion guide explains every line of the longer version, including testing a session safely in a nested display):</p>

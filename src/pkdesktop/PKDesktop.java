@@ -8,11 +8,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import pkhost.app.PKDesktopModule;
-import pkhost.app.SessionModule;
+import pkdesktop.app.PKDesktopModule;
+import pkdesktop.app.SessionModule;
 
 /**
- * PKDesktopin käynnistys: käynnistää työpöytäisännän (C++/Qt, {@code host/build/pkhost}) ja suorittaa sen päällä
+ * PKDesktopin käynnistys: käynnistää työpöytäisännän (C++/Qt, {@code qonduit/host/build/qonduit-host}) ja suorittaa sen päällä
  * PKDesktop-moduulin (speksimoottori) samassa Java-prosessissa. Isäntä piirtää kokoruudun, kirjautumisen, ikkunat ja
  * raahauksen; moduuli omistaa tiedot ja säännöt.
  *
@@ -20,7 +20,7 @@ import pkhost.app.SessionModule;
  * ikkunaan), {@code --no-splash}, {@code --no-wm} (ei X11-ikkunanhallintaa), {@code --allow-debug}, {@code --spec-dir <kansio>}. Muut valinnat menevät moduulille:
  * {@code --users-dir <kansio>} (käyttäjätiedot muualle) ja {@code --file <tiedosto>} (ei kirjautumista, yksi työpöytä).
  * {@code --session}: tavallinen työpöytäympäristö (asennetut ohjelmat valikossa, ~/Työpöytä-kansion ikonit) olio-mallin sijaan.
- * Isännän sijainti: ympäristömuuttuja {@code PKHOST_BIN}, muuten {@code host/build/pkhost} jarin tai työhakemiston
+ * Isännän sijainti: ympäristömuuttuja {@code QONDUIT_BIN}, muuten {@code qonduit/host/build/qonduit-host} jarin tai työhakemiston
  * suhteen, muuten PATH.
  *
  * @author petri
@@ -67,9 +67,9 @@ public final class PKDesktop {
         boolean session = moduleArgs.remove( "--session" );
         Path hostBin = findHost();
         if (hostBin == null) {
-            System.err.println( "PKHost-isäntää (host/build/pkhost) ei löytynyt.\n"
-                    + "Rakenna se: ant build-host   (tai: cmake -S host -B host/build -G Ninja && cmake --build host/build)\n"
-                    + "Vaatii Qt 6:n (Widgets, Network, Sql), CMaken ja g++:n. Muu sijainti: ympäristömuuttuja PKHOST_BIN." );
+            System.err.println( "Qonduit-isäntää (qonduit/host/build/qonduit-host) ei löytynyt.\n"
+                    + "Rakenna se: ant build-host   (tai: cmake -S host -B qonduit/host/build -G Ninja && cmake --build qonduit/host/build)\n"
+                    + "Vaatii Qt 6:n (Widgets, Network, Sql), CMaken ja g++:n. Muu sijainti: ympäristömuuttuja QONDUIT_BIN." );
             System.exit( 1 );
         }
 
@@ -122,7 +122,7 @@ public final class PKDesktop {
     /** Kirjaa isännän päättymisen: koodi, ja yli 128 olevat ovat signaaleja (134 = abort, 139 = segmentointivirhe, 143 = SIGTERM). */
     private static void logExit(int code) {
         String how = code == 0 ? "normaali sulkeutuminen" : code > 128 ? "kaatui signaaliin " + ( code - 128 ) + ( code == 134 ? " (abort)" : code == 139 ? " (segmentointivirhe)" : code == 143 ? " (SIGTERM)" : "" ) : "virhekoodi " + code;
-        System.err.println( stamp() + " PKHost päättyi: " + how );
+        System.err.println( stamp() + " Qonduit päättyi: " + how );
     }
 
     /** Versio jarin mukana tulevasta VERSION-tiedostosta ("dev", jos ajetaan ilman sitä). */
@@ -145,23 +145,23 @@ public final class PKDesktop {
         }
     }
 
-    /** Etsii isäntäohjelman: PKHOST_BIN, jarin/luokkien läheltä, työhakemistosta, PATHista. */
+    /** Etsii isäntäohjelman: QONDUIT_BIN, jarin/luokkien läheltä, työhakemistosta, PATHista. */
     static Path findHost() {
         List<Path> candidates = new ArrayList<>();
-        String env = System.getenv( "PKHOST_BIN" );
+        String env = System.getenv( "QONDUIT_BIN" );
         if (env != null && !env.isBlank()) candidates.add( Path.of( env ) );
         try {
             Path code = Path.of( PKDesktop.class.getProtectionDomain().getCodeSource().getLocation().toURI() );
             Path base = Files.isDirectory( code ) ? code.getParent() : code.getParent();   // build/classes tai dist
-            if (base != null && base.getParent() != null) candidates.add( base.getParent().resolve( "host/build/pkhost" ) );
+            if (base != null && base.getParent() != null) candidates.add( base.getParent().resolve( "qonduit/host/build/qonduit-host" ) );
         } catch (URISyntaxException | RuntimeException ex) {
             // koodin sijaintia ei saatu selville: jatketaan muilla paikoilla
         }
-        candidates.add( Path.of( "host/build/pkhost" ).toAbsolutePath() );
+        candidates.add( Path.of( "qonduit/host/build/qonduit-host" ).toAbsolutePath() );
         String path = System.getenv( "PATH" );
         if (path != null) {
             for (String dir : path.split( File.pathSeparator )) {
-                if (!dir.isBlank()) candidates.add( Path.of( dir, "pkhost" ) );
+                if (!dir.isBlank()) candidates.add( Path.of( dir, "qonduit-host" ) );
             }
         }
         for (Path c : candidates) {
