@@ -40,11 +40,23 @@ Item {
         Rectangle {
             objectName: "brand"
             Layout.preferredHeight: 28
-            Layout.preferredWidth: brandText.implicitWidth + 24
+            Layout.preferredWidth: brandRow.implicitWidth + 24
             radius: 14
             color: root.bar.accent
             function click() { host.send("palette") }
-            Text { id: brandText; anchors.centerIn: parent; text: "Studio  ⌕"; color: "white"; font.pixelSize: 13; font.bold: true }
+            Row {
+                id: brandRow
+                anchors.centerIn: parent
+                spacing: 7
+                Text { id: brandText; text: "Studio"; color: "white"; font.pixelSize: 13; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                // A magnifier drawn with two shapes: no font has to contain a search glyph
+                Item {
+                    width: 12; height: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { x: 0; y: 0; width: 9; height: 9; radius: 4.5; color: "transparent"; border.color: "white"; border.width: 1.6 }
+                    Rectangle { x: 7.2; y: 8.2; width: 5; height: 1.8; radius: 0.9; color: "white"; rotation: 45; transformOrigin: Item.Left }
+                }
+            }
             MouseArea { anchors.fill: parent; onClicked: parent.click() }
         }
 

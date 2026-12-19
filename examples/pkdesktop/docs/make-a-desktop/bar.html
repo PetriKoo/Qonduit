@@ -83,11 +83,23 @@ Item {
         Rectangle {
             objectName: &quot;brand&quot;
             Layout.preferredHeight: 28
-            Layout.preferredWidth: brandText.implicitWidth + 24
+            Layout.preferredWidth: brandRow.implicitWidth + 24
             radius: 14
             color: root.bar.accent
             function click() { host.send(&quot;palette&quot;) }
-            Text { id: brandText; anchors.centerIn: parent; text: &quot;Studio  ⌕&quot;; color: &quot;white&quot;; font.pixelSize: 13; font.bold: true }
+            Row {
+                id: brandRow
+                anchors.centerIn: parent
+                spacing: 7
+                Text { id: brandText; text: &quot;Studio&quot;; color: &quot;white&quot;; font.pixelSize: 13; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                // A magnifier drawn with two shapes: no font has to contain a search glyph
+                Item {
+                    width: 12; height: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { x: 0; y: 0; width: 9; height: 9; radius: 4.5; color: &quot;transparent&quot;; border.color: &quot;white&quot;; border.width: 1.6 }
+                    Rectangle { x: 7.2; y: 8.2; width: 5; height: 1.8; radius: 0.9; color: &quot;white&quot;; rotation: 45; transformOrigin: Item.Left }
+                }
+            }
             MouseArea { anchors.fill: parent; onClicked: parent.click() }
         }
 
@@ -242,7 +254,7 @@ final class Bar {
 
 <h2>Run it</h2>
 <p>Build and start as in stage 1. The taskbar is now yours. Open an <code>xterm</code> in the nested display (<code>DISPLAY=:2 xterm &amp;</code>): it gets a button, and the "Hello, Studio" window already has one. Click a button: the window comes to the front, click the active window's button: it minimizes. Right-click a button: the host's window menu opens (a standard host feature that your bar merely asked for with <code>taskMenu</code>).</p>
-<p>Click the <em>Studio ⌕</em> button: nothing happens on the screen, but the terminal shows <code>palette requested (stage 4 opens it)</code>. You have just sent an event from QML through the host to Java.</p>
+<p>Click the <em>Studio</em> button (the one with the magnifier): nothing happens on the screen, but the terminal shows <code>palette requested (stage 4 opens it)</code>. You have just sent an event from QML through the host to Java.</p>
 
 <figure class="shot"><img src="img/stage2-bar.png" alt="Stage 2: Studio's own bar – the launcher button, one button per window and the clock." loading="lazy"><figcaption>Stage 2: Studio's own bar – the launcher button, one button per window and the clock.</figcaption></figure>
 <h2>Experiments</h2>
