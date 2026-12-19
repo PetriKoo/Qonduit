@@ -30,7 +30,7 @@
 <tr><td><code>src/pkdesktop/app/</code></td><td>Modules: <code>PKDesktopModule</code> (object desktop + login) and <code>SessionModule</code> (ordinary session: <code>--session</code>)</td><td><strong>Often.</strong> UI logic</td></tr>
 <tr><td><code>qonduit/java/src/qonduit/client/</code></td><td>Java library for the protocol: <code>HostClient</code>, <code>HostWindow</code>, <code>Ui</code>, <code>DesktopApi</code>, <code>HostUi</code>, <code>HostWm</code>, <code>Menu</code></td><td>Only when the protocol grows</td></tr>
 <tr><td><code>qonduit/java/src/qonduit/demo/</code></td><td>Small example modules (HelloWorld, QmlDemo, ObjectDesktopDemo, TilingDemo…)</td><td>Copy as a starting point</td></tr>
-<tr><td><code>host/</code></td><td>C++ host and all tests (<code>qonduit/host/tests/</code>)</td><td>No – except for a new protocol command</td></tr>
+<tr><td><code>host/</code></td><td>C++ host and its tests (<code>qonduit/host/tests/</code>; PKDesktop's own tests are in <code>tests/</code>)</td><td>No – except for a new protocol command</td></tr>
 </table>
 
 <h2>Principle: the host is dumb</h2>

@@ -18,8 +18,8 @@
 <p class="lead">A test for every feature: without a display, against the real host.</p>
 <h2>Running</h2>
 <pre><code class="bash">ant jar                                                      # module and launcher tests need the jar
-python3 qonduit/host/tests/run_all.py -j 4 --retries 1               # all host and Java tests with a summary
-python3 qonduit/host/tests/run_all.py menus qml                      # only the selected ones (name parts)
+python3 tests/run_all.py -j 4 --retries 1               # all tests (Qonduit, PKDesktop, Java) with a summary
+python3 tests/run_all.py menus qml                      # only the selected ones (name parts)
 python3 qonduit/host/tests/test_hello.py                             # a single test</code></pre>
 <p>X11 tests are always run in series on the persistent Xephyr instance <code>:77</code>; the others run without a display. The Java engine's tests
 (<code>test/pkdesktop</code>: <code>ConformanceTest</code>, <code>UserStoreTest</code>, <code>SessionTest</code>) are part of the same run.</p>

@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""PKDesktop-moduuli Qonduitin ikkunanhallinnan päällä (Xephyr): ikkunasäännöt (spec/windows.xml) sekä työtilat,
+pikanäppäimet ja asettelut (spec/keys.xml, WmPolicy). Vaatii ant jar ja test_wm.py:n työkalut.
+
+Käyttö (projektin juuresta):  python3 tests/test_wm_policy.py
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "qonduit", "host", "tests"))   # Qonduitin testikirjasto
+from testlib import HOST, ROOT, Results
+from test_wm import TOOLS, Session, drain, of, overlap, wait_for, xterm
+
+R = Results()
+check = R.check
+JAR = os.path.join(ROOT, "dist", "PKDesktop.jar")
+
+
+def window_rules():
+    """PKDesktop-moduuli lukee windows.xml:n: valintaikkuna ja aloituskuva keskelle."""
+    jar = JAR
+    s = Session()
+    tmp = tempfile.mkdtemp(prefix="pkwj")
+    try:
+        mod = subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", jar, "pkdesktop.app.PKDesktopModule", "--file", os.path.join(tmp, "d.xml")],
+                               env=dict(s.env, QONDUIT_SOCKET=s.sock, PKDESKTOP_USER_SPEC=os.path.join(tmp, "eiomaa")), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)   # käyttäjän oma spec-kansio ei vaikuta testiin
+        s.procs.append(mod)
+        time.sleep(4)
+        script = ("import tkinter as t, time\nr = t.Tk()\nr.title('tkroot')\nr.geometry('300x200+10+10')\nr.update()\n"
+                  "d = t.Toplevel(r)\nd.title('tkdialog')\nd.transient(r)\nd.geometry('300x200+10+10')\nd.update()\ntime.sleep(30)")
+        s.app("python3", "-c", script)
+        d = wait_for(lambda: s.win("tkdialog"), 25)
+        check(d and d["type"] == "dialog", "transient-ikkuna tunnistetaan valintaikkunaksi", d)
+        check(d and abs(d["x"] + d["width"] / 2 - 640) <= 3 and abs(d["y"] + d["height"] / 2 - 376) <= 3,
+              "windows.xml: valintaikkuna keskitetään (PKDesktop-moduulin säännöt)", d)
+        r = s.win("tkroot")
+        check(r and r["type"] == "normal" and (r["x"], r["y"]) != (d["x"], d["y"]), "tavallinen ikkuna ei keskity", r)
+        # aloituskuva (_NET_WM_WINDOW_TYPE_SPLASH): tunnistetaan, keskelle, ilman kehystä ja tehtäväpalkin painiketta (windows.xml)
+        sscript = ("import tkinter as t, time\nr = t.Tk()\nr.withdraw()\nd = t.Toplevel(r)\nd.title('tksplash')\nd.attributes('-type', 'splash')\n"
+                   "d.geometry('400x250+10+10')\nd.update()\ntime.sleep(30)")
+        s.app("python3", "-c", sscript)
+        sp = wait_for(lambda: s.win("tksplash"), 25)
+        check(sp and sp["type"] == "splash", "aloituskuva tunnistetaan (splash)", sp)
+        check(sp and abs(sp["x"] + sp["width"] / 2 - 640) <= 3 and abs(sp["y"] + sp["height"] / 2 - 376) <= 3, "aloituskuva keskitetään", sp)
+        check(sp and sp["decorated"] is False and sp["taskbar"] is False, "aloituskuvalla ei ole kehystä eikä tehtäväpalkin painiketta", sp)
+        mod.terminate()
+        err = mod.stderr.read().decode().strip()
+        check("Ikkunasääntöjen luku" not in err and "no_wm" not in err and "virhe" not in err.lower(), "moduuli ei valita ikkunasäännöistä", err[:200])
+    finally:
+        s.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def phase_e():
+    """PKDesktop-moduulin politiikka (spec/keys.xml): työtilat, pikanäppäimet ja asettelut Javalla."""
+    jar = JAR
+    s = Session()
+    tmp = tempfile.mkdtemp(prefix="pkwp")
+    try:
+        c = s.c
+        mod = subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", jar, "pkdesktop.app.PKDesktopModule", "--file", os.path.join(tmp, "d.xml")],
+                               env=dict(s.env, QONDUIT_SOCKET=s.sock), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        s.procs.append(mod)
+        c.send({"action": "wm_subscribe"})
+        ws = None
+        end = time.time() + 12
+        while time.time() < end and not (ws and ws["count"] == 4):
+            c.send({"action": "wm_list"})
+            msgs = drain(c, 0.4)
+            ws = (of(msgs, "wm_workspace") or [ws])[-1]
+        check(ws and ws["count"] == 4 and ws["names"] == ["1", "2", "3", "4"], "keys.xml: neljä työtilaa", ws)
+        time.sleep(0.5)
+
+        def key(k):
+            s.x("xdotool", "key", k)
+            time.sleep(0.5)
+
+        for n in range(3):
+            xterm(s, f"p{n}")
+            wait_for(lambda: s.win(f"p{n}"))
+            time.sleep(0.3)
+        check(all(s.win(f"p{n}")["workspace"] == 0 for n in range(3)), "ikkunat avautuvat nykyiseen työtilaan")
+
+        key("super+2")
+        drain(c, 0.3)
+        check(not any(s.win(f"p{n}")["visible"] for n in range(3)), "Super+2: työtila 2, ensimmäisen työtilan ikkunat piiloon", s.windows())
+        key("super+1")
+        check(all(s.win(f"p{n}")["visible"] for n in range(3)), "Super+1: ikkunat takaisin")
+        act = next(w for w in s.windows() if w["active"])
+        key("super+shift+2")
+        check(s.win(act["title"])["workspace"] == 1 and not s.win(act["title"])["visible"], "Super+Shift+2: aktiivinen ikkuna siirtyy työtilaan 2", s.win(act["title"]))
+        key("super+Right")
+        check(s.win(act["title"])["visible"], "Super+Right: seuraava työtila näyttää siirretyn ikkunan")
+        key("super+Left")
+        key("alt+Tab")
+        a1 = next(w["title"] for w in s.windows() if w["active"])
+        key("alt+Tab")
+        a2 = next(w["title"] for w in s.windows() if w["active"])
+        check(a1 != a2, "Alt+Tab kiertää nykyisen työtilan ikkunoita", (a1, a2))
+
+        # --- asettelut ---
+        key("super+t")
+        time.sleep(0.8)
+        ws0 = [w for w in s.windows() if w["workspace"] == 0 and w["visible"]]
+        check(len(ws0) == 2 and not overlap(ws0[0], ws0[1]) and ws0[0]["width"] > 400, "Super+t: ruudukko (kaksi ikkunaa vierekkäin)", [(w["x"], w["y"], w["width"], w["height"]) for w in ws0])
+        key("super+t")
+        time.sleep(0.8)
+        ws0 = sorted([w for w in s.windows() if w["workspace"] == 0 and w["visible"]], key=lambda w: w["x"])
+        check(len(ws0) == 2 and not overlap(ws0[0], ws0[1]) and ws0[0]["width"] > ws0[1]["width"], "Super+t: pääikkuna + pino (pääikkuna leveämpi)", [(w["x"], w["width"]) for w in ws0])
+        key("super+t")
+        w = next(w for w in s.windows() if w["active"])
+        key("super+Up")
+        check(s.win(w["title"])["state"] == "maximized", "Super+Up suurentaa aktiivisen ikkunan", s.win(w["title"]))
+        key("super+Up")
+        check(s.win(w["title"])["state"] == "normal", "Super+Up palauttaa ikkunan")
+        key("super+Down")
+        check(s.win(w["title"])["state"] == "minimized", "Super+Down pienentää ikkunan", s.win(w["title"]))
+        s.c.send({"action": "wm_state", "xid": s.win(w["title"])["xid"], "state": "normal"})
+        time.sleep(0.5)
+        w = next(w for w in s.windows() if w["active"])
+        key("super+q")
+        check(wait_for(lambda: s.win(w["title"]) is None), "Super+q sulkee aktiivisen ikkunan", s.windows())
+        mod.terminate()
+        err = mod.stderr.read().decode().strip()
+        check("jo toisen ohjelman" not in err and "epäonnistui" not in err, "moduuli ei valita", err[:300])
+    finally:
+        s.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def main():
+    missing = [t for t in TOOLS if not shutil.which(t)]
+    if missing or not os.path.exists(HOST) or not os.path.exists(JAR):
+        print("OHITETAAN (puuttuu: " + ", ".join(missing or [p for p in (HOST, JAR) if not os.path.exists(p)]) + ")")
+        return 0
+    window_rules()
+    phase_e()
+    return R.summary()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

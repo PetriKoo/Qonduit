@@ -14,7 +14,7 @@ import time
 import zlib
 
 sys.path.insert(0, os.path.dirname(__file__))
-from testlib import Client, Results, running_host
+from testlib import QONDUIT_JAR, running_host, Client, Results
 
 R = Results()
 check = R.check
@@ -158,7 +158,7 @@ def main():
         check(scene(b2)["x"]["icon_source"] == "placeholder", "päättyneen moduulin kuvakkeet on siivottu")
 
     # --- Java-moduuli lähettää Java2D:llä piirretyt kuvakkeet (IconDemo) ---
-    jar = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "dist", "PKDesktop.jar")
+    jar = QONDUIT_JAR
     if os.path.exists(jar):
         with running_host() as (sock_path, cache, run):
             c = Client(sock_path)

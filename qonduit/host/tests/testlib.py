@@ -8,8 +8,10 @@ import tempfile
 import time
 from contextlib import contextmanager
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))   # PKDesktopin juuri (qonduit/host/tests -> ../../..)
-HOST = os.environ.get("QONDUIT_BIN", os.path.join(ROOT, "qonduit", "host", "build", "qonduit-host"))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))   # qonduit/-kansion yläpuoli: testien työhakemisto (sovelluksen, esim. PKDesktopin, juuri)
+QONDUIT = os.path.join(ROOT, "qonduit")
+HOST = os.environ.get("QONDUIT_BIN", os.path.join(QONDUIT, "host", "build", "qonduit-host"))
+QONDUIT_JAR = os.path.join(QONDUIT, "java", "dist", "qonduit.jar")   # Java-asiakas ja esimerkit (ant -f qonduit/build.xml jar)
 
 
 class Results:

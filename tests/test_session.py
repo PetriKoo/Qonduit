@@ -3,7 +3,7 @@
 työpöydän ikoneina ja niiden toiminta (avaus, nimeäminen, roskakori, raahaus, pudotus, luonti, levyn seuranta, paikkojen muisti, autostart).
 Käyttää väliaikaista kotikansiota; käyttäjän oikeisiin kansioihin ei kosketa. Vaatii ant jar.
 
-Käyttö (projektin juuresta):  python3 qonduit/host/tests/test_session.py
+Käyttö (projektin juuresta):  python3 tests/test_session.py
 """
 import os
 import shutil
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "qonduit", "host", "tests"))   # Qonduitin testikirjasto
 from testlib import ROOT, Client, Results, dialog_answer, dialog_press, running_host
 
 R = Results()

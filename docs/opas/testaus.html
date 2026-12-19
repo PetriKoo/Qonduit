@@ -18,8 +18,8 @@
 <p class="lead">Jokaiselle ominaisuudelle testi: ilman näyttöä, oikeaa isäntää vasten.</p>
 <h2>Ajaminen</h2>
 <pre><code class="bash">ant jar                                                      # moduuli- ja käynnistintestit tarvitsevat jarin
-python3 qonduit/host/tests/run_all.py -j 4 --retries 1               # kaikki isäntä- ja Java-testit yhteenvedolla
-python3 qonduit/host/tests/run_all.py menus qml                      # vain valitut (nimen osat)
+python3 tests/run_all.py -j 4 --retries 1               # kaikki testit (Qonduit, PKDesktop, Java) yhteenvedolla
+python3 tests/run_all.py menus qml                      # vain valitut (nimen osat)
 python3 qonduit/host/tests/test_hello.py                             # yksittäinen testi</code></pre>
 <p>X11-testit ajetaan aina sarjassa pysyvällä Xephyr-instanssilla <code>:77</code>; muut ajetaan ilman näyttöä. Java-moottorin testit
 (<code>test/pkdesktop</code>: <code>ConformanceTest</code>, <code>UserStoreTest</code>, <code>SessionTest</code>) kuuluvat samaan ajoon.</p>

@@ -2,7 +2,7 @@
 """PKDesktop-käynnistimen testit: `java -jar dist/PKDesktop.jar` käynnistää isännän ja moduulin, löytää isännän jarin
 sijainnin perusteella, sammuttaa molemmat siististi ja ilmoittaa puuttuvasta isännästä. Vaatii `ant jar`.
 
-Käyttö (projektin juuresta):  python3 qonduit/host/tests/test_launcher.py
+Käyttö (projektin juuresta):  python3 tests/test_launcher.py
 """
 import os
 import shutil
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "qonduit", "host", "tests"))   # Qonduitin testikirjasto
 from testlib import ROOT, Client, Results
 
 R = Results()

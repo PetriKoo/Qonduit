@@ -2,7 +2,7 @@
 """PKDesktop-moduulin kirjautuminen oikeaa isäntää vasten: käyttäjien luonti, väärä salasana, käyttäjäkohtaiset
 työpöydät, uloskirjautuminen ja palautus. Vaatii valmiiksi rakennetun jarin (ant jar).
 
-Käyttö (projektin juuresta):  python3 qonduit/host/tests/test_module_login.py
+Käyttö (projektin juuresta):  python3 tests/test_module_login.py
 """
 import os
 import shutil
@@ -12,7 +12,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "qonduit", "host", "tests"))   # Qonduitin testikirjasto
 from testlib import ROOT, Client, Results, dialog_answer, login_do, login_state, running_host
 
 R = Results()

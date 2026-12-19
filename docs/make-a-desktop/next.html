@@ -69,7 +69,7 @@
 <li><strong>Wait for conditions, never sleep a fixed time.</strong> Everything in a desktop is asynchronous: events cross a socket and a thread. The harness's <code>wait_for</code> polls until the thing is true and fails with a message after a timeout.</li>
 <li><strong>Look for ordering assumptions.</strong> Two programs started together may map their windows in either order; the test that assumed "row 0" failed one time in ten. Find things by title, never by position.</li>
 </ul>
-<p>Run <code>python3 docs/check_making.py --test</code> after every change to a stage's files, and <code>python3 qonduit/host/tests/run_all.py -j 4 --retries 1</code> after every change in the host.</p>
+<p>Run <code>python3 docs/check_making.py --test</code> after every change to a stage's files, and <code>python3 tests/run_all.py -j 4 --retries 1</code> after every change in the host.</p>
 
 <h2>Keeping it honest</h2>
 <ul>

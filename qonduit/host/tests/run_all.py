@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Ajaa kaikki isännän ja moduulin testit ja tulostaa yhteenvedon.
+"""Ajaa Qonduitin isäntätestit (qonduit/host/tests/test_*.py) ja tulostaa yhteenvedon.
 
 Käyttö (projektin juuresta):
-  python3 qonduit/host/tests/run_all.py                 kaikki testit (qonduit/host/tests/test_*.py + Java-testit)
+  python3 qonduit/host/tests/run_all.py                 kaikki Qonduitin testit
   python3 qonduit/host/tests/run_all.py selection wm    vain nimet, joissa on jokin annetuista osista (esim. test_selection, test_wm)
   python3 qonduit/host/tests/run_all.py --skip tray     jätä pois testit, joiden nimessä on osa
-  python3 qonduit/host/tests/run_all.py --build         rakenna ensin (ant jar compile-test; rakentaa myös Qonduitin)
+  python3 qonduit/host/tests/run_all.py --build         rakenna ensin (ant -f qonduit/build.xml: qonduit.jar ja isäntä)
   python3 qonduit/host/tests/run_all.py -j 4            ei-X-testit rinnakkain (X11-testit jakavat pysyvän Xephyrin ja ajetaan aina peräkkäin)
   python3 qonduit/host/tests/run_all.py --retries 1     epäonnistunut testi ajetaan uudelleen (paljastaa satunnaisesti epäonnistuvat)
-  python3 qonduit/host/tests/run_all.py --no-java       ilman Java-testejä (ConformanceTest, UserStoreTest, SessionTest)
   python3 qonduit/host/tests/run_all.py --list          listaa testit ja lopeta
+
+Sovellus voi käyttää tätä ajuria omille testeilleen: main(dirs=[...], java=[...], build=[...], required=[...])
+(PKDesktop: tests/run_all.py).
 
 Testi tulkitaan läpimenneeksi, kun sen viimeinen rivi on "N läpi, 0 epäonnistui" (tai "Kaikki … läpi"; OHITETAAN, kun työkalut puuttuvat) ja paluukoodi on 0.
 Paluukoodi on 1, jos yksikin testi epäonnistuu. X11-testit käyttävät pysyvää Xephyriä (PKTEST_DISPLAY, oletus :77), jota ei suljeta.
@@ -24,7 +26,8 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))   # PKDesktopin juuri (qonduit/host/tests -> ../../..)
+QONDUIT = os.path.abspath(os.path.join(HERE, "..", ".."))
+ROOT = os.path.dirname(QONDUIT)   # testien työhakemisto (qonduit/-kansion yläpuoli)
 RESULT = re.compile(r"(\d+) läpi, (\d+) epäonnistui")
 
 
@@ -62,29 +65,34 @@ def run_one(name, cmd, cwd, timeout):
     return {"name": name, "status": status, "detail": detail, "secs": secs, "out": out}
 
 
-def main():
-    ap = argparse.ArgumentParser(description="Ajaa kaikki testit", add_help=True)
+def main(dirs=(HERE,), java=(), build=(["ant", "-f", "qonduit/build.xml"],), required=None):
+    """dirs: kansiot, joiden test_*.py ajetaan; java: (nimi, pääluokka, luokkapolku) -kolmikot; build: --build-komennot
+    (työhakemisto ROOT); required: (polku, ohje) -parit, joiden on oltava olemassa ilman --buildia."""
+    if required is None:
+        required = [(os.path.join(QONDUIT, "host", "build", "qonduit-host"), "ant -f qonduit/build.xml host"),
+                    (os.path.join(QONDUIT, "java", "dist", "qonduit.jar"), "ant -f qonduit/build.xml jar")]
+    ap = argparse.ArgumentParser(description="Ajaa testit", add_help=True)
     ap.add_argument("only", nargs="*", help="vain testit, joiden nimessä on jokin näistä")
     ap.add_argument("--skip", action="append", default=[], help="jätä pois testit, joiden nimessä on tämä (toistettavissa)")
-    ap.add_argument("--build", action="store_true", help="rakenna ensin (ant jar compile-test; rakentaa myös Qonduitin)")
+    ap.add_argument("--build", action="store_true", help="rakenna ensin: " + "; ".join(" ".join(c) for c in build))
     ap.add_argument("-j", type=int, default=1, help="ei-X-testien rinnakkaisuus")
     ap.add_argument("--retries", type=int, default=0, help="epäonnistuneen testin uudelleenajot")
     ap.add_argument("--timeout", type=int, default=900, help="yhden testin aikaraja sekunteina")
-    ap.add_argument("--no-java", action="store_true", help="ei Java-testejä")
+    if java:
+        ap.add_argument("--no-java", action="store_true", help="ei Java-testejä")
     ap.add_argument("--list", action="store_true", help="listaa testit ja lopeta")
     ap.add_argument("-v", "--verbose", action="store_true", help="tulosta myös onnistuneiden testien koko tuloste")
     args = ap.parse_args()
 
-    tests = sorted(glob.glob(os.path.join(HERE, "test_*.py")))
+    no_java = getattr(args, "no_java", True)
+    tests = sorted(t for d in dirs for t in glob.glob(os.path.join(d, "test_*.py")))
     items = []   # (nimi, komento, cwd, x11)
     for t in tests:
         name = os.path.basename(t)[5:-3]
         items.append((name, [sys.executable, t], ROOT, needs_x(t)))
-    if not args.no_java:
-        cp = "build/classes:build/test/classes:."
-        items.append(("java:ConformanceTest", ["java", "-cp", cp, "pkdesktop.ConformanceTest"], ROOT, False))
-        items.append(("java:UserStoreTest", ["java", "-cp", cp, "pkdesktop.UserStoreTest"], ROOT, False))
-        items.append(("java:SessionTest", ["java", "-cp", cp, "pkdesktop.app.SessionTest"], ROOT, False))
+    if not no_java:
+        for name, cls, cp in java:
+            items.append(("java:" + name, ["java", "-cp", cp, cls], ROOT, False))
     if args.only:
         items = [i for i in items if any(o in i[0] for o in args.only)]
     items = [i for i in items if not any(s in i[0] for s in args.skip)]
@@ -97,19 +105,15 @@ def main():
         return 1
 
     if args.build:
-        for cmd, cwd in ((["ant", "jar", "compile-test"], ROOT),):   # ant jar rakentaa myös Qonduitin (Java-asiakas ja isäntä)
+        for cmd in build:
             print("$", " ".join(cmd), flush=True)
-            r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+            r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
             if r.returncode != 0:
                 print(r.stdout[-2000:] + r.stderr[-2000:])
                 print("Rakennus epäonnistui.")
                 return 1
     else:
-        missing = []
-        if not os.path.exists(os.path.join(ROOT, "qonduit", "host", "build", "qonduit-host")):
-            missing.append("qonduit/host/build/qonduit-host (aja: ant jar tai --build)")
-        if not args.no_java and not os.path.exists(os.path.join(ROOT, "dist", "PKDesktop.jar")):
-            missing.append("dist/PKDesktop.jar (aja: ant jar tai --build)")
+        missing = [f"{os.path.relpath(path, ROOT)} (aja: {hint} tai --build)" for path, hint in required if not os.path.exists(path)]
         if missing:
             print("Puuttuu rakennettu osa: " + "; ".join(missing))
             return 1

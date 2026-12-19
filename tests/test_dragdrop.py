@@ -2,7 +2,7 @@
 """Työpöydän ikonin raahaus oikealla hiirellä (xdotool): ikoni jää pudotuspaikkaan. Regressio: näkymä ei päivittynyt, kun siirto ei muuttanut nimeä
 tai kuvaa, joten ikoni hyppäsi takaisin vanhaan paikkaan, vaikka moduuli oli tallentanut uuden paikan.
 
-Käyttö (projektin juuresta):  python3 qonduit/host/tests/test_dragdrop.py
+Käyttö (projektin juuresta):  python3 tests/test_dragdrop.py
 """
 import os
 import subprocess
@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "qonduit", "host", "tests"))   # Qonduitin testikirjasto
 from test_wm import Session, wait_for
 from testlib import ROOT, Results
 

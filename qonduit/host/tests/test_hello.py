@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """HelloWorld-esimerkki (qonduit/java/src/qonduit/demo/HelloWorld.java) oikeaa isäntää vasten: ikkuna ilmestyy, painike päivittää tekstin,
-ikkunan sulkeminen päättää moduulin. Vaatii valmiiksi rakennetun jarin (ant jar).
+ikkunan sulkeminen päättää moduulin. Vaatii valmiiksi rakennetun jarin (ant -f qonduit/build.xml jar).
 
 Käyttö (projektin juuresta):  python3 qonduit/host/tests/test_hello.py
 """
@@ -10,16 +10,16 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from testlib import ROOT, Client, Results, running_host
+from testlib import QONDUIT_JAR, running_host, Client, Results
 
 R = Results()
 check = R.check
-JAR = os.path.join(ROOT, "dist", "PKDesktop.jar")
+JAR = QONDUIT_JAR
 
 
 def main():
     if not os.path.exists(JAR):
-        print("Jar puuttuu (aja: ant jar):", JAR)
+        print("Jar puuttuu (aja: ant -f qonduit/build.xml jar):", JAR)
         return 1
     with running_host() as (sock, cache, run):
         mod = subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", JAR, "qonduit.demo.HelloWorld"],

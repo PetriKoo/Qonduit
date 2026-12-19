@@ -1,23 +1,20 @@
 #!/usr/bin/env python3
 """Qonduitin teema ja tekstit (qonduit/protocol.md luku 9): oletukset, osittaiset päivitykset, validointi, kerrokset,
-päivitys lennossa avoimiin näkymiin sekä se, että spec/theme.xml ja spec/strings.xml vastaavat sisäänrakennettuja oletuksia.
+päivitys lennossa avoimiin näkymiin. PKDesktopin spec/theme.xml- ja strings.xml-vertailu: tests/test_spec_defaults.py.
 
-Käyttö (projektin juuresta):  python3 qonduit/host/tests/test_ui.py     (moduuli-osa vaatii ant jar)
+Käyttö (projektin juuresta):  python3 qonduit/host/tests/test_ui.py
 """
 import os
 import struct
-import subprocess
 import sys
-import tempfile
 import time
 import zlib
 
 sys.path.insert(0, os.path.dirname(__file__))
-from testlib import ROOT, Client, Results, running_host
+from testlib import Client, Results, running_host
 
 R = Results()
 check = R.check
-JAR = os.path.join(ROOT, "dist", "PKDesktop.jar")
 
 
 def png(path, w=8, h=8, rgb=(200, 30, 30)):
@@ -167,43 +164,6 @@ def main():
         check(t["theme"] == defaults_theme and t["strings"] == defaults_strings, "kaikkien moduulien päätyttyä oletukset palaavat")
         check(pc.ui()["font_size"] != 14, "fontti palautuu")
 
-    # --- määrittelytiedostot vastaavat sisäänrakennettuja oletuksia ---
-    if not os.path.exists(JAR):
-        print("Jar puuttuu (ant jar): ohitetaan spec/theme.xml-vertailu")
-        return R.summary()
-    tmp = tempfile.mkdtemp(prefix="pkx")
-    with running_host() as (sock, cache, run):
-        probe = Client(sock)
-        probe.hello("vertailu")
-        pp = Probe(probe)
-        builtin = pp.theme()
-        mod = subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", JAR, "pkdesktop.app.PKDesktopModule", "--file", os.path.join(tmp, "d.xml")],
-                               env=dict(os.environ, QONDUIT_SOCKET=sock, XDG_CONFIG_HOME=os.path.join(tmp, "cfg")),   # ei käyttäjän omia spec-tiedostoja
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        try:
-            end = time.time() + 20
-            while time.time() < end:
-                probe.send({"action": "debug_scene"})
-                if probe.expect("debug_scene")["items"]:
-                    break
-                time.sleep(0.2)
-            after = pp.theme()
-            check(after["theme"] == builtin["theme"], "spec/theme.xml vastaa sisäänrakennettua teemaa",
-                  [k for k in builtin["theme"] if builtin["theme"][k] != after["theme"][k]])
-            named = {"menu.host_name", "shutdown.question"}   # PKDesktop käyttää omaa nimeään, isännän oletus on Qonduit
-            check({k: v for k, v in after["strings"].items() if k not in named} == {k: v for k, v in builtin["strings"].items() if k not in named},
-                  "spec/strings.xml vastaa sisäänrakennettuja tekstejä (paitsi nimi)",
-                  [k for k in builtin["strings"] if k not in named and builtin["strings"][k] != after["strings"].get(k)])
-            check(after["strings"]["menu.host_name"] == "PKDesktop" and after["strings"]["shutdown.question"] == "Sammutetaanko PKDesktop?",
-                  "PKDesktop antaa isännälle oman nimensä", [after["strings"].get(k) for k in sorted(named)])
-            err = mod.poll()
-            check(err is None, "moduuli on käynnissä ilman virheitä")
-        finally:
-            mod.terminate()
-            mod.wait(5)
-            msg = mod.stderr.read().decode().strip()
-            if msg:
-                print("Moduulin stderr:\n  " + "\n  ".join(msg.splitlines()[:8]))
     return R.summary()
 
 

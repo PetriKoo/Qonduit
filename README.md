@@ -74,8 +74,9 @@ Muokkaa vain `docs/src/`-tiedostoja – tulostekansiot ylikirjoitetaan.
 
 ```bash
 ant jar                                          # moduuli-, käynnistin- ja pakettitestit vaativat jarin
-python3 qonduit/host/tests/run_all.py -j 4 --retries 1   # kaikki isäntä- ja Java-testit yhteenvedolla (X11-testit sarjassa)
-python3 qonduit/host/tests/test_menus.py                 # yksittäinen testi
+python3 tests/run_all.py -j 4 --retries 1   # kaikki testit (Qonduit, PKDesktop, Java) yhteenvedolla (X11-testit sarjassa)
+python3 qonduit/host/tests/test_menus.py   # yksittäinen Qonduit-testi
+python3 tests/test_module.py               # yksittäinen PKDesktop-testi
 ```
 
 X11-/ikkunanhallintatestit tarvitsevat Xephyrin (pysyvä instanssi :77), xdotoolin ja wmctrl:n; muut ajetaan ilman näyttöä.

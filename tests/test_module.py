@@ -3,7 +3,7 @@
 
 Käynnistää isännän ja moduulin (`java -cp dist/PKDesktop.jar pkdesktop.app.PKDesktopModule`) ja ohjaa moduulia
 isännän testikoukuilla (debug_*, client_id): pudotukset, kysymykset, poisto, luonti, lomake, tallennus.
-Vaatii valmiiksi rakennetun jarin (ant jar). Käyttö: python3 qonduit/host/tests/test_module.py
+Vaatii valmiiksi rakennetun jarin (ant jar). Käyttö: python3 tests/test_module.py
 """
 import os
 import subprocess
@@ -12,7 +12,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "qonduit", "host", "tests"))   # Qonduitin testikirjasto
 from testlib import ROOT, Client, Results, dialog_answer, dialog_press, dialogs, qml_get, running_host
 
 R = Results()

@@ -4,12 +4,15 @@ Käyttäjä puhuu suomea ja kirjoittaa vain Javaa (ei halua ylläpitää C++:aa)
 
 ## Arkkitehtuuri
 
+**Qonduit on pääprojekti; PKDesktop on esimerkki siitä, mitä Qonduitilla voi tehdä.** Qonduit ei saa riippua PKDesktopista.
+
 - `spec/` – kieliriippumaton idea: SPEC.md, types.xml, demo.xml, conformance.xml, theme/strings/menus/screens/windows/keys*.xml,
   `qml/`, ikonit, [isäntäprotokolla](qonduit/protocol.md). **Muutokset aloitetaan täältä.**
 - `src/pkdesktop/` – UI-vapaa Java-moottori (tyypit, tietomalli, tallennus, käyttäjät) + käynnistin `PKDesktop`.
 - `src/pkdesktop/app/` – moduulit: `PKDesktopModule` (oliotyöpöytä, kirjautuminen) ja `SessionModule` (`--session`, tavallinen
   työpöytäistunto: .desktop-valikko, ~/Työpöytä, roskakori, levyt, leikepöytä, monitorit).
 - `src/pkdesktop/demo/` – PKDesktopin moottoria käyttävä esimerkki (`ObjectDesktopDemo`).
+- `tests/` – PKDesktopin Python-testit Qonduitin päällä (moduuli, istunto, käynnistin) ja `tests/run_all.py` (kaikki testit).
 - `qonduit/` – **Qonduit**, oma projektinsa, jota PKDesktop käyttää (ei riipu PKDesktopista): [README](qonduit/README.md),
   `qonduit/host/` C++/Qt 6 -isäntä `qonduit-host` (Unix-socket + NDJSON, oma X11-ikkunanhallinta, QML-käyttöliittymä, tray,
   monitorit) ja testit, `qonduit/protocol.md` (*Qonduit protocol*), `qonduit/java/src/qonduit/client/` Java-asiakas,
@@ -36,8 +39,10 @@ Käyttäjä puhuu suomea ja kirjoittaa vain Javaa (ei halua ylläpitää C++:aa)
 ```bash
 ant jar                                   # Qonduit (qonduit.jar + isäntä) + PKDesktop; moduuli-/käynnistintestit tarvitsevat tämän
 ant compile-test                          # Java-testiluokat (run_all.py:n Java-testit)
-python3 qonduit/host/tests/run_all.py [-j N] [--retries 1] [--build] [testinimi ...]   # kaikki isäntä- ja Java-testit
-python3 qonduit/host/tests/test_xxx.py            # yksittäinen testi
+python3 tests/run_all.py [-j N] [--retries 1] [--build] [--no-java] [testinimi ...]   # kaikki: Qonduit + PKDesktop + Java
+python3 qonduit/host/tests/run_all.py [-j N] ...   # vain Qonduitin testit (ei saa riippua PKDesktopin Java-koodista)
+python3 qonduit/host/tests/test_xxx.py            # yksittäinen Qonduit-testi
+python3 tests/test_xxx.py                         # yksittäinen PKDesktop-testi (käyttää qonduit/host/tests/testlib.py:tä)
 ```
 
 Jos ant valittaa `platforms.JDK_23.home`-ominaisuudesta: `ant -Dplatforms.JDK_23.home=/usr/lib/jvm/java-25-openjdk-amd64 jar`.

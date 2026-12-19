@@ -10,7 +10,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from testlib import Client, Results, running_host
+from testlib import QONDUIT_JAR, running_host, Client, Results
 
 R = Results()
 check = R.check
@@ -248,7 +248,7 @@ Item {
         check(c.expect("debug_state", 5) is not None, "isäntä vastaa edelleen")
 
     # --- Java-moduuli: QML-ulkoasu, Java-logiikka (QmlDemo) ---
-    jar = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "dist", "PKDesktop.jar")
+    jar = QONDUIT_JAR
     if os.path.exists(jar):
         with running_host() as (sock_path, cache, run):
             c = Client(sock_path)

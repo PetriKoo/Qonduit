@@ -2,7 +2,7 @@
 """Käyttäjän oma spec-kansio (~/.config/pkdesktop/spec): `--init-user-spec` kopioi muokattavat tiedostot, käyttäjän theme.xml ohittaa jarin oman, ja ilman omaa
 tiedostoa oletus pysyy. Väliaikainen kotikansio; ajaa isännän ilman näyttöä. Vaatii ant jar.
 
-Käyttö (projektin juuresta):  python3 qonduit/host/tests/test_userspec.py
+Käyttö (projektin juuresta):  python3 tests/test_userspec.py
 """
 import os
 import re
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "qonduit", "host", "tests"))   # Qonduitin testikirjasto
 from testlib import ROOT, Client, Results, running_host
 
 R = Results()

@@ -9,7 +9,7 @@ markup: fences
 <h2>Three levels of testing</h2>
 <table>
 <tr><th>Level</th><th>What it checks</th><th>Command</th><th>Needs</th></tr>
-<tr><td>1. Host and engine tests</td><td>the host (window manager, drawing, tray, hotkeys, protocol) and the Java engine</td><td><code>python3 qonduit/host/tests/run_all.py -j 4 --retries 1</code></td><td><code>ant jar</code>; Xephyr for the window-manager tests</td></tr>
+<tr><td>1. Host and engine tests</td><td>the host (window manager, drawing, tray, hotkeys, protocol) and the Java engine</td><td><code>python3 tests/run_all.py -j 4 --retries 1</code></td><td><code>ant jar</code>; Xephyr for the window-manager tests</td></tr>
 <tr><td>2. The guide's Java code</td><td>the edits of chapters 7, 8 and 13 apply, compile and work against the real host</td><td><code>python3 docs/check_guide_code.py --e2e</code></td><td>as above</td></tr>
 <tr><td>3. Acceptance on a real login</td><td>the whole desktop as a user sees it</td><td>the twenty-point list of chapter 14</td><td>a real session</td></tr>
 </table>
@@ -17,7 +17,7 @@ markup: fences
 <h2>Level 1 – The host and engine tests</h2>
 ```bash
 ant jar
-QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host python3 qonduit/host/tests/run_all.py -j 4 --retries 1
+QONDUIT_BIN=$PWD/qonduit/host/build/qonduit-host python3 tests/run_all.py -j 4 --retries 1
 ```
 <p>It runs about fifty test programs (the C++ host from Python, plus the Java tests) and prints a summary. Things to know:</p>
 <ul>

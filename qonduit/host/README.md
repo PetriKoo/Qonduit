@@ -253,33 +253,46 @@ Muiden ohjelmien omat Qt-asetukset (niiden sisäiset tyylit) määräytyvät eri
 
 ## Testit
 
-**Kaikki kerralla:** `python3 qonduit/host/tests/run_all.py` ajaa kaikki testit (`qonduit/host/tests/test_*.py` ja Java-testit `ConformanceTest`, `UserStoreTest` ja `SessionTest`) ja tulostaa yhteenvedon; paluukoodi 1, jos yksikin epäonnistuu.
-Valinnat: nimiosat rajaavat testit (`run_all.py selection wm`), `--skip osa`, `--build` (rakentaa ensin `ant jar` ja isännän), `-j 4` (ei-X-testit rinnakkain; X11-testit jakavat pysyvän Xephyrin ja ajetaan aina peräkkäin),
-`--retries 1` (epäonnistunut testi ajetaan uudelleen ja läpi menevä merkitään satunnaisesti epäonnistuvaksi), `--no-java`, `--list`, `-v`. Kaikki 37 testiä kestävät noin 3 minuuttia (`-j 4`). Alla yksittäiset testit:
+**Kaikki kerralla:** `python3 qonduit/host/tests/run_all.py` ajaa Qonduitin testit (`qonduit/host/tests/test_*.py`) ja tulostaa
+yhteenvedon; paluukoodi 1, jos yksikin epäonnistuu. Valinnat: nimiosat rajaavat testit (`run_all.py selection wm`), `--skip osa`,
+`--build` (rakentaa ensin `ant -f qonduit/build.xml`), `-j 4` (ei-X-testit rinnakkain; X11-testit jakavat pysyvän Xephyrin ja
+ajetaan aina peräkkäin), `--retries 1` (epäonnistunut testi ajetaan uudelleen ja läpi menevä merkitään satunnaisesti
+epäonnistuvaksi), `--list`, `-v`. Sovellus voi käyttää samaa ajuria omille testeilleen: `run_all.main(dirs=…, java=…, build=…,
+required=…)`. Alla yksittäiset testit:
 
 ```bash
-python3 qonduit/host/tests/test_protocol.py        # ikkunat, komponentit, taulukot, turvarajat, eristys (40 testiä)
-python3 qonduit/host/tests/test_objects.py         # oliotyöpöytä: oliot, pudotus, säännöt, kopio, poisto (41 testiä)
-python3 qonduit/host/tests/test_module.py          # PKDesktop-moduuli oikeaa isäntää vasten (34 testiä; vaatii `ant jar`)
-python3 qonduit/host/tests/test_screens.py         # täysruudun näkymät: luonti, virheet, sulkeutuminen, siivous (34 testiä)
-python3 qonduit/host/tests/test_module_login.py    # kirjautuminen Java-näkymänä, käyttäjät ja käyttäjäkohtaiset työpöydät (28 testiä)
-python3 qonduit/host/tests/test_qml.py             # QML-komponentti: sidonta, tapahtumat, hiekkalaatikko, QmlDemo (46 testiä)
-python3 qonduit/host/tests/test_virtual.py         # virtualisoidut ikonit: 50 000 olion lisäys, vieritys, valinta, poisto (19 testiä)
-python3 qonduit/host/tests/test_filedrop.py        # tiedostojen pudotus tiedostonhallinnasta ikonille (12 testiä)
-python3 qonduit/host/tests/test_refs.py            # kuvakeviitteet, vihje, container_open, taustalle pudotus, valikon kuvakkeet (23 testiä)
-python3 qonduit/host/tests/test_session.py         # tavallinen työpöytäympäristö: .desktop-ohjelmat, työpöytäkansio, roskakori, leikepöytä, levyt, toiminnot (78 testiä; vaatii `ant jar`)
-python3 qonduit/host/tests/test_desktops.py         # usean näytön työpöydät: monitors-tapahtuma, päänäyttö, näytön oma työpöytäsäiliö (Xephyr)
-python3 qonduit/host/tests/test_session_monitors.py # PKDesktop-session usealla näytöllä: näyttökohtaiset kansiot ja päänäytön valinta (Xephyr)
-python3 qonduit/host/tests/test_userspec.py         # käyttäjän oma spec-kansio: --init-user-spec ja ohitus (6 testiä; vaatii `ant jar`)
-python3 qonduit/host/tests/test_popupkeys.py       # Käynnistä-valikko oikealla X11-syötteellä: sulkeutuminen, nuolet, haku (Xephyr)
-python3 qonduit/host/tests/test_icons.py           # moduulien omat kuvakkeet: define_icon, rajat, eristys, IconDemo (35 testiä)
-python3 qonduit/host/tests/test_rename.py          # olion uudelleennimeäminen: valikko, F2, muokkauskenttä (15 testiä)
-python3 qonduit/host/tests/test_selection.py       # usean ikonin valinta, valintakehys, ryhmäpudotus ja -poisto (34 testiä)
-python3 qonduit/host/tests/test_shutdown_dialog.py # sammutusvahvistus (QML): avaus, tekstit, oletus Ei, Esc, Enter, Kyllä (11 testiä)
-python3 qonduit/host/tests/test_shutdown.py        # sammutus signaaleilla, socketin siivous, vanhentunut socket (15 testiä)
-python3 qonduit/host/tests/test_hello.py           # HelloWorld-esimerkki: ikkuna, painike, siisti lopetus (7 testiä)
-python3 qonduit/host/tests/test_wm.py              # X11-ikkunanhallinta Xephyrissä: kohdistus, sulkeminen, tapahtumat, säännöt, Java-moduulit (135 testiä; vaatii Xephyr, xdotool, wmctrl, openbox; käyttää pysyvää Xephyriä :77, jota ei suljeta – `PKTEST_DISPLAY` vaihtaa näytön)
-python3 qonduit/host/tests/test_launcher.py        # `java -jar`-käynnistin: isännän löytyminen, siisti sammutus, virheet (11 testiä)
+python3 qonduit/host/tests/test_protocol.py          # ikkunat, komponentit, taulukot, turvarajat, eristys (40 testiä)
+python3 qonduit/host/tests/test_objects.py           # oliotyöpöytä: oliot, pudotus, säännöt, kopio, poisto (41 testiä)
+python3 qonduit/host/tests/test_screens.py           # täysruudun näkymät: luonti, virheet, sulkeutuminen, siivous (34 testiä)
+python3 qonduit/host/tests/test_qml.py               # QML-komponentti: sidonta, tapahtumat, hiekkalaatikko, QmlDemo (46 testiä)
+python3 qonduit/host/tests/test_virtual.py           # virtualisoidut ikonit: 50 000 olion lisäys, vieritys, valinta, poisto (19 testiä)
+python3 qonduit/host/tests/test_filedrop.py          # tiedostojen pudotus tiedostonhallinnasta ikonille (12 testiä)
+python3 qonduit/host/tests/test_refs.py              # kuvakeviitteet, vihje, container_open, taustalle pudotus, valikon kuvakkeet (23 testiä)
+python3 qonduit/host/tests/test_desktops.py          # usean näytön työpöydät: monitors-tapahtuma, päänäyttö, näytön oma työpöytäsäiliö (Xephyr)
+python3 qonduit/host/tests/test_popupkeys.py         # Käynnistä-valikko oikealla X11-syötteellä: sulkeutuminen, nuolet, haku (Xephyr)
+python3 qonduit/host/tests/test_icons.py             # moduulien omat kuvakkeet: define_icon, rajat, eristys, IconDemo (35 testiä)
+python3 qonduit/host/tests/test_rename.py            # olion uudelleennimeäminen: valikko, F2, muokkauskenttä (15 testiä)
+python3 qonduit/host/tests/test_selection.py         # usean ikonin valinta, valintakehys, ryhmäpudotus ja -poisto (34 testiä)
+python3 qonduit/host/tests/test_shutdown_dialog.py   # sammutusvahvistus (QML): avaus, tekstit, oletus Ei, Esc, Enter, Kyllä (11 testiä)
+python3 qonduit/host/tests/test_shutdown.py          # sammutus signaaleilla, socketin siivous, vanhentunut socket (15 testiä)
+python3 qonduit/host/tests/test_hello.py             # HelloWorld-esimerkki: ikkuna, painike, siisti lopetus (7 testiä)
+python3 qonduit/host/tests/test_wm.py                # X11-ikkunanhallinta Xephyrissä: kohdistus, sulkeminen, tapahtumat, säännöt, TilingDemo (vaatii Xephyr, xdotool, wmctrl, openbox; käyttää pysyvää Xephyriä :77, jota ei suljeta – `PKTEST_DISPLAY` vaihtaa näytön)
+```
+
+**PKDesktop-esimerkin testit** ovat PKDesktopin kansiossa `tests/`. `python3 tests/run_all.py` ajaa Qonduitin testit, PKDesktopin
+omat testit ja Java-testit (`ConformanceTest`, `UserStoreTest`, `SessionTest`; `--no-java` jättää ne pois, `--build` ajaa
+`ant jar compile-test`):
+
+```bash
+python3 tests/test_module.py                         # PKDesktop-moduuli oikeaa isäntää vasten (34 testiä; vaatii `ant jar`)
+python3 tests/test_module_login.py                   # kirjautuminen Java-näkymänä, käyttäjät ja käyttäjäkohtaiset työpöydät (28 testiä)
+python3 tests/test_session.py                        # tavallinen työpöytäympäristö: .desktop-ohjelmat, työpöytäkansio, roskakori, leikepöytä, levyt, toiminnot (78 testiä; vaatii `ant jar`)
+python3 tests/test_session_monitors.py               # PKDesktop-session usealla näytöllä: näyttökohtaiset kansiot ja päänäytön valinta (Xephyr)
+python3 tests/test_userspec.py                       # käyttäjän oma spec-kansio: --init-user-spec ja ohitus (6 testiä; vaatii `ant jar`)
+python3 tests/test_launcher.py                       # `java -jar`-käynnistin: isännän löytyminen, siisti sammutus, virheet (11 testiä)
+python3 tests/test_menus_module.py                   # PKDesktop-moduulin valikot: kirjautuminen, käynnistys valikosta, types.xml
+python3 tests/test_spec_defaults.py                  # spec/theme.xml ja strings.xml vastaavat isännän oletuksia (paitsi nimi)
+python3 tests/test_wm_policy.py                      # PKDesktopin ikkunasäännöt (windows.xml) ja politiikka (keys.xml) Xephyrissä
 ```
 
 Testit ajavat isännän ilman näyttöä (`QT_QPA_PLATFORM=offscreen`). Ne kattavat kättelyn, komponentit ja tapahtumat,

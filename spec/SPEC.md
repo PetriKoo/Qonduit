@@ -387,4 +387,4 @@ Vertailutoteutus koostuu UI-riippumattomasta **moottorista** (Java), joka toteut
 | kirjautumis- ja tervetuloruutu (2.7): sisältö ja tekstit | `src/pkdesktop/app/LoginUi`, `spec/screens.xml` |
 | täysruudun näkymien piirto, käynnistyslogo, työpöytäympäristö (2.8), ikonit, ikkunat, raahaus (2.1–2.4) | `host/` (C++/Qt) |
 | moduulirajapinta Javalle | `qonduit/java/src/qonduit/client/` |
-| testit | `test/pkdesktop/ConformanceTest`, `UserStoreTest`; `qonduit/host/tests/` |
+| testit | `test/pkdesktop/ConformanceTest`, `UserStoreTest`; `tests/` (PKDesktop Qonduitin päällä); `qonduit/host/tests/` (isäntä) |

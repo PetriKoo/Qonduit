@@ -2,7 +2,7 @@
 """Tavallinen työpöytäympäristö usealla näytöllä: jokaisella muulla kuin päänäytöllä on oma työpöytänsä (kansio .PKDesktop/monitor-<nimi> työpöytäkansiossa),
 päänäytön voi valita tyhjän kohdan valikosta, valinta muistetaan ja työpöydät vaihtavat paikkaa. Xephyr-näytöllä, väliaikainen kotikansio. Vaatii ant jar.
 
-Käyttö (projektin juuresta):  python3 qonduit/host/tests/test_session_monitors.py
+Käyttö (projektin juuresta):  python3 tests/test_session_monitors.py
 """
 import os
 import shutil
@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "qonduit", "host", "tests"))   # Qonduitin testikirjasto
 from testlib import HOST, ROOT, Client, Results
 from test_wm import Session, wait_for
 

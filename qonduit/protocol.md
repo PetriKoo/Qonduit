@@ -376,7 +376,7 @@ Lisäykset, joilla moduuli voi näyttää levyn oikeita tiedostoja ja kansioita 
   näppäimet `host`-olion signaalina `keyPressed(key, text, modifiers)` (QML: `Connections { target: host; function onKeyPressed(key, text, modifiers) {...} }`; `key` on `Qt.Key_*`), ja ulkopuolinen napsautus sulkee ikkunan.
   Testi: `qonduit/host/tests/test_popupkeys.py` (oikea X11-syöte).
 
-Testit: `qonduit/host/tests/test_refs.py` (isäntä) ja `qonduit/host/tests/test_session.py` (SessionModule oikeaa isäntää vasten, väliaikainen kotikansio).
+Testit: `qonduit/host/tests/test_refs.py` (isäntä) ja `tests/test_session.py` (SessionModule oikeaa isäntää vasten, väliaikainen kotikansio).
 
 ### 7.15 Usean näytön työpöydät (versio 2.12)
 
