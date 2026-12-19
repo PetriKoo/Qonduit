@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power, lock and logout – Build your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Build your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="anatomy.html"><span>1</span>Anatomy</a><a class="item" href="setup.html"><span>2</span>Workshop</a><a class="item" href="session.html"><span>3</span>Session</a><a class="item" href="customizing.html"><span>4</span>Customizing</a><a class="item" href="window-manager.html"><span>5</span>Window manager</a><a class="item" href="window-operations.html"><span>6</span>Window operations</a><a class="item" href="window-menu.html"><span>7</span>Window menu</a><a class="item" href="panel.html"><span>8</span>Panel</a><a class="item" href="desktop.html"><span>9</span>Desktop</a><a class="item" href="applications.html"><span>10</span>Applications</a><a class="item" href="services.html"><span>11</span>Services</a><a class="item" href="appearance.html"><span>12</span>Appearance</a><a class="item cur" href="power.html"><span>13</span>Power</a><a class="item" href="parity.html"><span>14</span>Parity checklist</a><a class="item" href="testing.html"><span>15</span>Testing</a></div>
+</nav>
+<main>
+<h1>Power, lock and logout</h1>
+<p class="lead">How "End session", Lock, Suspend, Restart and Shut down work, what permission they need, how the lid and the power button are handled – and how to add Hibernate.</p>
+<p>The last part of the Start menu is the part you use every day: leaving. It looks simple, and it touches three system services, so it is worth understanding before you rely on it.</p>
+
+<h2>What the entries do</h2>
+<table>
+<tr><th>Entry</th><th>What it runs</th><th>Asks first?</th></tr>
+<tr><td><strong>Lock screen</strong> (<kbd>Super</kbd>+<kbd>l</kbd>)</td><td>the first installed locker: <code>light-locker-command -l</code>, <code>xscreensaver-command -lock</code>, <code>xflock4</code>, <code>mate-screensaver-command -l</code>, <code>gnome-screensaver-command -l</code>, <code>dm-tool lock</code>, <code>i3lock</code>, <code>slock</code>, <code>loginctl lock-session</code></td><td>no</td></tr>
+<tr><td><strong>End session</strong></td><td>the host's own shutdown: closes the desktop, the session script continues and exits, the display manager shows the login screen</td><td>yes (the host's QML dialog)</td></tr>
+<tr><td><strong>Suspend</strong></td><td><code>systemctl suspend</code>, else <code>loginctl suspend</code></td><td>no</td></tr>
+<tr><td><strong>Restart</strong></td><td><code>systemctl reboot</code>, else <code>loginctl reboot</code></td><td>yes</td></tr>
+<tr><td><strong>Shut down</strong></td><td><code>systemctl poweroff</code>, else <code>loginctl poweroff</code></td><td>yes</td></tr>
+</table>
+<p>If no program can be found for an action, a dialog lists the programs it tried instead of silently doing nothing.</p>
+<div class="why">Lock and suspend do not ask because they are instantly reversible (type your password, press a key). Restart, shut down and end session lose the state of running programs, so they ask. If you disagree with a choice, it is one line: the <code>case</code> list in <code>SessionModule.powerAction</code>.</div>
+
+<h2>What actually happens when you end the session</h2>
+<pre><code class="">  Start menu → &quot;End session&quot; ──▶ host: confirmation dialog ──▶ Yes
+        │
+  host stops (it announces &quot;shutdown&quot; to the Java module, and puts the programs&#x27; windows back on the X root window)
+        │
+  Java: host.run() returns → SessionModule.stop() → java exits
+        │
+  my-pkdesktop-session: &quot;java -jar … --session&quot; returns → cleanup → the script exits
+        │
+  display manager sees the session script end → the user&#x27;s session is closed → login screen</code></pre>
+<p>Two things to notice. First, ending the session is <em>just the end of a program</em>: the session script is the session. Second, the other programs you started are <strong>not</strong> asked to close nicely: when the session ends, the X server goes away and programs lose their display and exit. Unsaved documents are lost. This is also how LXDE's logout behaves; a gentler design asks every window to close first (a "graceful logout" is an exercise at the end of the chapter).</p>
+<div class="note tip">The confirmation dialog says "Shut down PKHost?" by default - the text of the host's own shutdown dialog - although for a session it means ending the session. Change the words in <code>strings.xml</code>: <code>&lt;string key="shutdown.title"&gt;End session&lt;/string&gt;</code> and <code>&lt;string key="shutdown.question"&gt;End your session?&lt;/string&gt;</code>.</div>
+
+<h2>Who is allowed to do it: logind and polkit</h2>
+<p>You are not root, yet you can suspend or shut down. Here is how:</p>
+<ol>
+<li><code>systemctl suspend</code> does not do it itself; it sends a request to <code>systemd-logind</code>, the service that tracks logins, over D-Bus.</li>
+<li>logind asks <strong>polkit</strong> whether <em>this user in this session</em> may do that action (<code>org.freedesktop.login1.suspend</code>, <code>…power-off</code>, <code>…reboot</code>).</li>
+<li>The default policy allows it for an <strong>active local session</strong>, that is, you sitting at the machine. If other users are also logged in, polkit asks for authentication instead - and that is where your <strong>authentication agent</strong> (chapter 11) shows the password prompt. Without an agent the action simply fails.</li>
+<li>Remote (ssh) sessions and inactive sessions have to authenticate as an administrator.</li>
+</ol>
+<p>This is why the session must be <em>registered</em> with logind by a proper login (the display manager and <code>pam_systemd</code> do it) and why a desktop started by hand from another user's session cannot reboot the computer.</p>
+<p>Check it: <code>loginctl show-session "$XDG_SESSION_ID" -p Active -p Remote -p Type</code> should print <code>Active=yes</code>, <code>Remote=no</code>, <code>Type=x11</code>.</p>
+
+<h2>Lid, power button and inactivity</h2>
+<p>The desktop does not decide what the lid and the power button do; <code>systemd-logind</code> does, in <code>/etc/systemd/logind.conf</code> (or a file in <code>/etc/systemd/logind.conf.d/</code>):</p>
+<pre><code class="ini">[Login]
+HandleLidSwitch=suspend              # closing the lid: suspend (also: ignore, poweroff, lock)
+HandlePowerKey=poweroff
+IdleAction=ignore                    # do nothing for idleness (the desktop handles blanking and locking)</code></pre>
+<p>Make logind re-read the file with <code>sudo systemctl kill -s HUP systemd-logind</code> (the documented way to reload it; restarting logind is not needed). A power manager such as <code>xfce4-power-manager</code> can take these over: it takes an "inhibitor lock" so logind leaves the keys to it, and gives you a settings window and a battery tray icon. Whichever you choose, choose <em>one</em> to handle the lid; two handlers suspend the computer twice.</p>
+<p>The battery readout of the panel (chapter 8) only <em>shows</em> the level. Acting on a low battery (warn, suspend at 5 %) is a power manager's work; <code>upower</code> supplies the data to such programs and is installed with most of them.</p>
+
+<h2>Exercise 1 – Add "Hibernate"</h2>
+<p>Hibernate writes memory to disk and powers off, and needs swap space at least as large as the memory and a configured resume device, so it is not offered by default. If your system supports it (<code>systemctl hibernate</code> works), add it in three edits: a new action with its command list, a menu entry, and the case that runs it.</p>
+<p class="file">File <code>src/pkhost/app/SessionTools.java</code></p><p class="file">Insert this just after the lines <code>Map.entry( &quot;suspend&quot;, List.of( c( &quot;systemctl&quot;, &quot;suspend&quot; ), c( &quot;loginctl&quot;, &quot;suspend&quot; ) ) ),</code>:</p><pre><code class="java">            Map.entry( &quot;hibernate&quot;, List.of( c( &quot;systemctl&quot;, &quot;hibernate&quot; ), c( &quot;loginctl&quot;, &quot;hibernate&quot; ) ) ),</code></pre>
+<p class="file">File <code>src/pkhost/app/SessionModule.java</code></p><p class="file">Insert this just after the lines <code>menu.add( Menu.withIcon( Menu.item( &quot;power:suspend&quot;, texts.text( &quot;session.suspend&quot; ) ), &quot;theme:system-suspend&quot; ) );</code>:</p><pre><code class="java">        menu.add( Menu.withIcon( Menu.item( &quot;power:hibernate&quot;, texts.text( &quot;session.hibernate&quot; ) ), &quot;theme:system-suspend-hibernate&quot; ) );</code></pre>
+<p class="file">File <code>src/pkhost/app/SessionModule.java</code></p><p class="file">Find:</p><pre><code class="java">            case &quot;lock&quot;, &quot;suspend&quot; -&gt; report( SessionTools.perform( action, launchEnv( env ) ) );</code></pre><p class="file">Replace with:</p><pre><code class="java">            case &quot;lock&quot;, &quot;suspend&quot;, &quot;hibernate&quot; -&gt; report( SessionTools.perform( action, launchEnv( env ) ) );</code></pre>
+<p>The label comes from <code>screens.xml</code>; add one line: <code>&lt;string key="session.hibernate"&gt;Hibernate&lt;/string&gt;</code>. The entry ends up in the Start menu between Suspend and Restart.</p>
+<div class="why">That is the whole design of this part: <code>SessionTools.ACTIONS</code> is a table from an action name to <em>a list of commands to try in order</em>, so the same code works on distributions that have different tools; the menu is a list in Java; one <code>case</code> connects them. A new power action is three short edits, no more.</div>
+
+<h2>Exercise 2 – A graceful logout</h2>
+<p>Idea: before the host shuts down, ask every program to close politely and wait a few seconds, so programs can offer to save. All pieces exist: <code>host.wm().windows()</code> lists the windows, <code>host.wm().close(xid)</code> sends the polite close request of chapter 6, and the host's shutdown can be requested from Java with <code>host.requestShutdown(false)</code> (without the confirmation). Sketch: replace the Start menu's <code>Menu.action("shutdown", …)</code> with a normal item <code>power:logout</code>; in <code>powerAction</code> ask for confirmation with <code>dialogs.message</code>, then close all windows, wait until <code>host.wm().windows()</code> is empty or ten seconds have passed (use a background thread or a scheduled task so the event loop keeps running), and then call <code>host.requestShutdown( false )</code>. If a program refuses, you can show a dialog that offers Force close for the rest.</p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>Lock, Suspend, Restart, Shut down and End session all work from the Start menu on a real login (test Restart and Shut down last - save your work).</li>
+<li><code>loginctl show-session</code> shows an active, local X11 session.</li>
+<li>You can explain why the dialog may need a polkit agent and what logind decides about the lid.</li>
+</ul>
+<div class="pager"><a href="appearance.html">← Appearance</a><a href="parity.html">Parity checklist →</a></div>
+</main>
+</div>
+</body>
+</html>

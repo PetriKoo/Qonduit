@@ -1,0 +1,29 @@
+{
+  "languages": {
+    "en": {
+      "dir": "step-by-step",
+      "html_lang": "en",
+      "brand": "Build your own desktop",
+      "menu": "Menu",
+      "files": {
+        "index": "index.html",
+        "anatomy": "anatomy.html",
+        "setup": "setup.html",
+        "session": "session.html",
+        "customizing": "customizing.html",
+        "window-manager": "window-manager.html",
+        "window-operations": "window-operations.html",
+        "window-menu": "window-menu.html",
+        "panel": "panel.html",
+        "desktop": "desktop.html",
+        "applications": "applications.html",
+        "services": "services.html",
+        "appearance": "appearance.html",
+        "power": "power.html",
+        "parity": "parity.html",
+        "testing": "testing.html"
+      }
+    }
+  },
+  "pages": ["index", "anatomy", "setup", "session", "customizing", "window-manager", "window-operations", "window-menu", "panel", "desktop", "applications", "services", "appearance", "power", "parity", "testing"]
+}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testaus – PKDesktop-opas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Valikko">Valikko</button>
+<a class="brand" href="index.html">PKDesktop-opas</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Alku</a><a class="item" href="arkkitehtuuri.html"><span>1</span>Arkkitehtuuri</a><a class="item" href="ymparisto.html"><span>2</span>Ympäristö</a><a class="item" href="ensimmainen-moduuli.html"><span>3</span>Ensimmäinen moduuli</a><a class="item" href="olio-tyopoyta.html"><span>4</span>Oliotyöpöytä</a><a class="item" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item" href="valikot-teema.html"><span>7</span>Valikot &amp; teema</a><a class="item" href="ikkunat.html"><span>8</span>Ikkunat</a><a class="item" href="tehtavapalkki.html"><span>9</span>Tehtäväpalkin valikko</a><a class="item cur" href="testaus.html"><span>10</span>Testaus</a><a class="item" href="reseptit.html"><span>11</span>Reseptit</a></div>
+</nav>
+<main>
+<h1>Testaus</h1>
+<p class="lead">Jokaiselle ominaisuudelle testi: ilman näyttöä, oikeaa isäntää vasten.</p>
+<h2>Ajaminen</h2>
+<pre><code class="bash">ant jar                                                      # moduuli- ja käynnistintestit tarvitsevat jarin
+python3 host/tests/run_all.py -j 4 --retries 1               # kaikki isäntä- ja Java-testit yhteenvedolla
+python3 host/tests/run_all.py menus qml                      # vain valitut (nimen osat)
+python3 host/tests/test_hello.py                             # yksittäinen testi</code></pre>
+<p>X11-testit ajetaan aina sarjassa pysyvällä Xephyr-instanssilla <code>:77</code>; muut ajetaan ilman näyttöä. Java-moottorin testit
+(<code>test/pkdesktop</code>: <code>ConformanceTest</code>, <code>UserStoreTest</code>, <code>SessionTest</code>) kuuluvat samaan ajoon.</p>
+
+<h2>Miten testi toimii</h2>
+<p>Testit ovat Python-skriptejä. Ne käynnistävät <strong>oikean isännän</strong> ilman näyttöä (offscreen) valinnalla <code>--allow-debug</code> ja puhuvat sille socketin yli.
+Debug-komennot kurkistavat sisään (<code>debug_state</code>, <code>debug_widgets</code>) ja ohjaavat käyttäjän toimintaa (<code>debug_click</code>, <code>debug_close_window</code>,
+<code>debug_qml_*</code>). Moduuli ajetaan omana Java-prosessinaan.</p>
+<pre><code class="python">#!/usr/bin/env python3
+&quot;&quot;&quot;HelloWorld-esimerkki oikeaa isäntää vasten.&quot;&quot;&quot;
+import os, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(__file__))
+from testlib import ROOT, Client, Results, running_host
+
+R = Results(); check = R.check
+JAR = os.path.join(ROOT, &quot;dist&quot;, &quot;PKDesktop.jar&quot;)
+
+def main():
+    with running_host() as (sock, cache, run):
+        mod = subprocess.Popen([&quot;java&quot;, &quot;-Djava.awt.headless=true&quot;, &quot;-cp&quot;, JAR, &quot;pkhost.demo.HelloWorld&quot;],
+                               env=dict(os.environ, PKHOST_SOCKET=sock))
+        c = Client(sock)
+        me = c.hello(&quot;testi&quot;)[&quot;client_id&quot;]
+        # ... odota ikkunaa debug_state-komennolla, napsauta debug_click:llä,
+        # lue tekstit debug_widgets:llä ja tarkista: check(ehto, &quot;kuvaus&quot;, tieto)</code></pre>
+<p>Kopioi lähtökohdaksi lähin olemassa oleva testi: <code>test_hello.py</code> (ikkuna), <code>test_objects.py</code> (olio-API), <code>test_qml.py</code> (QML),
+<code>test_menus.py</code> (valikot), <code>test_wm.py</code> (ikkunanhallinta), <code>test_session.py</code> (istunto, väliaikainen HOME).
+Apufunktiot ovat <code>host/tests/testlib.py</code>:ssä (kirjautuminen: <code>login_do</code>; dialogit: <code>dialog_answer</code>, <code>dialog_press</code>).</p>
+
+<h2>Mitä testata minkäkin muutoksen jälkeen</h2>
+<table>
+<tr><th>Muutit</th><th>Testi</th></tr>
+<tr><td><code>types.xml</code> / sääntö</td><td>Lisää tapaus <code>spec/conformance.xml</code>:ään, aja Java-testit</td></tr>
+<tr><td>Valikko</td><td><code>test_menus.py</code>, <code>test_contextmenu.py</code></td></tr>
+<tr><td>QML-näkymä</td><td><code>test_qml.py</code> ja kohteen oma (<code>test_iconpane.py</code>, <code>test_frame.py</code>…)</td></tr>
+<tr><td>Raahaus / pudotus</td><td><code>test_dragdrop.py</code>, <code>test_selection.py</code>, <code>test_filedrop.py</code></td></tr>
+<tr><td>Ikkunanhallinta</td><td><code>test_wm.py</code>, <code>test_wmhints.py</code>, <code>test_strut.py</code></td></tr>
+<tr><td>Istuntotila</td><td><code>test_session.py</code>, <code>test_session_monitors.py</code>, Java-puolella <code>SessionTest</code></td></tr>
+</table>
+<div class="note warn"><strong>Testien turvasäännöt:</strong> älä käytä nimipohjaista <code>pkill</code>iä, älä sulje Xephyr <code>:77</code>:ää äläkä aja oikealla näytöllä tai oikeassa <code>~/.pkdesktop</code>:ssa. Testit, jotka ajavat <code>pkdesktop-session</code>in, kirjoittavat <code>~/.cache/pkdesktop/session.log</code>, ellei <code>HOME</code>/<code>XDG_CACHE_HOME</code> ylikirjoiteta.</div>
+<div class="pager"><a href="tehtavapalkki.html">← Tehtäväpalkin valikko</a><a href="reseptit.html">Reseptit →</a></div>
+</main>
+</div>
+</body>
+</html>

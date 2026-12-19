@@ -1,0 +1,2 @@
+# ~/.xinitrc - used by `startx` (no display manager): runs the session script instead of a window manager
+exec /usr/local/bin/my-pkdesktop-session

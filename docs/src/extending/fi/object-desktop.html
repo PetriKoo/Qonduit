@@ -1,0 +1,90 @@
+<!--meta
+title: Oliotyöpöytä Javalla
+nav: Oliotyöpöytä
+lead: Ikonit, säiliöt, raahaus ja pudotus: <code>DesktopApi</code>.
+-->
+<p>Oliotyöpöydässä <strong>oliot ovat ikoneita</strong> ja <strong>säiliöt avautuvat kansion tavoin ikkunoiksi</strong>. Isäntä piirtää ikonit,
+hoitaa raahauksen ja valinnan; sinä omistat tiedot. Mallina on <code>ObjectDesktopDemo</code>. Rajapinta on <code>host.desktop()</code>.</p>
+
+<h2>1. Määrittele tyyppi, lisää oliot</h2>
+<pre><code class="java">DesktopApi desk = host.desktop();
+
+desk.type( &quot;muistio&quot; ).label( &quot;Muistio&quot; ).icon( &quot;user.png&quot; ).creatable().define();
+desk.type( &quot;kansio&quot; ).label( &quot;Kansio&quot; ).icon( &quot;group.png&quot; )
+    .container().accepts( &quot;muistio&quot; ).creatable().define();
+
+desk.add( &quot;k1&quot;, &quot;kansio&quot;, &quot;Työasiat&quot; );                  // työpöydälle, automaattiseen paikkaan
+desk.add( &quot;m1&quot;, &quot;k1&quot;, &quot;muistio&quot;, &quot;Ostoslista&quot;, null, null );   // säiliön sisään</code></pre>
+<ul>
+<li><code>icon</code> on tiedostonimi kansiossa <code>spec/icons/</code>, tai oma kuva <code>desk.defineIcon(nimi, tavut)</code> – katso taulukko kohdassa 5.</li>
+<li><code>container()</code> tekee tyypistä säiliön; <code>accepts(...)</code> rajaa hyväksytyt tyypit (tyhjä = kaikki).</li>
+<li><code>creatable()</code> tuo valikkoon <em>Uusi …</em>. Luonti tulee takaisin pyyntönä (<code>onCreateRequest</code>) – <strong>isäntä ei luo mitään itse</strong>.</li>
+</ul>
+
+<h2>2. Isäntä pyytää, moduuli päättää</h2>
+<p>Poisto, luonti, nimeäminen ja pudotus ovat <em>pyyntöjä</em>. Jos et tee mitään, mikään ei muutu. Näin säännöt pysyvät Javassa.</p>
+<pre><code class="java">desk.onOpen( id -&gt; avaaMuistio( id ) );                 // kaksoisklikkaus/Enter (ei-säiliö)
+
+desk.onDeleteRequests( ids -&gt; {                         // yksi pyyntö, kaikki valitut
+    for (String id : ids) { poista( id ); desk.remove( id ); }
+} );
+
+desk.onRenameRequest( (id, nimi) -&gt; {                   // F2 / valikko
+    if (!nimi.isBlank()) { malli.get( id ).nimi = nimi; desk.rename( id, nimi ); }
+} );
+
+desk.onCreateRequest( r -&gt; {                            // &quot;Uusi muistio…&quot; + nimi annettu
+    String id = &quot;m&quot; + (++laskuri);
+    malli.put( id, new Node( r.type(), r.name() ) );
+    desk.add( id, r.parentId(), r.type(), r.name(), r.x(), r.y() );
+} );</code></pre>
+
+<h2>3. Raahaus ja pudotus</h2>
+<p>Kun ikoni pudotetaan säiliöön, moduulin on vastattava <strong>täsmälleen kerran</strong> – <code>accept()</code> tai <code>reject()</code>.
+Hyväksyessäsi lähetä tilanmuutokset (<code>move</code>/<code>add</code>) <em>ennen</em> <code>accept()</code>ia. Ilman vastausta isäntä hylkää pudotuksen 10 sekunnin kuluttua.</p>
+<pre><code class="java">desk.onDrop( drop -&gt; {
+    String kohde = drop.targetId();                     // säiliön id tai DesktopApi.DESKTOP
+    for (DesktopApi.DropItem it : drop.items()) {       // usean valinnan tuki: hyväksy tai hylkää kaikki yhdessä
+        if (!saakoLisata( kohde, it.itemId() )) { drop.reject(); return; }
+    }
+    for (DesktopApi.DropItem it : drop.items()) {
+        if (drop.copy()) {                              // Ctrl pohjassa = kopio
+            desk.add( uusiId(), kohde, tyyppi( it.itemId() ), nimi( it.itemId() ), it.x(), it.y() );
+        } else {
+            desk.move( it.itemId(), kohde, it.x(), it.y() );
+        }
+    }
+    desk.status( kohde, yhteenveto( kohde ) );          // säiliön ikkunan tilarivi
+    drop.accept();
+} );</code></pre><div class="note rule">Isäntä pakottaa itse vain paikalliset säännöt (<code>accepts</code>, ei säiliötä itsensä sisään, vain saman moduulin oliot). Kaikki muu – roolit, määrät, rajoitukset – on sinun koodisi.</div>
+
+<h2>4. Valikot</h2>
+<pre><code class="java">desk.type( &quot;muistio&quot; ).label( &quot;Muistio&quot; ).icon( &quot;user.png&quot; )
+    .menu( List.of(
+        Menu.item( &quot;open&quot;, &quot;Avaa&quot; ),                    // &quot;open&quot;, &quot;rename&quot;, &quot;delete&quot; hoitaa isäntä
+        Menu.item( &quot;rename&quot;, &quot;Nimeä uudelleen…&quot; ),
+        Menu.item( &quot;export&quot;, &quot;Vie tekstiksi…&quot; ),        // oma kohta -&gt; onItemMenu
+        Menu.separator(),
+        Menu.item( &quot;delete&quot;, &quot;Poista…&quot; ) ) )
+    .define();
+
+desk.onItemMenu( (id, valinta) -&gt; {
+    if (valinta.equals( &quot;export&quot; )) vie( id );
+} );
+
+desk.setDesktopMenu( List.of( Menu.item( &quot;tilasto&quot;, &quot;Näytä tilasto&quot; ) ) );   // työpöydän tyhjän kohdan valikko
+desk.onBackgroundMenu( a -&gt; { if (a.id().equals( &quot;tilasto&quot; )) naytaTilasto(); } );</code></pre>
+
+<h2>5. Muita hyödyllisiä asioita</h2>
+<table>
+<tr><th>Tarve</th><th>API</th></tr>
+<tr><td>Oma kuvake oliolle</td><td><code>desk.defineIcon("nimi", Path)</code> + <code>desk.add(…, "nimi")</code> / <code>desk.setIcon(id, "nimi")</code></td></tr>
+<tr><td>Vihjeteksti</td><td><code>desk.setTooltip(id, teksti)</code></td></tr>
+<tr><td>Tiedostojen pudotus tiedostonhallinnasta</td><td><code>type(..).acceptsFiles()</code> + <code>onFilesDropped</code>; työpöydän tausta: <code>acceptFilesOnDesktop(true)</code> + <code>onBackgroundFilesDropped</code></td></tr>
+<tr><td>Laiska sisällön täyttö</td><td><code>desk.onContainerOpen(id -> …)</code> – täytä vasta kun käyttäjä avaa säiliön</td></tr>
+<tr><td>Järjestys, ikonikoko</td><td><code>desk.arrange(parentId, ids, auto)</code>, <code>desk.onIconZoom(…)</code></td></tr>
+<tr><td>Leikepöytä</td><td><code>desk.setClipboard(…)</code>, <code>getClipboard(…)</code>, <code>onClipboardRequest</code></td></tr>
+<tr><td>Usea näyttö</td><td><code>desk.onMonitors(…)</code>, <code>setPrimaryMonitor</code>, <code>setMonitorDesktop</code></td></tr>
+<tr><td>Tuhansia ikoneita</td><td>Isäntä virtualisoi ikonit (testattu 50 000 oliolla), joten lisää rohkeasti</td></tr>
+</table>
+<div class="note tip"><strong>Tallennus on aina moduulin tehtävä.</strong> Isäntä ei muista mitään. PKDesktopModule tallentaa jokaisen muutoksen <code>~/.pkdesktop/users/&lt;tunnus&gt;/desktop.xml</code>-tiedostoon; tee samoin tai käytä <code>DesktopStorage</code>-luokkaa.</div>

@@ -1,0 +1,80 @@
+<!--meta
+title: Stage 5 – Cards
+nav: 5 Cards
+lead: The desktop surface: objects the host draws and you own. Create, rename, move and delete things – the request, decision, change, answer pattern – with one desktop per activity and everything saved.
+markup: fences
+-->
+<p><strong>Goal.</strong> The desktop shows <em>cards</em>. Right-click the desktop → <em>New Note…</em> creates a note. In the palette, the "pin" button next to a program puts it on the desktop as a card; double-click starts it. Drag cards around (Ctrl+drag copies), rename them, delete them (after a question). Every activity has its own cards: switching activity swaps the whole desktop surface. The cards survive a restart.</p>
+
+<h2>The idea: the desktop as a surface for reminders</h2>
+<p>The usual desktop shows the contents of a folder. Studio's does not: files live in a file manager, where they belong. The desktop is the one surface that is <em>always behind your work</em>, which makes it good for exactly one thing: things you want to see without looking for them. So cards are small and few: a one-line note, a program you reach for.</p>
+::: why
+<strong>Why per activity?</strong> A reminder "send the invoice" is noise while you are on "Play", and a game launcher is noise while you are on "Work". Attaching cards to activities gives the desktop what a clean desk has: only what belongs to the job in front of you. The cost in code is one list per card (<code>activity</code>) and one function (<code>refresh()</code>).
+:::
+
+<h2>How the host handles objects</h2>
+<p>The host draws icons and handles dragging and selecting, but it <strong>owns no data</strong>. For the host an icon is a few facts you told it: an id, a type, a name, a position. Everything the user does to an icon arrives as a <em>request</em>, and nothing changes until you answer with a command:</p>
+```
+  user drags card c3 to (300, 200)
+        │
+  host ── item_drop {drop_id, items:[{c3, 300, 200}], target: desktop, copy:false} ──▶ Java      REQUEST
+                                                                                       │ decide: is this allowed?
+  host ◀── item_move {c3, x:300, y:200} ──────────────────────────────────────────────┤      STATE CHANGE (before the answer)
+  host ◀── drop_result {drop_id, accepted:true} ──────────────────────────────────────┘      ANSWER (exactly once)
+```
+<p>If you never answer, the host rejects the drop after ten seconds and tells the user. If you answer "no", the icon springs back. The icon is never in a place you did not accept.</p>
+<p>The same four steps apply to <em>create</em> ("New Note…" and a name), <em>rename</em> (F2) and <em>delete</em> (Delete key). For all of them the module is the authority, which is the entire reason the host can stay dumb.</p>
+
+<h2>Step 1 – Cards: <code>Cards.java</code></h2>
+{{stage 5 Cards.java java}}
+<p>Read it as five small jobs:</p>
+<ol class="steps">
+<li><strong>The data.</strong> A <code>Card</code> has an id, an activity, a type (<code>note</code> or <code>pin</code>), a name, an optional position and a payload (a pin remembers the id of its program). That list <em>is</em> the desktop; the host just shows a copy of it.</li>
+<li><strong><code>start()</code>: define types, then react.</strong> <code>desk.type("note")…define()</code> tells the host what kinds of objects exist, which icon they have (the project ships <code>user.png</code>, <code>group.png</code>, <code>subprogram.png</code>; you can send your own with <code>desk.defineIcon</code>) and that notes are <code>creatable()</code>, which puts "New Note…" in the desktop's right-click menu. Then the handlers.</li>
+<li><strong><code>refresh()</code>: the heart of "one desktop per activity".</strong> When the current activity differs from the one on the screen, remove the old activity's cards (<code>desk.remove(id)</code>) and add the new one's (<code>desk.add(...)</code>). Removing from the host is not deleting from the list. Only a handful of cards are ever on screen, so rebuilding is simpler and cheaper than hiding and showing. <code>refresh()</code> also drops the cards of an activity that no longer exists.</li>
+<li><strong>The requests.</strong> Creation, rename, open, delete and drop each follow the four steps above. Two details: <em>delete asks first</em> (<code>host.messageBox</code>, with the answer in a callback) because a note cannot be brought back; and a <em>drop</em> is only accepted on the desktop itself (<code>targetId == DESKTOP</code>) – cards cannot be dropped into other things, and rejecting is how you say so.</li>
+<li><strong>Memory.</strong> Every change calls <code>save()</code>, which writes all cards to <code>cards.properties</code>. The order of operations matters: in <code>drop()</code> the state changes (<code>desk.move</code>, the new position in the card) come <em>before</em> <code>d.accept()</code>.</li>
+</ol>
+::: why
+<strong>Why write after every change instead of when quitting?</strong> A desktop does not quit politely. The session ends when you hit the power button, a program kills the X server, the Java process is killed. State that is saved only at exit is state that is lost. Writing a small file after each change costs microseconds and means the file is always right.
+:::
+
+<h2>Step 2 – Share the program list: <code>Apps.find</code></h2>
+<p>A pin stores the id of its program and the cards need to find it again later (and to start it). <code>Apps</code> gets a lookup, and the palette receives the shared <code>Apps</code> instead of creating its own, so both always see the same list:</p>
+{{diff 5 Apps.java java}}
+{{diff 5 Palette.java java}}
+
+<h2>Step 3 – Connect the parts</h2>
+{{diff 5 Studio.java java}}
+<p>The two lines to study: <code>palette.onPin(cards::pin)</code> (the hook of stage 4 now does something – the palette and the cards still know nothing about each other, <code>Studio</code> is the only place that does), and the <code>activities.onChange</code> block, which is the one place where "the current activity changed" is turned into effects on three parts: the bar redraws, the desktop swaps cards. When you add a part that depends on the current activity, you add one line there.</p>
+
+<figure class="shot"><img src="img/stage5-cards-work.png" alt="Stage 5: the Work activity's desktop: two pinned programs on top, three notes below." loading="lazy"><figcaption>Stage 5: the Work activity's desktop: two pinned programs on top, three notes below.</figcaption></figure>
+<figure class="shot"><img src="img/stage5-cards-home.png" alt="The Home activity has its own cards." loading="lazy"><figcaption>The Home activity has its own cards.</figcaption></figure>
+<h2>Run it and experiment</h2>
+<ol class="steps">
+<li>Build and start. Right-click the desktop background: <em>New Note…</em>. Type "Call Anna". A card appears where you clicked. Double-click it to edit the text (a question box); press <kbd>F2</kbd> to rename it.</li>
+<li>Open the palette, type a program name and click <em>pin</em> next to it. A program card appears; double-click starts it.</li>
+<li>Click another activity: the desktop is empty (or has that activity's own cards). Click back: yours return.</li>
+<li>Drag a card; <kbd>Ctrl</kbd>+drag copies it; drop a card onto the bar or a window: it springs back (you rejected it).</li>
+<li>Select a card and press <kbd>Delete</kbd>: a question appears. <em>No</em> keeps it.</li>
+<li>Restart Studio: the cards are where you left them.</li>
+</ol>
+
+<h3>More things to build</h3>
+<ul>
+<li><strong>A new card type</strong> – "link" (opens a URL with <code>xdg-open</code>): one <code>desk.type(...)</code> line, one branch in <code>open</code>.</li>
+<li><strong>Files from the file manager</strong> – <code>desk.acceptFilesOnDesktop(true)</code> and <code>desk.onBackgroundFilesDropped((container, paths) -&gt; ...)</code>: dropping a document creates a card that opens it.</li>
+<li><strong>A card per window</strong> – when a window of the current activity is minimized for long, leave a card ("Draft report") that brings it back.</li>
+<li><strong>Your own icons</strong> – <code>desk.defineIcon("note", path)</code> with a PNG and the type's <code>icon("note")</code>.</li>
+<li><strong>An item menu</strong> – <code>desk.type("note").menu(List.of(Menu.item("done", "Mark as done"), ...))</code> and <code>desk.onItemMenu((id, choice) -&gt; ...)</code> (see the "Object desktop" chapter of the extension guide).</li>
+</ul>
+
+<h2>The test of this stage</h2>
+<p>18 checks, driven through the host's debug commands (create, rename, drop, delete, open): the pin button creates a card of the right type; opening it starts the program; a note belongs to its activity and is invisible in another; going back restores both cards; rename and move are accepted; delete asks, and <em>No</em> keeps the card, <em>Yes</em> removes it; the file contains the cards; a restart brings them back. <code>python3 docs/check_making.py --test --stage 5</code></p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>Notes and pinned programs live on the desktop of their activity and are saved.</li>
+<li>You can explain the four steps of every object request (request, decision, state change, answer) and why the state change comes before the answer.</li>
+<li>You know which single place reacts to "the activity changed", and why the cards are removed and added instead of hidden.</li>
+</ul>

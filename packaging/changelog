@@ -1,0 +1,62 @@
+pkdesktop (0.5.0) unstable; urgency=low
+
+  * Pikanäppäimet ja työtilat Javan määrättäviksi (protokolla 2.3): moduuli
+    asettaa globaalit pikanäppäimet, työtilat ja asettelut. PKDesktop lukee ne
+    tiedostosta spec/keys.xml (Super+1-4 työtilat, Alt+Tab, Super+t asettelu
+    ruudukkoon tai pääikkuna + pino, Super+q sulkee, Super+ylös suurentaa).
+  * Tehtäväpalkissa työtilapainikkeet, kun työtiloja on useampi.
+
+ -- Petri <petri.koskelainen@gmail.com>  Sun, 18 Oct 2026 02:00:00 +0300
+
+pkdesktop (0.4.0) unstable; urgency=low
+
+  * Ikkunanhallinnan säännöt Javan päätettäviksi (protokolla 2.2): moduuli
+    saa tapahtumat muiden ohjelmien ikkunoista, voi siirtää, suurentaa ja
+    sulkea niitä ja määrätä säännöt uusien ikkunoiden sijoittelulle
+    (spec/windows.xml). Esimerkkinä ruudukkoon asettava TilingDemo.
+  * Ikkunoiden kehysten värit tulevat teemasta (frame_*).
+
+ -- Petri <petri.koskelainen@gmail.com>  Sun, 18 Oct 2026 00:30:00 +0300
+
+pkdesktop (0.3.0) unstable; urgency=low
+
+  * PKHost toimii X11-ikkunanhallitsijana: muiden ohjelmien (xterm, Firefox...)
+    ikkunat tulevat työpöydän ikkunoiksi kehyksineen, otsikkoineen ja
+    tehtäväpalkin painikkeineen. Hallinta alkaa vain, jos toinen
+    ikkunanhallitsija ei ole käynnissä; valinta --no-wm kytkee sen pois.
+    Protokolla 2.1, luku 12. Wayland-istuntoa ei tueta.
+
+ -- Petri <petri.koskelainen@gmail.com>  Sat, 17 Oct 2026 23:30:00 +0300
+
+pkdesktop (0.2.1) unstable; urgency=low
+
+  * Kirjautumisen jälkeen työpöydän ikonit eivät enää vilahda tervetuloruudun
+    häivytyksen läpi: kirjautumisruutu pysyy alla, kunnes tervetuloruutu
+    peittää sen kokonaan.
+
+ -- Petri <petri.koskelainen@gmail.com>  Sat, 17 Oct 2026 22:40:00 +0300
+
+pkdesktop (0.2.0) unstable; urgency=low
+
+  * Java määrää enemmän: isännän teema (spec/theme.xml), tekstit
+    (spec/strings.xml), Käynnistä-valikko ja ikonivalikot (spec/menus.xml,
+    types.xml) sekä tehtäväpalkin osat tulevat moduulilta.
+  * Kirjautumis- ja tervetuloruutu ovat nyt moduulin Java-koodia (täysruudun
+    näkymät, protokolla 2.0); tekstit ja ajat tiedostossa spec/screens.xml.
+    Isännän oma kirjautumisruutu on poistettu.
+
+ -- Petri <petri.koskelainen@gmail.com>  Sat, 17 Oct 2026 22:00:00 +0300
+
+pkdesktop (0.1.1) unstable; urgency=low
+
+  * Raahauksen pudotuskorostus ei enää peitä koko työpöytää: työpöydällä ei
+    korostusta, säiliöikkunassa vain ohut reunus.
+
+ -- Petri <petri.koskelainen@gmail.com>  Sat, 17 Oct 2026 20:30:00 +0300
+
+pkdesktop (0.1.0) unstable; urgency=low
+
+  * Ensimmäinen paketoitu versio: C++/Qt-työpöytäisäntä, Java-moduuli,
+    kirjautuminen, oliotyöpöytä ja X-istunto.
+
+ -- Petri <petri.koskelainen@gmail.com>  Sat, 17 Oct 2026 20:00:00 +0300

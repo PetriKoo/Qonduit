@@ -1,0 +1,70 @@
+<!--meta
+title: QML look
+nav: QML
+lead: Look and animations in QML, logic in Java – and the connection goes through a single <code>host</code> object.
+-->
+<p>The <code>qml</code> component draws a QML view inside a window. The source comes <strong>from Java</strong>, not from C++. The same technique is used for
+login, forms, dialogs, the taskbar, the Start menu, the icon pane and window frames – all of them are files in the folder
+<code>spec/qml/</code> that can be edited without C++.</p>
+
+<h2>A complete example</h2>
+<p>Based on <code>pkhost.demo.QmlDemo</code>:</p>
+<pre><code class="java">static final String QML = &quot;&quot;&quot;
+        import QtQuick
+        import QtQuick.Controls
+
+        Rectangle {
+            id: root
+            property int count: host.data.count        // binding: updates when Java changes the data
+            color: &quot;#1f2937&quot;
+
+            MouseArea { anchors.fill: parent; onClicked: host.send(&quot;add&quot;) }
+
+            Text { anchors.centerIn: parent; text: root.count; color: &quot;white&quot;; font.pixelSize: 64 }
+            Button { text: &quot;Reset&quot;; onClicked: host.send(&quot;reset&quot;, { reason: &quot;user&quot; }) }
+        }
+        &quot;&quot;&quot;;
+
+HostWindow w = host.window( &quot;main&quot;, &quot;QML example&quot; ).size( 360, 300 )
+        .add( Ui.qml( &quot;ui&quot;, QML ).data( Map.of( &quot;count&quot;, 0 ) ) );
+
+w.onQmlEvent( &quot;ui&quot;, (name, value) -&gt; {
+    switch (name) {
+        case &quot;add&quot;   -&gt; w.setQmlData( &quot;ui&quot;, &quot;count&quot;, count.incrementAndGet() );
+        case &quot;reset&quot; -&gt; { count.set( 0 ); w.setQmlData( &quot;ui&quot;, &quot;count&quot;, 0 ); }
+        default -&gt; { }
+    }
+} );
+w.onQmlError( &quot;ui&quot;, msg -&gt; System.err.println( &quot;QML error: &quot; + msg ) );</code></pre>
+<h2>The <code>host</code> object: the only bridge</h2>
+<table>
+<tr><th>In QML</th><th>In Java</th></tr>
+<tr><td><code>host.data.key</code> (binding)</td><td><code>w.setQmlData(id, Map)</code> merges keys, <code>setQmlData(id, "key", value)</code> one value, <code>null</code> removes</td></tr>
+<tr><td><code>host.send("name", value)</code></td><td><code>w.onQmlEvent(id, (name, value) -> …)</code>; the value is JSON (map, list, string, number, boolean, null; at most 64 kB)</td></tr>
+<tr><td>runtime error</td><td><code>w.onQmlError(id, msg -> …)</code> (at most 20 times per component)</td></tr>
+<tr><td>—</td><td><code>w.setQml(id, newSource)</code> replaces the whole view; an invalid source leaves the old one in force</td></tr>
+</table>
+
+<h2>Sandbox limits</h2>
+<ul>
+<li>Allowed imports: <code>QtQuick</code>, <code>QtQuick.Controls</code>, <code>QtQuick.Layouts</code>, <code>QtQuick.Shapes</code>, <code>QtQml</code>, <code>QtQml.Models</code>. Other imports, file imports and <code>pragma</code> are rejected.</li>
+<li>Forbidden: <code>XMLHttpRequest</code>, <code>createQmlObject</code>, <code>createComponent</code>, <code>Qt.include</code>, <code>openUrlExternally</code>, <code>WorkerScript</code>, <code>LocalStorage</code>, <code>eval(</code>, <code>Function(</code>.</li>
+<li>The network is blocked. Images only from <code>data:</code> or <code>qrc:</code> addresses – <code>file:</code> does not work. That is why e.g. the logo is passed as data (a <code>data:</code> URL).</li>
+<li>The source is at most 256 kB. Rendering is software rendering by default (works in Xephyr); <code>PKHOST_QML_GL=1</code> uses the GPU.</li>
+</ul>
+
+<h2>A new view for PKDesktop: workflow</h2>
+<ol>
+<li>Write <code>spec/qml/my.qml</code>. Use only <code>host.data</code> and <code>host.send</code>.</li>
+<li>Read the file in Java (like <code>ShellUi.read("taskbar.qml")</code>, which uses the <code>SpecFiles</code> class) and pass it to <code>Ui.qml(...)</code>.</li>
+<li>Handle <code>onQmlEvent</code> in Java and update with <code>setQmlData</code>.</li>
+<li>Add a test (<a href="testing.html">page 10</a>): <code>debug_qml_invoke</code> clicks, <code>debug_qml_type</code> types, <code>debug_qml</code> reads a property.</li>
+</ol>
+<div class="note warn"><strong>Pitfalls.</strong> (1) A QML load error falls back silently to the default – watch <code>onQmlError</code> and stderr. (2) <code>objectName</code>s in Repeater delegates must be made unique, otherwise the tests' <code>findObject</code> gets confused. (3) Popup QML views (<code>startmenu</code>, <code>contextmenu</code>) do not get Qt Quick keyboard focus when the host is the window manager; use <code>handleKey</code>, which is driven by <code>host.keyPressed</code>.</div>
+
+<h2>Taskbar, Start menu and other shell parts</h2>
+<p>The QML of the taskbar, menus, tooltip, wallpaper, drag ghost, status bar and window frame is set with
+<code>host.ui().setShellQml(target, source, data)</code>. Targets: <code>taskbar</code>, <code>startmenu</code>, <code>shutdown</code>, <code>rename</code>,
+<code>newname</code>, <code>contextmenu</code>, <code>windowframe</code>, <code>iconpane</code>, <code>statusbar</code>, <code>dragghost</code>, <code>tooltip</code>,
+<code>wallpaper</code>, <code>dialog</code>. Errors arrive through <code>host.ui().onShellQmlError((target, message) -> …)</code>.
+Want a different taskbar? Edit <code>spec/qml/taskbar.qml</code> and restart.</p>

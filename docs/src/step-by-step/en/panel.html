@@ -1,0 +1,135 @@
+<!--meta
+title: The panel
+nav: Panel
+lead: Taskbar, clock, workspace pager, system tray – what the panel already does, how to add tray applets, and how to write your own panel widgets (launchers, battery, volume) with Java and QML.
+markup: fences
+-->
+<p>LXPanel is the bar at the bottom of an LXDE screen: a menu button, quick-launch icons, a list of windows, a workspace pager, a tray with network, volume and battery, and a clock. In PKDesktop the bar is a QML file (<code>qml/taskbar.qml</code>) drawn by the host, fed with data by Java.</p>
+
+<h2>What is already there</h2>
+<table>
+<tr><th>LXPanel part</th><th>PKDesktop</th><th>Where it comes from</th></tr>
+<tr><td>Menu button</td><td>Start button and Start menu with search</td><td>QML button; menu content from <code>SessionModule</code> (chapter 10)</td></tr>
+<tr><td>Task list</td><td>one button per window; click activates, minimizes or restores; right click opens the window menu; urgent windows are highlighted</td><td>the host fills <code>d.tasks</code>; chapter 7 for the menu</td></tr>
+<tr><td>Workspace pager</td><td>numbered buttons, shown when there is more than one workspace</td><td>the host fills <code>d.workspaces</code></td></tr>
+<tr><td>Notification area (tray)</td><td>icons of programs that live in the tray, with their menus, tooltips and scroll/middle-click actions</td><td>the host implements the tray protocols (below)</td></tr>
+<tr><td>Clock</td><td>time and date</td><td>QML keeps the time; Java supplies language and formats (<code>screens.xml</code>)</td></tr>
+<tr><td>Launch bar</td><td>not there - <strong>you add it in step 3</strong></td><td></td></tr>
+<tr><td>Battery, volume, network applets</td><td>tray applets, or <strong>your own widgets</strong> (step 3)</td><td></td></tr>
+</table>
+
+<h2>How the panel gets its data</h2>
+```
+  host (C++) ──────── host.data ────────▶ taskbar.qml ──── host.send("event", value) ────▶ host
+   windows, workspaces,                    draws everything                                    handles its own events
+   tray icons, colors, flags               (a QML file you can edit)                           (start, task, taskMenu, workspace, tray…)
+                                                  ▲                                            │
+  Java (SessionModule) ── setShellQml("taskbar", …, data) ──┘      any OTHER event ──▶ shell_qml_event ──▶ Java
+   clock formats, tray order, your widgets' data
+```
+<p>The panel has two kinds of input: the host's data (windows, workspaces, tray, colors) and the module's data (<code>setShellQml</code>); and two kinds of output: events the host understands itself, and <strong>every other event</strong>, which the host passes on to the Java module that supplied the QML. That last rule is what makes your own widgets possible without touching C++: QML sends <code>host.send("launch", {id: "firefox"})</code>, the host does not know <code>launch</code>, so Java receives it as <code>shell_qml_event</code>.</p>
+::: why
+Why can QML not just run a program or read a file? Because the QML sandbox forbids it (no file access, no network, no process start - chapter 13 of <code>spec/host-protocol.md</code>). A panel widget is "show these numbers, report this click", and Java does everything else: read <code>/sys</code>, run <code>wpctl</code>, start programs. The sandbox also means a QML file you download cannot harm you.
+:::
+
+<h2>Step 1 – Read the panel file</h2>
+<p>Run <code>java -jar dist/PKDesktop.jar --init-user-spec</code> if you have not, then open <code>~/.config/pkdesktop/spec/qml/taskbar.qml</code>. The header comments list every data field and every event. The structure is a <code>RowLayout</code> with, from left to right: the Start button, the workspace pager, the task area, a notice text, the tray and the clock. To change the panel, you add or reorder items in that row.</p>
+<p>Two settings in <code>theme.xml</code> change the panel without editing QML: <code>taskbar_height</code> in <code>&lt;metrics&gt;</code> and the <code>taskbar_*</code> colors; and <code>&lt;flags taskbar_visible="true" taskbar_start="true" taskbar_windows="true" taskbar_clock="true"/&gt;</code> switches parts on and off.</p>
+
+<h2>Step 2 – Tray applets: network, Bluetooth, power, sound</h2>
+<p>Many panel items in LXDE are programs that sit in the tray and are started when you log in. They are separate programs, and so they are in PKDesktop. The host implements <strong>both</strong> tray protocols:</p>
+<ul>
+<li><strong>StatusNotifierItem</strong> (modern, over D-Bus). The host is the "watcher" and "host" of the protocol, reads each program's icon, tooltip and menu, and draws them. Left click activates, middle click calls the secondary action, the wheel scrolls (volume applets use it), and a right click shows the program's own menu in the host's menu style.</li>
+<li><strong>XEmbed</strong> (old, X11). Programs such as Wine or old GTK 2 applications dock a small window into the tray. The host takes it over.</li>
+</ul>
+<p>Install the applets you want and make them start at login. Programs commonly used with a panel like this:</p>
+<table>
+<tr><th>Job</th><th>Program (Debian/Ubuntu package)</th><th>Command</th></tr>
+<tr><td>Network</td><td><code>network-manager-gnome</code></td><td><code>nm-applet</code></td></tr>
+<tr><td>Bluetooth</td><td><code>blueman</code></td><td><code>blueman-applet</code></td></tr>
+<tr><td>Volume (tray icon with wheel)</td><td><code>pasystray</code> (PulseAudio and PipeWire); <code>volumeicon-alsa</code> where your distribution has it</td><td><code>pasystray</code> / <code>volumeicon</code></td></tr>
+<tr><td>Power and battery, brightness</td><td><code>xfce4-power-manager</code></td><td><code>xfce4-power-manager</code></td></tr>
+<tr><td>Removable disks</td><td><code>udiskie</code></td><td><code>udiskie --tray</code> (chapter 9)</td></tr>
+<tr><td>Clipboard history</td><td><code>xfce4-clipman</code> or <code>copyq</code></td><td>started automatically if installed (chapter 11)</td></tr>
+</table>
+<p>To start one at login, add an <strong>autostart entry</strong>: a <code>.desktop</code> file in <code>~/.config/autostart/</code>.</p>
+```ini
+# ~/.config/autostart/nm-applet.desktop
+[Desktop Entry]
+Type=Application
+Name=Network Manager Applet
+Exec=nm-applet
+OnlyShowIn=PKDesktop;
+```
+<p>PKDesktop reads the standard XDG autostart folders: <code>~/.config/autostart</code> and <code>/etc/xdg/autostart</code>, where packages install their own entries. A file of the same name in your folder hides the system's file. The rules it honours: <code>Hidden=true</code> skips the entry (a standard way to <em>disable</em> a system entry: create a file of the same name containing just <code>Hidden=true</code>), <code>OnlyShowIn</code> and <code>NotShowIn</code> compare with <code>XDG_CURRENT_DESKTOP</code> (which is <code>PKDesktop</code>) and <code>TryExec</code> skips entries whose program is missing.</p>
+::: why
+Why <code>OnlyShowIn=PKDesktop;</code>? So that the file means "start this in my desktop" and nowhere else, if you use the same home folder with another desktop. Look in <code>/etc/xdg/autostart/</code> before you add anything: many applets (nm-applet, blueman, xfce4-power-manager) already have a system entry that starts them in every desktop that is not on its <code>NotShowIn</code> list; for PKDesktop it will start by itself.
+:::
+::: tip
+Trouble: an icon does not appear. Check that the program really runs (<code>ps -u $USER | grep nm-applet</code>), that <code>XDG_CURRENT_DESKTOP</code> is not excluded by <code>NotShowIn</code>, and the session log. Some applets need <code>--indicator</code> to use the modern tray protocol; <code>nm-applet --indicator</code> is the usual spelling.
+:::
+<p>The tray lets you hide and order icons without editing QML, in <code>~/.config/pkdesktop/settings.properties</code>: <code>tray.hidden=AppId1,AppId2</code> hides icons by their StatusNotifier id and <code>tray.order=Id1,Id2</code> lists those that must come first.</p>
+
+<h2>Step 3 – Your own panel widgets</h2>
+<p>Tray applets cost memory and each is a separate program. A launch bar, a battery percentage and a volume readout are simple enough to be panel widgets. Here you write them: about 200 lines of Java and 50 of QML, and you learn the whole data path of the panel.</p>
+<p>You will add:</p>
+<ul>
+<li><strong>Quick-launch buttons</strong> for programs you list in <code>settings.properties</code>.</li>
+<li>A <strong>battery</strong> indicator (hidden on computers without a battery).</li>
+<li>A <strong>volume</strong> indicator: click to mute, mouse wheel to change.</li>
+</ul>
+<p>This step builds on the <code>HostUi</code> edits of chapter 7 (step 4b): you need <code>onShellQmlEvent</code> from there.</p>
+
+<h3>3a. The QML: draw the widgets</h3>
+<p>In your copy of <code>~/.config/pkdesktop/spec/qml/taskbar.qml</code> make two edits. The first adds the launch bar after the Start button:</p>
+{{patch taskbar-launchers}}
+<p>The second adds the battery and volume readouts before the clock:</p>
+{{patch taskbar-widgets}}
+::: why
+Look at what the QML knows: it receives <code>d.launchers</code>, <code>d.battery</code> and <code>d.volume</code> as plain data and it sends two kinds of events. It does not know what a battery is. Change "Bat" to an icon or a bar graph and you have changed the look without touching the logic. The <code>mute()</code> and <code>up()</code> functions are only handles for tests.
+:::
+
+<h3>3b. The Java: collect the facts</h3>
+<p>Two new files. <code>IconData</code> turns an icon name from a <code>.desktop</code> file into something QML can show. QML cannot read files, so Java reads the PNG and sends its bytes inside a <code>data:</code> URL:</p>
+{{include java/IconData.java java}}
+<p><code>PanelWidgets</code> is the module of the panel: it periodically reads the battery and the volume, pushes data to the QML, and handles the clicks that come back:</p>
+{{include java/PanelWidgets.java java}}
+<p>The decisions in it:</p>
+<ul>
+<li><strong>Polling.</strong> Every 3 seconds Java reads <code>/sys/class/power_supply</code> and runs <code>wpctl</code> (or <code>pactl</code>). Polling is not elegant but it is simple and robust: nothing breaks if the sound server restarts. After a click Java refreshes at once, so the value changes without waiting. A hotkey (<kbd>XF86AudioRaiseVolume</kbd> from <code>keys-session.xml</code>) changes the volume without telling the panel, so the display is up to 3 seconds late - that is the price of polling.</li>
+<li><strong>Launchers are data, not code.</strong> The list is the setting <code>panel.launchers</code>; the program entries come from the installed <code>.desktop</code> files, re-read every 30 seconds so a newly installed program can be added without restarting.</li>
+<li><strong>Only PNG icons</strong> from <code>hicolor</code> and <code>pixmaps</code>. SVG icons would need an SVG-capable image path; without a PNG the button shows the first two letters of the name instead - always usable.</li>
+<li><strong>Volume commands are reused.</strong> <code>SessionTools.perform("volume-up")</code> is the same code the volume keys use, so both ways behave identically (<code>wpctl</code>, <code>pactl</code> or <code>amixer</code>, the first one installed).</li>
+</ul>
+
+<h3>3c. Wire it into the session</h3>
+<p>Three small edits of <code>SessionModule.java</code>: start the widgets after the Start menu has been built, stop them when the session ends, and a field to hold the object.</p>
+{{patch session-field}}
+{{patch session-panel}}
+{{patch session-stop}}
+
+<h3>3d. Configure and run</h3>
+<p>Tell the panel which programs to show. The names are the <code>.desktop</code> file names without <code>.desktop</code> (look in <code>/usr/share/applications/</code>):</p>
+```bash
+mkdir -p ~/.config/pkdesktop
+echo 'panel.launchers=firefox,org.gnome.Terminal' >> ~/.config/pkdesktop/settings.properties
+ant jar
+PKDESKTOP_USER_SPEC=$HOME/.config/pkdesktop/spec PKD_DIR=$PWD nested-desktop
+```
+<p>(Edit <code>settings.properties</code> only while the desktop is not running - it rewrites the file when it saves settings.) You should see launcher buttons after the Start button, "Vol 45%" before the clock (if <code>wpctl</code> or <code>pactl</code> works) and "Bat 83%" on a laptop. Click a launcher: the program starts. Click the volume: it mutes ("Vol muted"). Wheel over it: the percentage changes.</p>
+<p>The end-to-end script of chapter 7 (<code>python3 docs/check_guide_code.py --e2e</code>) checks all of this with a fake program, a fake <code>wpctl</code> and the real QML and host.</p>
+
+<h2>Ideas</h2>
+<ul>
+<li><strong>Network and Wi-Fi strength:</strong> read <code>nmcli -t -f active,ssid,signal dev wifi</code> the same way and show it as a widget.</li>
+<li><strong>CPU and memory:</strong> read <code>/proc/loadavg</code> and <code>/proc/meminfo</code>.</li>
+<li><strong>Keyboard layout indicator:</strong> read <code>setxkbmap -query</code> and send a click event that runs a layout-switch command.</li>
+<li><strong>A calendar on clock click:</strong> make the clock an event (<code>host.send("calendar")</code>) and open <code>zenity --calendar</code> or a QML dialog from Java.</li>
+</ul>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>A tray applet you installed shows its icon and its menu.</li>
+<li>Your launcher buttons start programs, the volume widget mutes and changes the volume, and (on a laptop) the battery shows its charge.</li>
+<li>You can trace one click through all layers: QML <code>host.send</code> → host → <code>shell_qml_event</code> → <code>PanelWidgets.onEvent</code> → program or command.</li>
+</ul>

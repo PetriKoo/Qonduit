@@ -1,0 +1,172 @@
+package pkdesktop;
+
+import java.io.File;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import pkhost.app.PKDesktopModule;
+import pkhost.app.SessionModule;
+
+/**
+ * PKDesktopin käynnistys: käynnistää työpöytäisännän (C++/Qt, {@code host/build/pkhost}) ja suorittaa sen päällä
+ * PKDesktop-moduulin (speksimoottori) samassa Java-prosessissa. Isäntä piirtää kokoruudun, kirjautumisen, ikkunat ja
+ * raahauksen; moduuli omistaa tiedot ja säännöt.
+ *
+ * <p>Käyttö: {@code java -jar dist/PKDesktop.jar [valinnat]}. Isännän valinnat: {@code --windowed} (tavalliseen
+ * ikkunaan), {@code --no-splash}, {@code --no-wm} (ei X11-ikkunanhallintaa), {@code --allow-debug}, {@code --spec-dir <kansio>}. Muut valinnat menevät moduulille:
+ * {@code --users-dir <kansio>} (käyttäjätiedot muualle) ja {@code --file <tiedosto>} (ei kirjautumista, yksi työpöytä).
+ * {@code --session}: tavallinen työpöytäympäristö (asennetut ohjelmat valikossa, ~/Työpöytä-kansion ikonit) olio-mallin sijaan.
+ * Isännän sijainti: ympäristömuuttuja {@code PKHOST_BIN}, muuten {@code host/build/pkhost} jarin tai työhakemiston
+ * suhteen, muuten PATH.
+ *
+ * @author petri
+ */
+public final class PKDesktop {
+
+    private static final Set<String> HOST_FLAGS = Set.of( "--windowed", "--no-splash", "--allow-debug", "--no-wm" );
+    private static final Set<String> HOST_OPTIONS = Set.of( "--spec-dir" );
+
+    private PKDesktop() { }
+
+    public static void main(String[] args) throws Exception {
+        // Käsittelemätön virhe säikeessä jää lokiin (istunnossa stderr kirjoitetaan ~/.cache/pkdesktop/session.log-tiedostoon)
+        Thread.setDefaultUncaughtExceptionHandler( (t, ex) -> {
+            System.err.println( stamp() + " Käsittelemätön virhe säikeessä " + t.getName() + ":" );
+            ex.printStackTrace();
+        } );
+        List<String> hostArgs = new ArrayList<>();
+        List<String> moduleArgs = new ArrayList<>();
+        for (int i = 0; i < args.length; i++) {
+            String a = args[i];
+            if (a.equals( "--help" ) || a.equals( "-h" )) {
+                System.out.println( "PKDesktop [--init-user-spec] [--windowed] [--no-splash] [--no-wm] [--spec-dir kansio] [--users-dir kansio | --file tiedosto.xml | --session [--no-autostart]]" );
+                return;
+            }
+            if (a.equals( "--init-user-spec" )) {
+                initUserSpec();
+                return;
+            }
+            if (a.equals( "--version" )) {
+                System.out.println( "PKDesktop " + version() );
+                return;
+            }
+            if (HOST_FLAGS.contains( a )) {
+                hostArgs.add( a );
+            } else if (HOST_OPTIONS.contains( a ) && i + 1 < args.length) {
+                hostArgs.add( a );
+                hostArgs.add( args[++i] );
+            } else {
+                moduleArgs.add( a );
+            }
+        }
+
+        boolean session = moduleArgs.remove( "--session" );
+        Path hostBin = findHost();
+        if (hostBin == null) {
+            System.err.println( "PKHost-isäntää (host/build/pkhost) ei löytynyt.\n"
+                    + "Rakenna se: ant build-host   (tai: cmake -S host -B host/build -G Ninja && cmake --build host/build)\n"
+                    + "Vaatii Qt 6:n (Widgets, Network, Sql), CMaken ja g++:n. Muu sijainti: ympäristömuuttuja PKHOST_BIN." );
+            System.exit( 1 );
+        }
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add( hostBin.toString() );
+        cmd.addAll( hostArgs );
+        Process host = new ProcessBuilder( cmd ).inheritIO().start();
+        // Jos Java-prosessi lopetetaan (esim. SIGTERM tai Ctrl-C), isäntä sammutetaan siististi
+        Runtime.getRuntime().addShutdownHook( new Thread( () -> stop( host ) ) );
+
+        int code;
+        try {
+            if (session) SessionModule.run( moduleArgs.toArray( new String[0] ) );
+            else PKDesktopModule.run( moduleArgs.toArray( new String[0] ) );
+            code = host.waitFor();   // moduuli päättyy, kun isäntä sulkeutuu
+            logExit( code );
+        } catch (Exception ex) {
+            if (host.isAlive()) {
+                System.err.println( "PKDesktop-moduuli epäonnistui: " + ex );
+                ex.printStackTrace();
+            } else {
+                System.err.println( "Isäntä päättyi käynnistyksessä (koodi " + host.exitValue() + ")" );
+            }
+            stop( host );
+            code = 1;
+        }
+        System.exit( code );
+    }
+
+    /** Kopioi muokattavat oletustiedostot käyttäjän omaan spec-kansioon (olemassa olevia ei ylikirjoiteta). */
+    private static void initUserSpec() throws java.io.IOException {
+        Path dir = SpecFiles.userDir();
+        for (String f : List.of( "theme.xml", "strings.xml", "screens.xml", "menus.xml", "keys.xml", "keys-session.xml", "windows.xml",
+                "qml/windowframe.qml", "qml/taskbar.qml", "qml/startmenu.qml", "qml/contextmenu.qml", "qml/iconpane.qml", "qml/wallpaper.qml" )) {
+            Path target = dir.resolve( f );
+            if (Files.exists( target ) || SpecFiles.url( f ) == null) continue;
+            Files.createDirectories( target.getParent() );
+            try (var in = SpecFiles.open( f )) {
+                Files.copy( in, target );
+            }
+            System.out.println( "Kopioitu: " + target );
+        }
+        System.out.println( "Muokkaa tiedostoja kansiossa " + dir + " ja kirjaudu uudelleen. Poista tiedosto, niin oletus palaa käyttöön." );
+    }
+
+    private static String stamp() {
+        return java.time.LocalDateTime.now().format( java.time.format.DateTimeFormatter.ofPattern( "yyyy-MM-dd HH:mm:ss" ) );
+    }
+
+    /** Kirjaa isännän päättymisen: koodi, ja yli 128 olevat ovat signaaleja (134 = abort, 139 = segmentointivirhe, 143 = SIGTERM). */
+    private static void logExit(int code) {
+        String how = code == 0 ? "normaali sulkeutuminen" : code > 128 ? "kaatui signaaliin " + ( code - 128 ) + ( code == 134 ? " (abort)" : code == 139 ? " (segmentointivirhe)" : code == 143 ? " (SIGTERM)" : "" ) : "virhekoodi " + code;
+        System.err.println( stamp() + " PKHost päättyi: " + how );
+    }
+
+    /** Versio jarin mukana tulevasta VERSION-tiedostosta ("dev", jos ajetaan ilman sitä). */
+    static String version() {
+        try (var in = PKDesktop.class.getResourceAsStream( "/VERSION" )) {
+            return in == null ? "dev" : new String( in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 ).trim();
+        } catch (java.io.IOException ex) {
+            return "dev";
+        }
+    }
+
+    private static void stop(Process host) {
+        if (!host.isAlive()) return;
+        host.destroy();   // SIGTERM: isäntä ilmoittaa moduuleille ja siivoaa socketin
+        try {
+            if (!host.waitFor( 3, TimeUnit.SECONDS )) host.destroyForcibly();
+        } catch (InterruptedException ex) {
+            host.destroyForcibly();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Etsii isäntäohjelman: PKHOST_BIN, jarin/luokkien läheltä, työhakemistosta, PATHista. */
+    static Path findHost() {
+        List<Path> candidates = new ArrayList<>();
+        String env = System.getenv( "PKHOST_BIN" );
+        if (env != null && !env.isBlank()) candidates.add( Path.of( env ) );
+        try {
+            Path code = Path.of( PKDesktop.class.getProtectionDomain().getCodeSource().getLocation().toURI() );
+            Path base = Files.isDirectory( code ) ? code.getParent() : code.getParent();   // build/classes tai dist
+            if (base != null && base.getParent() != null) candidates.add( base.getParent().resolve( "host/build/pkhost" ) );
+        } catch (URISyntaxException | RuntimeException ex) {
+            // koodin sijaintia ei saatu selville: jatketaan muilla paikoilla
+        }
+        candidates.add( Path.of( "host/build/pkhost" ).toAbsolutePath() );
+        String path = System.getenv( "PATH" );
+        if (path != null) {
+            for (String dir : path.split( File.pathSeparator )) {
+                if (!dir.isBlank()) candidates.add( Path.of( dir, "pkhost" ) );
+            }
+        }
+        for (Path c : candidates) {
+            if (Files.isRegularFile( c ) && Files.isExecutable( c )) return c.toAbsolutePath().normalize();
+        }
+        return null;
+    }
+}

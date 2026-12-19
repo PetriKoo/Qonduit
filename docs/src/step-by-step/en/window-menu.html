@@ -1,0 +1,147 @@
+<!--meta
+title: Write the window menu
+nav: Window menu
+lead: Right-click a taskbar button or a title bar and get Restore, Minimize, Maximize, Move, Resize, Always on top, On all workspaces, Close and Force close. The host provides the mechanism; you write the menu in Java.
+markup: fences
+-->
+<p>This is the main programming chapter. When you finish it, right-clicking any window's taskbar button <em>or</em> its title bar opens the same menu, and every item works. It is Java only (plus one text file); the C++ host already contains the mechanisms.</p>
+
+<h2>How it works</h2>
+<p>The window menu is a conversation between the host and your Java code, in which each side does only what it is good at:</p>
+```
+  right click on a taskbar button or a title bar
+        │
+        ▼
+  host ───── task_menu_request ─────▶ Java      "window 7 'Terminal' was right-clicked; it is not maximized, not on top, belongs to another program…"
+                                       │  builds the menu (what to offer, in which words)
+  host ◀──────── popup_menu ───────── Java      "show these items"
+        │  draws the menu (contextmenu.qml)
+        ▼  you choose "Always on top"
+  host ───── menu_action ───────────▶ Java      "item 'above' of the menu of window 7"
+                                       │  decides what that means
+  host ◀──────── task_command ─────── Java      "window 7: above, on = true"
+        │  does it
+        ▼
+  the window is on top; the host publishes the new state
+```
+::: why
+<strong>Why is the menu content in Java and not in the host?</strong> Because "which items, in which order, in which language, with which confirmations" is a decision, and decisions belong to Java in this architecture. The host contributes exactly what only it can do: draw a menu at the mouse position, know which frames exist, move and close windows. Adding a menu entry like "Always on bottom" later is a Java line, not a C++ change.<br><br>
+<strong>Why does Java have to <em>subscribe</em>?</strong> Until a module sends <code>task_menu_subscribe</code>, the host shows its own minimal menu, so the right button works from the first minute. Subscribing says "from now on I decide", and the host's menu is switched off. If your module ends, the host's menu returns.
+:::
+
+<h2>Step 1 – See the minimal menu first</h2>
+<p>Start the nested desktop (chapter 2), open a program (<code>xterm</code>), and right-click its taskbar button and its title bar. You get <em>Minimize</em>, <em>Maximize</em>, <em>Always on top</em> (with a check mark) and <em>Close</em> from the host. Try Always on top: the check mark appears next time. That is the host's fallback; now replace it with yours.</p>
+
+<h2>Step 2 – The texts</h2>
+<p>Every word in the menu comes from a text file, so a translation never touches code. If you have not done it yet, run chapter 4's <code>--init-user-spec</code> and install the English <code>screens.xml</code>. Then add these entries to <code>~/.config/pkdesktop/spec/screens.xml</code>, just before the last line <code>&lt;/pkdesktop-screens&gt;</code>:</p>
+{{include spec/screens-add.xml xml}}
+<p>The <code>{name}</code> in <code>task.kill_confirm</code> is replaced by the window's title when the question is shown.</p>
+
+<h2>Step 3 – A menu item with a check mark</h2>
+<p>"Always on top" and "On all workspaces" are switches, so their menu items need a check mark that shows the current state. The host's menu parser accepts the fields <code>check</code> and <code>checked</code>; the Java menu helper class needs a small method to set them:</p>
+{{patch menu-check}}
+::: why
+The state lives in Java's menu, not in the host: each time you open the menu Java builds it again from the window's <em>current</em> state, so the check mark is always right. There is nothing to keep in sync.
+:::
+
+<h2>Step 4 – Teach <code>HostUi</code> the window menu conversation</h2>
+<p><code>HostUi</code> is the part of the Java library that talks about the host's own user interface (Start menu, theme, QML of the shell). It needs methods for the four messages of the diagram. Three edits.</p>
+<p>(Some comments in the existing code are in Finnish. The patches below quote the lines exactly as they are in the file, so that you can find them with your editor's search.)</p>
+<p><strong>4a. An import</strong> for the two-argument callbacks:</p>
+{{patch hostui-import}}
+<p><strong>4b. The methods.</strong> <code>TaskInfo</code> carries what the host tells about the window; <code>onTaskMenu</code> subscribes; <code>popupTaskMenu</code> shows your menu; <code>taskCommand</code> commands the window:</p>
+{{patch hostui-api}}
+<p><strong>4c. The events.</strong> Replies from the host arrive in <code>HostUi.dispatch</code>. Replace the end of that method with this:</p>
+{{patch hostui-dispatch}}
+::: warn
+<strong>The pitfall in 4c.</strong> The host reports a choice in the window menu with the <em>same</em> <code>menu_action</code> event that it uses for the Start menu; only the field <code>menu</code> (<code>"task"</code>) tells them apart. If you forget to branch, choosing "Close" in the window menu would be handled as a Start menu choice, nothing would happen, and nothing would tell you why. JSON numbers arrive as <code>Long</code> or <code>Double</code>, so the helper reads them through <code>Number</code>.
+:::
+
+<h2>Step 5 – A key mode for Move and Resize</h2>
+<p>Move and Resize from a menu work like in Openbox: after you choose Move, the arrow keys move the window until you press Return (done) or Escape (cancel). While the mode is on, the arrow keys must reach the window manager and not the program in the window - so the mode temporarily <em>replaces all hotkeys</em> with the arrow keys, Return and Escape, and restores the normal ones afterwards. That belongs in <code>WmPolicy</code>, which owns the hotkeys. Four edits:</p>
+<p><strong>5a.</strong> <code>start</code> returns the policy object (so other code can use it). First the short form:</p>
+{{patch wmpolicy-return-simple}}
+<p><strong>5b.</strong> The full form, which also gets the mode methods:</p>
+{{patch wmpolicy-return-and-modal}}
+<p><strong>5c.</strong> The normal key map is now built in one place, so the start-up code uses it:</p>
+{{patch wmpolicy-run-keys}}
+<p><strong>5d.</strong> While a mode is active every key press goes to the mode's handler:</p>
+{{patch wmpolicy-onkey}}
+::: why
+Why replace <em>all</em> keys instead of adding some? <code>wm_set_keys</code> replaces the whole set of the module, and that is exactly what you want: during the mode <kbd>Super</kbd>+<kbd>1</kbd> must not switch workspace in the middle of a move, and Escape must not reach the program. Why not catch the arrow keys all the time? A global grab of a plain arrow key would break every text field in every program. The grab exists only for the seconds the mode lasts. Why must the host not implement the mode? It is a user-interface policy (which keys, what step, what Escape does), and policies are Java's.
+:::
+
+<h2>Step 6 – The menu itself: <code>TaskMenu.java</code></h2>
+<p>Create the file <code>src/pkhost/app/TaskMenu.java</code>. Read it in the order: <code>install</code> (subscribe), <code>items</code> (the menu), <code>act</code> (the choices), then the mode.</p>
+{{include java/TaskMenu.java java}}
+
+<h3>Walkthrough: the decisions in this file</h3>
+<table>
+<tr><th>Code</th><th>Decision and reason</th></tr>
+<tr><td><code>shown.put(t.taskId(), t)</code></td><td>The host tells you the window's state when the menu opens. When a choice comes back, only the task id and item id are sent, so the class remembers what it showed. "Always on top" then knows whether to switch on or off.</td></tr>
+<tr><td><code>free = !minimized &amp;&amp; !maximized</code></td><td>Move and Resize are greyed out (<code>Menu.disabled</code>) for a maximized or minimized window: the host refuses to move them, and showing a disabled item is clearer than hiding it.</td></tr>
+<tr><td><code>x11 = "x11".equals(t.owner())</code></td><td>"On all workspaces", "Move to workspace" and "Force close" are offered only for <em>other programs'</em> windows (<code>owner</code> is <code>x11</code>). PKDesktop's own windows have no workspace and are not a separate process to kill.</td></tr>
+<tr><td><code>host.wm().workspaces()</code></td><td>The list of workspaces for the submenu comes from the window manager, so changing <code>count</code> in <code>keys.xml</code> changes the menu. The current workspace of the window is greyed out.</td></tr>
+<tr><td><code>case "above" -&gt; … Map.of("on", …)</code></td><td>The command carries the <em>wanted state</em> (<code>on</code>) instead of "toggle", so a double click cannot flip it twice by accident and the intent is explicit in the log.</td></tr>
+<tr><td><code>default -&gt; taskCommand(taskId, id)</code></td><td>The item ids <code>close</code>, <code>minimize</code>, <code>maximize</code>, <code>restore</code>, <code>snap_left</code> and <code>snap_right</code> are chosen to be exactly the host's command names, so one line passes them through.</td></tr>
+<tr><td><code>confirmKill</code></td><td>Force close loses unsaved work, so it asks first, using the same dialog system as the power menu. The kill happens only on <em>Yes</em>.</td></tr>
+<tr><td><code>STEP</code> and <code>BIG_STEP</code></td><td>10 pixels per arrow press, 50 with Shift. Change them to taste.</td></tr>
+<tr><td><code>sumX</code>, <code>sumY</code></td><td>The total change of the current mode, so that <kbd>Escape</kbd> can undo it by commanding the opposite movement.</td></tr>
+<tr><td><code>synchronized</code> on the mode methods</td><td>Key events and the end of a mode can come from different moments of the event loop; one lock keeps the mode state consistent.</td></tr>
+<tr><td>the host clamps <code>move_by</code></td><td>A window can never be pushed completely off the work area; its title bar stays reachable. <code>resize_by</code> respects the minimum, maximum and step size that the program declared; a terminal grows in whole character cells, so a 10-pixel step may do nothing until you press Shift+arrow.</td></tr>
+</table>
+
+<h2>Step 7 – Wire it in</h2>
+<p>The session module creates the window manager policy at start-up; keep the returned object and install the menu right after:</p>
+{{patch session-policy}}
+::: tip
+The same file also needs the panel wiring of chapter 8 (<code>session-panel</code>, <code>session-field</code>, <code>session-stop</code> patches). You can add them now or later; the window menu does not depend on them. Whenever you are unsure which edits are applied, <code>python3 docs/check_guide_code.py</code> tells you whether the patch set still fits the project.
+:::
+
+<h2>Step 8 – Build and try it</h2>
+```bash
+ant jar
+PKDESKTOP_USER_SPEC=$HOME/.config/pkdesktop/spec PKD_DIR=$PWD nested-desktop
+```
+<p>Inside the nested desktop open <code>xterm</code> twice and try each of these. The expected result is in the right column.</p>
+<table>
+<tr><th>Do</th><th>You should see</th></tr>
+<tr><td>Right-click the terminal's taskbar button</td><td>a menu: Minimize, Maximize, Move, Resize, Snap to side ▸, Always on top, On all workspaces, Move to workspace ▸, Close, Force close</td></tr>
+<tr><td>Right-click the terminal's <em>title bar</em></td><td>the same menu</td></tr>
+<tr><td>Choose <em>Always on top</em>, then click the other terminal</td><td>the first stays in front; the menu now shows a check mark next to it</td></tr>
+<tr><td>Choose <em>Move</em>, press <kbd>→</kbd> three times and <kbd>Shift</kbd>+<kbd>↓</kbd></td><td>the window moves 30 px right and 50 px down; <kbd>Return</kbd> ends the mode, after which the arrow keys work normally again</td></tr>
+<tr><td>Choose <em>Move</em>, press a few arrows, then <kbd>Escape</kbd></td><td>the window returns to where it was</td></tr>
+<tr><td>Choose <em>Resize</em> and press <kbd>→</kbd> and <kbd>Shift</kbd>+<kbd>↓</kbd></td><td>the window grows (a terminal in character steps)</td></tr>
+<tr><td>Choose <em>Maximize</em>, then open the menu again</td><td>the first item is now <em>Restore</em>; Move and Resize are greyed out</td></tr>
+<tr><td>Choose <em>Move to workspace</em> ▸ <em>2</em></td><td>the window disappears; switch with <kbd>Super</kbd>+<kbd>2</kbd> to find it</td></tr>
+<tr><td>Choose <em>Force close</em></td><td>a confirmation dialog; <em>No</em> leaves the program alone, <em>Yes</em> removes the window and ends the process</td></tr>
+</table>
+::: tip
+If the host's minimal menu still shows after your change, the module did not subscribe: check that <code>TaskMenu.install</code> is called (step 7) and read the session log for Java exceptions. If a menu opens but choices do nothing, look for the pitfall in step 4c.
+:::
+
+<h2>Step 9 – Let a script prove it</h2>
+<p>Clicking through nine cases after every change does not scale. The guide contains an end-to-end test that does exactly the steps above - with real key presses in a nested X server - and also checks the panel widgets of chapter 8:</p>
+```bash
+ant jar
+python3 docs/check_guide_code.py --e2e
+```
+<p>The script first applies the guide's edits to a temporary copy of the project and compiles it (so it checks that the <em>guide</em> still matches the project), then starts the host in the persistent test display <code>:77</code> and the guide's Java module against it with a temporary home folder and a fake D-Bus address. The 30 checks include: the menu contents for a program window, the check mark, Always on top reaching the host, On all workspaces, three arrow presses moving the window exactly 30 px, Shift+arrow 50 px, Return ending the mode, Escape undoing it, Resize, Maximize/Restore, Minimize, the title bar menu, the Force close confirmation with No and Yes, and the process really ending.</p>
+<p>To run it against <em>your own</em> working copy instead of the guide's patched copy, compile your sources into a folder <code>WORK/out</code> and run <code>PKHOST_BIN=$PWD/host/build/pkhost python3 docs/src/step-by-step/code/e2e_window_menu.py WORK</code> (the script finds the test tools of <code>host/tests/</code> by itself).</p>
+
+<h2>Ideas to make it yours</h2>
+<ul>
+<li><strong>Icons:</strong> <code>Menu.withIcon(item, "theme:window-close")</code> puts an icon from the icon theme in front of an item.</li>
+<li><strong>"Always on bottom":</strong> not implemented by the host; adding it means a new window state in C++. Think twice - "Send to workspace" and "Minimize" solve most of the same problems.</li>
+<li><strong>Shortcut hints:</strong> add the hotkey to the label (<code>Maximize   Super+Up</code>).</li>
+<li><strong>Only for your own windows:</strong> to hide Force close for a particular program, check <code>t.title()</code> or the window class (ask <code>host.wm().window(t.xid())</code> for <code>wmClass()</code>).</li>
+<li><strong>A different mode step:</strong> make <code>STEP</code> a value in <code>settings.properties</code>.</li>
+</ul>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>Right-click on the taskbar button and on the title bar both open your menu.</li>
+<li>Every item works, including Move with real arrow keys and Force close with confirmation.</li>
+<li><code>python3 docs/check_guide_code.py --e2e</code> reports <code>30 läpi, 0 epäonnistui</code> (the test tools print Finnish: "passed, failed").</li>
+<li>You can explain why the arrow keys are grabbed only during the mode, and why the same <code>menu_action</code> event needs a branch.</li>
+</ul>

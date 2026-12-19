@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Programs and the Start menu – Build your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Build your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="anatomy.html"><span>1</span>Anatomy</a><a class="item" href="setup.html"><span>2</span>Workshop</a><a class="item" href="session.html"><span>3</span>Session</a><a class="item" href="customizing.html"><span>4</span>Customizing</a><a class="item" href="window-manager.html"><span>5</span>Window manager</a><a class="item" href="window-operations.html"><span>6</span>Window operations</a><a class="item" href="window-menu.html"><span>7</span>Window menu</a><a class="item" href="panel.html"><span>8</span>Panel</a><a class="item" href="desktop.html"><span>9</span>Desktop</a><a class="item cur" href="applications.html"><span>10</span>Applications</a><a class="item" href="services.html"><span>11</span>Services</a><a class="item" href="appearance.html"><span>12</span>Appearance</a><a class="item" href="power.html"><span>13</span>Power</a><a class="item" href="parity.html"><span>14</span>Parity checklist</a><a class="item" href="testing.html"><span>15</span>Testing</a></div>
+</nav>
+<main>
+<h1>Programs and the Start menu</h1>
+<p class="lead">How the Start menu is built from installed programs, how to add and hide entries, the Run dialog, and which programs give you the rest of an LXDE desktop.</p>
+<p>A desktop does not ship every program; it <strong>finds</strong> the ones that are installed and lists them. The standard that makes this possible is the <em>desktop entry</em>: a small text file, with the extension <code>.desktop</code>, that every graphical program installs. The Start menu of PKDesktop is generated from these files, so it is always in sync with what is installed.</p>
+
+<h2>Step 1 – Read a desktop entry</h2>
+<p>Every installed program has one in <code>/usr/share/applications/</code> (look at any with <code>cat</code>). A typical entry:</p>
+<pre><code class="ini">[Desktop Entry]
+Name=XTerm
+Name[fi]=XTerm
+Comment=standard terminal emulator for the X window system
+Exec=xterm
+Icon=xterm-color
+Terminal=false
+Type=Application
+Categories=System;TerminalEmulator;</code></pre>
+<table>
+<tr><th>Key</th><th>Meaning</th><th>What PKDesktop does with it</th></tr>
+<tr><td><code>Type=Application</code></td><td>this is a program (others are links and folders)</td><td>only applications are listed</td></tr>
+<tr><td><code>Name</code>, <code>Name[xx]</code></td><td>the name, and its translations</td><td>the translation for your <code>LANG</code> wins; entries are sorted by name using your language's sorting rules</td></tr>
+<tr><td><code>Exec</code></td><td>what to run</td><td>split into words and started directly - <strong>it is not a shell command line</strong> (no <code>|</code>, <code>~</code>, <code>$VARIABLE</code>; use <code>sh -c "…"</code> with double quotes for those)</td></tr>
+<tr><td>field codes <code>%f %F %u %U %i %c %k</code></td><td>placeholders for files, URLs, the icon, the name</td><td>replaced when a file is dropped on the program or opened with it; removed otherwise</td></tr>
+<tr><td><code>Icon</code></td><td>an icon name or a path</td><td>looked up in the icon theme</td></tr>
+<tr><td><code>Terminal=true</code></td><td>the program needs a terminal window</td><td>run inside the first installed terminal emulator (<code>x-terminal-emulator</code>, <code>gnome-terminal</code>, <code>konsole</code>, <code>xfce4-terminal</code>, <code>mate-terminal</code>, <code>lxterminal</code>, <code>xterm</code>)</td></tr>
+<tr><td><code>Categories</code></td><td>menu groups</td><td>the first of <code>AudioVideo</code> (<code>Audio</code>, <code>Video</code>), <code>Development</code>, <code>Education</code>, <code>Game</code>, <code>Graphics</code>, <code>Network</code>, <code>Office</code>, <code>Science</code>, <code>Settings</code>, <code>System</code>, <code>Utility</code> that appears; none → "Other"</td></tr>
+<tr><td><code>NoDisplay</code>, <code>Hidden</code></td><td>do not show</td><td>the entry is skipped</td></tr>
+<tr><td><code>OnlyShowIn</code>, <code>NotShowIn</code></td><td>desktops where the entry should (not) appear</td><td>compared with <code>XDG_CURRENT_DESKTOP</code>, which is <code>PKDesktop</code></td></tr>
+<tr><td><code>TryExec</code></td><td>a program that must exist</td><td>the entry is hidden if it does not</td></tr>
+<tr><td><code>Path</code></td><td>working directory</td><td>used as the starting folder</td></tr>
+</table>
+<div class="why">Why do menus use "Categories" and not folders? Because the same program is installed by a package manager into <code>/usr/share/applications</code> for <em>every</em> desktop. The standard lets each desktop group programs its own way without the package knowing which desktops exist. LXDE, GNOME and PKDesktop all read these same files.</div>
+
+<h2>Step 2 – Where entries are searched</h2>
+<p>PKDesktop reads these folders, user folder first:</p>
+<ol>
+<li><code>~/.local/share/applications</code></li>
+<li>every folder of <code>$XDG_DATA_DIRS</code> plus <code>/applications</code> (by default <code>/usr/local/share</code> and <code>/usr/share</code>)</li>
+<li>Flatpak and Snap export folders (<code>/var/lib/flatpak/exports/share</code>, <code>~/.local/share/flatpak/exports/share</code>, <code>/var/lib/snapd/desktop</code>)</li>
+</ol>
+<p>Subfolders up to four levels deep are read. An entry's <em>id</em> is its path relative to the folder (with <code>/</code> replaced by <code>-</code>); <strong>the first folder that has an id wins</strong>. This is the whole customization mechanism:</p>
+<ul>
+<li><strong>Add a program:</strong> put a file in <code>~/.local/share/applications/</code>.</li>
+<li><strong>Change a program's entry</strong> (name, icon, options): copy the system file with the <em>same name</em> into your folder and edit the copy.</li>
+<li><strong>Hide a program:</strong> a file of the same name in your folder containing only <code>[Desktop Entry]</code> and <code>Hidden=true</code>.</li>
+</ul>
+<p>The menu watches all these folders and refreshes itself about 0.8 seconds after a change, so a program installed while you work appears at once.</p>
+<p>Example - a menu entry for your own program, with a custom icon:</p>
+<pre><code class="ini"># ~/.local/share/applications/my-notes.desktop
+[Desktop Entry]
+Type=Application
+Name=My Notes
+Exec=java -jar /home/me/notes/notes.jar
+Icon=/home/me/notes/icon.png
+Categories=Utility;</code></pre>
+
+<h2>Step 3 – How the Start menu is laid out</h2>
+<p>The menu is built in <code>SessionModule.refreshStartMenu</code>:</p>
+<ol>
+<li>one submenu per category that has programs, in a fixed order (Sound &amp; Video, Programming, Education, Games, Graphics, Internet, Office, Science, Settings, System, Accessories, Other), each program with its icon;</li>
+<li>then <em>Home folder</em>;</li>
+<li>then <em>Run command…</em>, <em>Lock screen</em>, <em>End session</em>, <em>Suspend</em>, <em>Restart</em> and <em>Shut down</em> (chapter 13).</li>
+</ol>
+<p>The Start menu also has <strong>search</strong>: open it and type, and the list is filtered over all programs, including those inside submenus; <kbd>Enter</kbd> starts the first hit, <kbd>Esc</kbd> clears the search and a second <kbd>Esc</kbd> closes the menu. The category names are texts in <code>screens.xml</code> (<code>session.category.*</code>); to reorder the categories or make a "Favorites" section at the top you edit the loop in <code>refreshStartMenu</code> - it is plain Java: the menu is a list of <code>Menu.item</code> and <code>Menu.submenu</code> that is sent with <code>host.ui().setStartMenu(...)</code>.</p>
+
+<h2>Step 4 – The Run dialog</h2>
+<p>LXDE's "Run" (Alt+F2) is built in: <kbd>Alt</kbd>+<kbd>F2</kbd> or <kbd>Super</kbd>+<kbd>r</kbd> (and <em>Run command…</em> in the Start menu) opens a small prompt. If you type the <em>name of an installed program</em> (<code>Firefox</code>), the program starts like a menu click. Anything else runs as a shell command line in your home folder (<code>sh -c "…"</code>), so <code>xterm -e htop</code> and <code>~/bin/backup.sh</code> work. Errors appear in a dialog.</p>
+
+<h2>Step 5 – The programs of an LXDE desktop</h2>
+<p>LXDE is not only a desktop; it also recommends small programs for common jobs. All of them appear in the Start menu automatically once installed. Package names are for Debian/Ubuntu (verified on Ubuntu 26.04):</p>
+<table>
+<tr><th>Job</th><th>LXDE program</th><th>Install</th></tr>
+<tr><td>Terminal</td><td>LXTerminal</td><td><code>lxterminal</code> (or <code>xterm</code>, <code>xfce4-terminal</code>)</td></tr>
+<tr><td>File manager</td><td>PCManFM</td><td><code>pcmanfm</code></td></tr>
+<tr><td>Text editor</td><td>Leafpad</td><td><code>mousepad</code> (Leafpad is not in every release)</td></tr>
+<tr><td>Image viewer</td><td>GPicView</td><td><code>gpicview</code> (or <code>ristretto</code>)</td></tr>
+<tr><td>Archives</td><td>Xarchiver</td><td><code>xarchiver</code> (or <code>file-roller</code>)</td></tr>
+<tr><td>Task manager</td><td>LXTask</td><td><code>lxtask</code> (or <code>xfce4-taskmanager</code>, <code>gnome-system-monitor</code>)</td></tr>
+<tr><td>Appearance settings</td><td>LXAppearance</td><td><code>lxappearance</code></td></tr>
+<tr><td>Monitor settings</td><td>LXRandR</td><td><code>lxrandr</code> or <code>arandr</code></td></tr>
+<tr><td>Keyboard and mouse settings</td><td>LXInput</td><td><code>lxinput</code></td></tr>
+<tr><td>Sound settings</td><td>(volume applet)</td><td><code>pavucontrol</code></td></tr>
+<tr><td>Network settings</td><td>(network applet)</td><td><code>nm-connection-editor</code> (with <code>network-manager-gnome</code>)</td></tr>
+<tr><td>Screenshot</td><td>(scrot / hotkey)</td><td><code>xfce4-screenshooter</code> or <code>flameshot</code>; the <kbd>Print</kbd> key uses the first one it finds</td></tr>
+</table>
+<div class="note tip">The programs that configure the system (<code>lxappearance</code>, <code>lxrandr</code>, <code>pavucontrol</code>…) have the category <code>Settings</code> in their entries, so they appear in <em>Settings</em> automatically - that is the equivalent of LXDE's Preferences menu.</div>
+
+<h2>Step 6 – Open with…, default programs and your own file types</h2>
+<p>When you double-click a file, <code>xdg-open</code> asks the MIME database which program is the default for its type and runs it; that database is made of the same desktop entries (the <code>MimeType=</code> lines) and of <code>~/.config/mimeapps.list</code>. The desktop's <em>Open with…</em> menu entry lets you type a program name or command for a single opening. To change the default for a type permanently:</p>
+<pre><code class="bash">xdg-mime query filetype photo.jpg                  # what type is this file?
+xdg-mime query default image/jpeg                  # which program opens it now?
+xdg-mime default gpicview.desktop image/jpeg       # change the default</code></pre>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>The Start menu lists your installed programs by category, and its search finds them.</li>
+<li>You added your own entry in <code>~/.local/share/applications</code> and it appeared without a restart.</li>
+<li>You hid a program by overriding its entry with <code>Hidden=true</code>.</li>
+<li>You know why <code>Exec</code> is not a shell command line and where the Run dialog differs.</li>
+</ul>
+<div class="pager"><a href="desktop.html">← Desktop</a><a href="services.html">Services →</a></div>
+</main>
+</div>
+</body>
+</html>

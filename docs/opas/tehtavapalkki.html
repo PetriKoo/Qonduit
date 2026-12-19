@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tehtäväpalkin ikkunavalikko – PKDesktop-opas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Valikko">Valikko</button>
+<a class="brand" href="index.html">PKDesktop-opas</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Alku</a><a class="item" href="arkkitehtuuri.html"><span>1</span>Arkkitehtuuri</a><a class="item" href="ymparisto.html"><span>2</span>Ympäristö</a><a class="item" href="ensimmainen-moduuli.html"><span>3</span>Ensimmäinen moduuli</a><a class="item" href="olio-tyopoyta.html"><span>4</span>Oliotyöpöytä</a><a class="item" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item" href="valikot-teema.html"><span>7</span>Valikot &amp; teema</a><a class="item" href="ikkunat.html"><span>8</span>Ikkunat</a><a class="item cur" href="tehtavapalkki.html"><span>9</span>Tehtäväpalkin valikko</a><a class="item" href="testaus.html"><span>10</span>Testaus</a><a class="item" href="reseptit.html"><span>11</span>Reseptit</a></div>
+</nav>
+<main>
+<h1>Tehtäväpalkin ikkunavalikko</h1>
+<p class="lead">Oikea hiiren painike tehtäväpalkin painikkeessa: Sulje, Pienennä, Suurenna, Siirrä. C++-puoli on valmis – tässä Java-osa.</p>
+<h2>Mikä on jo tehty</h2>
+<p>Isäntä (C++), QML-palkki ja protokolla on toteutettu (protokolla 2.13, luku 14 tiedostossa <code>spec/host-protocol.md</code>). Sinun osasi on <strong>Java</strong>: päättää, mitä valikossa on, ja antaa ikkunalle käskyt.</p>
+<table>
+<tr><th>Osa</th><th>Tila</th><th>Missä</th></tr>
+<tr><td>Oikea painike ikkunapainikkeessa</td><td>✔ valmis</td><td><code>spec/qml/taskbar.qml</code> (<code>MouseArea</code> + <code>host.send("taskMenu", …)</code>)</td></tr>
+<tr><td>Isäntä ilmoittaa moduulille ja näyttää valikon</td><td>✔ valmis</td><td><code>host/src/ShellTaskMenu.cpp</code>, <code>TaskBar.cpp</code>, <code>Server.cpp</code></td></tr>
+<tr><td>Ikkunakäskyt (sulje, pienennä, suurenna, kiinnitys, työtila)</td><td>✔ valmis</td><td><code>Shell::runTaskCommand</code></td></tr>
+<tr><td>Oletusvalikko ilman moduulia (Pienennä / Suurenna / Sulje)</td><td>✔ valmis</td><td><code>Shell::showDefaultTaskMenu</code> – kokeile jo nyt: oikea painike toimii</td></tr>
+<tr><td>Java-kirjaston metodit (<code>HostUi</code>)</td><td>☐ sinun</td><td><code>src/pkhost/client/HostUi.java</code></td></tr>
+<tr><td>Valikon sisältö ja käskyt</td><td>☐ sinun</td><td>uusi <code>src/pkhost/app/TaskMenu.java</code> ja yksi rivi <code>PKDesktopModule</code>/<code>SessionModule</code>-käynnistykseen</td></tr>
+</table>
+<div class="note tip"><strong>Kokeile ensin.</strong> Käynnistä työpöytä, avaa ikkuna ja paina tehtäväpalkin painiketta oikealla painikkeella: isännän oma vähimmäisvalikko aukeaa. Kun Java <em>tilaa</em> valikon (vaihe 1), se korvaa tämän sinun omalla valikollasi.</div>
+
+<h2>Miten viestit kulkevat</h2>
+<pre class="diagram">  oikea painike
+      │  (taskbar.qml → isäntä)
+      ▼
+  isäntä ──task_menu_request──▶ Java (tilaaja)      {task_id, title, minimized, maximized, active, owner, xid?, workspace?, x, y}
+                                   │  rakentaa valikon
+  isäntä ◀──────popup_menu──────── Java             {menu:"task", ref:task_id, items:[…]}
+      │  piirtää valikon (contextmenu.qml)
+      ▼  käyttäjä valitsee
+  isäntä ──────menu_action─────▶ Java               {menu:"task", ref:task_id, id:"close"}
+                                   │
+  isäntä ◀─────task_command─────── Java             {task_id, command:"close"}   → isäntä sulkee ikkunan</pre>
+<p><code>task_id</code> on ikkunan pysyvä tunniste. Käskyt (<code>command</code>): <code>activate</code>, <code>close</code>, <code>minimize</code>, <code>restore</code>, <code>maximize</code>,
+<code>snap_left</code>, <code>snap_right</code> ja <code>to_workspace</code> (+ <code>workspace</code>; vain muiden ohjelmien ikkunoille). Täysi kuvaus: protokollan luku 14.</p>
+
+<h2>Vaihe 1 – <code>HostUi</code>: kolme metodia ja tapahtuma</h2>
+<p>Katso mallia olemassa olevista <code>setStartMenu</code>- ja <code>onMenuAction</code>-metodeista samassa tiedostossa. Viestit lähetetään <code>host.send(Map)</code>, tapahtumat tulevat <code>HostClient</code>:n tapahtumasilmukasta; seuraa, miten <code>onMenuAction</code> on kytketty, ja tee <code>task_menu_request</code> ja <code>menu_action</code> (<code>"menu":"task"</code>) samoin.</p>
+<pre><code class="java">// src/pkhost/client/HostUi.java
+
+/** Ikkunan tiedot, kun käyttäjä painoi tehtäväpalkin painiketta oikealla painikkeella. */
+public record TaskInfo(int taskId, String title, boolean minimized, boolean maximized, boolean active,
+                       String owner, Long xid, Integer workspace, int x, int y) { }
+
+private Consumer&lt;TaskInfo&gt; onTaskMenu;
+private BiConsumer&lt;Integer, String&gt; onTaskMenuAction;     // (task_id, valitun kohdan id)
+
+/** Tilaa tehtäväpalkin valikkopyynnöt: sen jälkeen valikon sisällön päättää tämä moduuli. */
+public void onTaskMenu(Consumer&lt;TaskInfo&gt; handler) {
+    this.onTaskMenu = handler;
+    host.send( Map.of( &quot;action&quot;, &quot;task_menu_subscribe&quot; ) );
+}
+
+/** Valinta moduulin omasta tehtäväpalkin valikosta. */
+public void onTaskMenuAction(BiConsumer&lt;Integer, String&gt; handler) { this.onTaskMenuAction = handler; }
+
+/** Näyttää valikon ikkunalle (Menu.item, Menu.submenu, Menu.separator…). */
+public void popupTaskMenu(TaskInfo t, List&lt;Map&lt;String, Object&gt;&gt; items) {
+    host.send( Map.of( &quot;action&quot;, &quot;popup_menu&quot;, &quot;menu&quot;, &quot;task&quot;, &quot;ref&quot;, t.taskId(), &quot;items&quot;, items,
+                       &quot;x&quot;, t.x(), &quot;y&quot;, t.y() ) );
+}
+
+/** Antaa ikkunalle käskyn: close, minimize, restore, maximize, snap_left, snap_right, activate. */
+public void taskCommand(int taskId, String command) {
+    host.send( Map.of( &quot;action&quot;, &quot;task_command&quot;, &quot;task_id&quot;, taskId, &quot;command&quot;, command ) );
+}
+
+public void taskCommand(int taskId, String command, int workspace) {      // to_workspace
+    host.send( Map.of( &quot;action&quot;, &quot;task_command&quot;, &quot;task_id&quot;, taskId, &quot;command&quot;, command, &quot;workspace&quot;, workspace ) );
+}</code></pre>
+<p>Tapahtumat tulevat metodiin <code>HostUi.dispatch(event, m)</code> – nykyisellään se käsittelee <code>shell_qml_error</code> ja <code>menu_action</code>. Tärkeä sudenkuoppa: isäntä käyttää samaa <code>menu_action</code>-tapahtumaa myös tehtäväpalkin valikolle (kentässä <code>menu</code> on <code>"task"</code>), joten <strong>nykyinen käsittelijä pitää haarauttaa</strong>, muuten tehtäväpalkin valinta menisi Käynnistä-valikon käsittelijälle. JSON-luvut ovat <code>Long</code> tai <code>Double</code> (<code>Number</code>).</p>
+<pre><code class="java">boolean dispatch(String event, Map&lt;String, Object&gt; m) {
+    if (event.equals( &quot;shell_qml_error&quot; )) {
+        onShellQmlError.accept( String.valueOf( m.get( &quot;target&quot; ) ), String.valueOf( m.get( &quot;message&quot; ) ) );
+        return true;
+    }
+    if (event.equals( &quot;task_menu_request&quot; )) {                       // UUSI
+        if (onTaskMenu != null) {
+            onTaskMenu.accept( new TaskInfo(
+                    num( m, &quot;task_id&quot; ), String.valueOf( m.get( &quot;title&quot; ) ),
+                    Boolean.TRUE.equals( m.get( &quot;minimized&quot; ) ), Boolean.TRUE.equals( m.get( &quot;maximized&quot; ) ),
+                    Boolean.TRUE.equals( m.get( &quot;active&quot; ) ), String.valueOf( m.get( &quot;owner&quot; ) ),
+                    m.get( &quot;xid&quot; ) instanceof Number x ? x.longValue() : null,
+                    m.get( &quot;workspace&quot; ) instanceof Number w ? w.intValue() : null,
+                    num( m, &quot;x&quot; ), num( m, &quot;y&quot; ) ) );
+        }
+        return true;
+    }
+    if (!event.equals( &quot;menu_action&quot; )) return false;
+    String id = String.valueOf( m.get( &quot;id&quot; ) );
+    if (&quot;task&quot;.equals( m.get( &quot;menu&quot; ) )) {                          // UUSI: tehtäväpalkin valikko
+        if (onTaskMenuAction != null) onTaskMenuAction.accept( num( m, &quot;ref&quot; ), id );
+    } else {
+        onMenuAction.accept( id );                                   // Käynnistä-valikko kuten ennen
+    }
+    return true;
+}
+
+private static int num(Map&lt;String, Object&gt; m, String key) { return m.get( key ) instanceof Number n ? n.intValue() : 0; }</code></pre>
+
+<h2>Vaihe 2 – valikon sisältö Javassa</h2>
+<p>Uusi tiedosto <code>src/pkhost/app/TaskMenu.java</code>. Tämä on se osa, jossa päätät, mitä valikossa on. Tekstit kannattaa ottaa kielipaketista (<code>spec/strings.xml</code>; <code>window.close</code>, <code>window.minimize</code>, <code>window.maximize</code>, <code>window.restore</code> ovat jo olemassa).</p>
+<pre><code class="java">package pkhost.app;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import pkhost.client.HostClient;
+import pkhost.client.HostUi.TaskInfo;
+import pkhost.client.Menu;
+
+/** Tehtäväpalkin ikkunavalikko: oikea painike ikkunapainikkeessa. */
+final class TaskMenu {
+
+    private TaskMenu() { }
+
+    static void install(HostClient host) {
+        host.ui().onTaskMenu( t -&gt; host.ui().popupTaskMenu( t, items( t ) ) );
+        host.ui().onTaskMenuAction( (taskId, id) -&gt; host.ui().taskCommand( taskId, id ) );
+    }
+
+    private static List&lt;Map&lt;String, Object&gt;&gt; items(TaskInfo t) {
+        List&lt;Map&lt;String, Object&gt;&gt; items = new ArrayList&lt;&gt;();
+        if (t.minimized() || t.maximized()) items.add( Menu.item( &quot;restore&quot;, &quot;Palauta&quot; ) );
+        if (!t.minimized()) items.add( Menu.item( &quot;minimize&quot;, &quot;Pienennä&quot; ) );
+        if (!t.maximized()) items.add( Menu.item( &quot;maximize&quot;, &quot;Suurenna&quot; ) );
+        items.add( Menu.submenu( &quot;Siirrä&quot;, List.of(
+                Menu.item( &quot;snap_left&quot;, &quot;Vasen puolikas&quot; ),
+                Menu.item( &quot;snap_right&quot;, &quot;Oikea puolikas&quot; ) ) ) );
+        items.add( Menu.separator() );
+        items.add( Menu.item( &quot;close&quot;, &quot;Sulje&quot; ) );
+        return items;
+    }
+}</code></pre>
+<p>Kohdan <code>id</code> on sama kuin isännän käsky (<code>close</code>, <code>minimize</code>, <code>maximize</code>, <code>restore</code>, <code>snap_left</code>, <code>snap_right</code>), joten yksinkertaisessa valikossa riittää välittää valittu id sellaisenaan – kuten ylläolevassa <code>onTaskMenuAction</code>-rivissä.
+Kutsu <code>TaskMenu.install(host)</code> moduulin käynnistyksessä (esim. kohdassa, jossa <code>host.ui().onMenuAction(…)</code> asetetaan).</p>
+
+<h2>Vaihe 3 – laajenna: oma toiminto ja työtilat</h2>
+<p>Kun perusvalikko toimii, kokeile omaa kohtaa. Kohta, jonka id ei ole isännän käsky, käsitellään Javassa:</p>
+<pre><code class="java">host.ui().onTaskMenuAction( (taskId, id) -&gt; {
+    if (id.startsWith( &quot;ws:&quot; )) {                                   // &quot;Siirrä työtilaan N&quot; (vain X11-ikkunat)
+        host.ui().taskCommand( taskId, &quot;to_workspace&quot;, Integer.parseInt( id.substring( 3 ) ) );
+    } else if (id.equals( &quot;oma&quot; )) {
+        System.out.println( &quot;Oma toiminto ikkunalle &quot; + taskId );    // tee mitä haluat
+    } else {
+        host.ui().taskCommand( taskId, id );                         // isännän käskyt
+    }
+} );
+
+// items(): työtilat vain muiden ohjelmien ikkunoille
+if (&quot;x11&quot;.equals( t.owner() )) {
+    items.add( Menu.submenu( &quot;Siirrä työtilaan&quot;, List.of(
+            Menu.item( &quot;ws:0&quot;, &quot;Työtila 1&quot; ), Menu.item( &quot;ws:1&quot;, &quot;Työtila 2&quot; ) ) ) );
+}</code></pre>
+<p><code>t.owner()</code> on <code>"module"</code> (PKDesktopin oma ikkuna) tai <code>"x11"</code> (muu ohjelma). Moduulin ikkunalle <code>to_workspace</code> antaa virheen <code>bad_command</code> – siksi valikko näyttää työtilat vain X11-ikkunoille.
+Virheet tulevat <code>host.onError(msg -> …)</code>-käsittelijään.</p>
+
+<h2>Testaus ja kokeilu</h2>
+<ol>
+<li>Rakenna: <code>ant jar</code> (rakentaa myös isännän). Käynnistä <code>java -jar dist/PKDesktop.jar --windowed</code>.</li>
+<li>Avaa ikkuna ja paina tehtäväpalkin painiketta oikealla. Ennen Javaa näet vähimmäisvalikon, sen jälkeen oman valikkosi.</li>
+<li>Isännän testit: <code>python3 host/tests/test_taskmenu.py</code> ja <code>test_taskmenu_x11.py</code> (kokeilevat viestit ilman Javaa). Nämä näyttävät myös, miltä viestit näyttävät – hyvä esimerkki Java-koodin kirjoittamiseen.</li>
+<li>Lisää Java-puolelle testi, kun menu toimii (<a href="testaus.html">sivu 10</a>).</li>
+</ol>
+<div class="note warn"><strong>Muista turvasäännöt:</strong> ajamasi testit voivat käyttää isännän binääriä ympäristömuuttujasta <code>PKHOST_BIN</code>. Jos se osoittaa asennettuun <code>/usr/lib/pkdesktop/pkhost</code>-versioon, testi ajaa vanhaa isäntää eikä uusia muutoksiasi. Aseta testiä varten <code>PKHOST_BIN=$PWD/host/build/pkhost</code>. Älä tapa prosesseja nimellä.</div>
+
+<h2>Vianetsintä</h2>
+<table>
+<tr><th>Oire</th><th>Syy</th></tr>
+<tr><td>Oikea painike näyttää vain Pienennä/Suurenna/Sulje</td><td>Java ei ole tilannut valikkoa: <code>onTaskMenu</code> ei ole kutsuttu tai <code>task_menu_subscribe</code> ei lähde</td></tr>
+<tr><td>Oikea painike ei tee mitään</td><td>Moduuli on tilannut, mutta ei lähetä <code>popup_menu</code>a (valikko tyhjä tai virhe; katso <code>host.onError</code>)</td></tr>
+<tr><td>Virhe <code>bad_menu</code></td><td>Valikon kohdalta puuttuu <code>id</code> tai <code>label</code>, tai valikko on tyhjä</td></tr>
+<tr><td>Virhe <code>not_found</code></td><td>Ikkuna ehti sulkeutua ennen käskyä</td></tr>
+<tr><td>Valikko ei sulkeudu valinnan jälkeen</td><td>Isäntä sulkee sen itse; jos ei, kyse on isännän virheestä – ilmoita</td></tr>
+</table>
+<div class="pager"><a href="ikkunat.html">← Ikkunat</a><a href="testaus.html">Testaus →</a></div>
+</main>
+</div>
+</body>
+</html>

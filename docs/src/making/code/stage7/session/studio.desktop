@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Studio
+Comment=A desktop built around activities
+Exec=/usr/local/bin/studio-session
+TryExec=/usr/local/bin/studio-session
+DesktopNames=Studio

@@ -1,0 +1,45 @@
+{
+  "languages": {
+    "fi": {
+      "dir": "opas",
+      "html_lang": "fi",
+      "brand": "PKDesktop-opas",
+      "menu": "Valikko",
+      "files": {
+        "index": "index.html",
+        "architecture": "arkkitehtuuri.html",
+        "environment": "ymparisto.html",
+        "first-module": "ensimmainen-moduuli.html",
+        "object-desktop": "olio-tyopoyta.html",
+        "types-xml": "types-xml.html",
+        "qml": "qml.html",
+        "menus-theme": "valikot-teema.html",
+        "windows": "ikkunat.html",
+        "taskbar-menu": "tehtavapalkki.html",
+        "testing": "testaus.html",
+        "recipes": "reseptit.html"
+      }
+    },
+    "en": {
+      "dir": "guide",
+      "html_lang": "en",
+      "brand": "PKDesktop guide",
+      "menu": "Menu",
+      "files": {
+        "index": "index.html",
+        "architecture": "architecture.html",
+        "environment": "environment.html",
+        "first-module": "first-module.html",
+        "object-desktop": "object-desktop.html",
+        "types-xml": "types-xml.html",
+        "qml": "qml.html",
+        "menus-theme": "menus-theme.html",
+        "windows": "windows.html",
+        "taskbar-menu": "taskbar-menu.html",
+        "testing": "testing.html",
+        "recipes": "recipes.html"
+      }
+    }
+  },
+  "pages": ["index", "architecture", "environment", "first-module", "object-desktop", "types-xml", "qml", "menus-theme", "windows", "taskbar-menu", "testing", "recipes"]
+}

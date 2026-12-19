@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build your own Linux desktop environment – Build your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Build your own desktop</a>
+<div class="links"><a class="item cur" href="index.html"><span>·</span>Start here</a><a class="item" href="anatomy.html"><span>1</span>Anatomy</a><a class="item" href="setup.html"><span>2</span>Workshop</a><a class="item" href="session.html"><span>3</span>Session</a><a class="item" href="customizing.html"><span>4</span>Customizing</a><a class="item" href="window-manager.html"><span>5</span>Window manager</a><a class="item" href="window-operations.html"><span>6</span>Window operations</a><a class="item" href="window-menu.html"><span>7</span>Window menu</a><a class="item" href="panel.html"><span>8</span>Panel</a><a class="item" href="desktop.html"><span>9</span>Desktop</a><a class="item" href="applications.html"><span>10</span>Applications</a><a class="item" href="services.html"><span>11</span>Services</a><a class="item" href="appearance.html"><span>12</span>Appearance</a><a class="item" href="power.html"><span>13</span>Power</a><a class="item" href="parity.html"><span>14</span>Parity checklist</a><a class="item" href="testing.html"><span>15</span>Testing</a></div>
+</nav>
+<main>
+<h1>Build your own Linux desktop environment</h1>
+<p class="lead">A step-by-step guide that turns PKDesktop into a complete desktop environment for Linux – with the reason behind every step and what it changes.</p>
+<div class="note tip"><strong>Which guide do you want?</strong> This one is about <em>installing</em>: running PKDesktop as a login session on a Linux system and giving it the features of LXDE. If you want to <em>design and program a desktop of your own</em> (your own bar, launcher, window policy and desktop surface), read <a href="../make-a-desktop/index.html">Make your own desktop</a>.</div>
+<p>A "desktop environment" (DE) is what you see after you log in: windows with title bars, a panel with a clock, icons on the desktop, a menu of programs, a trash can, a logout button. On Linux none of this is built into the system – a DE is a <strong>collection of cooperating programs</strong> that somebody chose, configured and started together. Building your own DE therefore means building the glue: the session that starts the programs, the window manager that frames windows, the panel, the menus, and the rules that tie them to each other.</p>
+
+<p>PKDesktop already contains most of the parts. In this guide you assemble them into a desktop you can select at the login screen, add the parts that are missing, and understand each one well enough to change it. The target is a desktop that does what <strong>LXDE</strong> does, including everything you can do with a program's window: <strong>maximize, move, resize, minimize, close, force close and keep on top</strong>.</p>
+
+<h2>What LXDE is made of – and what replaces each part</h2>
+<p>LXDE is itself a set of small programs. This table is the map of the whole guide: every row is a job that must be done, who does it in LXDE, who does it in your PKDesktop desktop, and where you build it.</p>
+<table>
+<tr><th>Job</th><th>In LXDE</th><th>In your PKDesktop desktop</th><th>Chapter</th></tr>
+<tr><td>Log in, start the session</td><td>LXDM / LightDM + <code>startlxde</code></td><td>any display manager + <strong>your session script</strong></td><td><a href="session.html">3</a></td></tr>
+<tr><td>Window frames, focus, workspaces, hotkeys</td><td>Openbox</td><td><strong>PKHost</strong>, the C++ host, acts as the X11 window manager; <code>keys.xml</code> and <code>WmPolicy</code> hold the policy</td><td><a href="window-manager.html">5</a></td></tr>
+<tr><td>Window operations (maximize, move, minimize, close, force close, keep on top…)</td><td>Openbox window menu and key bindings</td><td>title bar, hotkeys and <strong>the window menu you write in Java</strong></td><td><a href="window-operations.html">6</a>, <a href="window-menu.html">7</a></td></tr>
+<tr><td>Panel: taskbar, launchers, clock, pager, tray, battery, volume</td><td>LXPanel</td><td>PKHost taskbar (QML) + <strong>panel widgets you write</strong> + tray applets</td><td><a href="panel.html">8</a></td></tr>
+<tr><td>Desktop icons, trash, removable disks, wallpaper</td><td>PCManFM in desktop mode</td><td><code>FolderDesktop</code> (Java) + an automounter + a file manager</td><td><a href="desktop.html">9</a></td></tr>
+<tr><td>Application menu, "Run" dialog</td><td>lxmenu-data, LXPanel menu</td><td><code>AppEntries</code> (Java): the Start menu from <code>.desktop</code> files</td><td><a href="applications.html">10</a></td></tr>
+<tr><td>Background services: notifications, authentication prompts, clipboard, network, Bluetooth, keyring, screen locker</td><td>lxsession autostart, lxpolkit, applets</td><td>autostart + helpers started by <code>SessionModule</code></td><td><a href="services.html">11</a></td></tr>
+<tr><td>Themes, fonts, cursors, keyboard, monitors</td><td>LXAppearance, LXInput, LXRandR</td><td><code>theme.xml</code>, window-frame QML, GTK/Qt settings files, <code>xrandr</code>/<code>arandr</code>, <code>setxkbmap</code></td><td><a href="appearance.html">12</a></td></tr>
+<tr><td>Logout, shutdown, reboot, suspend, lock</td><td>lxsession-logout</td><td>Start menu entries backed by <code>systemd-logind</code> and <code>polkit</code></td><td><a href="power.html">13</a></td></tr>
+</table>
+
+<p>The honest summary is in chapter <a href="parity.html">14</a>: a checklist of every LXDE feature, whether your desktop has it, and the few places where it behaves differently (for example, there is no window "shade" and Alt+Tab has no popup list).</p>
+
+<h2>How the guide works</h2>
+<ol class="steps">
+<li><strong>Understand</strong> – chapters 1–2 explain what a desktop environment is and set up a safe workshop (a nested X server, so you never risk your real session).</li>
+<li><strong>Make it a session</strong> – chapters 3–4 turn PKDesktop into something the login screen can start, and show how to customize it without rebuilding.</li>
+<li><strong>Windows</strong> – chapters 5–7: how the window manager works, every window operation, and the Java code for the window menu.</li>
+<li><strong>Everything around the windows</strong> – chapters 8–13: panel, desktop, menu, services, appearance, power.</li>
+<li><strong>Prove it</strong> – chapters 14–15: the parity checklist, the end-to-end tests and the troubleshooting toolbox.</li>
+</ol>
+
+<p>Every step has a <strong>Why</strong> box. A desktop is full of decisions that look arbitrary (why must a window manager grab keys? why is a force close different from a close?) and each has a reason. When you know the reason you can change the step safely.</p>
+
+<h2>What you need</h2>
+<ul>
+<li>A Linux computer with X11 (Xorg). PKDesktop is an X11 desktop; it does not run as a Wayland compositor.</li>
+<li>JDK 21 or newer, Ant, CMake, a C++ compiler and Qt 6 development packages (listed in <a href="setup.html">chapter 2</a>).</li>
+<li>Comfort with Java. You do <strong>not</strong> need to write C++: the host already contains everything the guide uses. Where a chapter needs more than Java, it is XML (menus, keys, texts), QML (panel drawing) or a shell script (the session).</li>
+</ul>
+
+<p>The Java, QML and XML edits of the guide are kept as real files in <code>docs/src/step-by-step/code/</code>. <code>python3 docs/check_guide_code.py</code> applies them to a copy of the project and compiles them, and <code>--e2e</code> runs them against the real host. So the code you copy has been run.</p>
+
+<div class="note warn"><strong>Safety first.</strong> If you log in to a desktop and your terminal runs inside it, a careless command can end your whole session – for example <code>pkill pkhost</code> kills the very desktop you are working in. In this guide: test in a nested X server (chapter 2), never kill programs by name (kill only the process IDs you started yourself) and never point experiments at your real <code>~/.config</code> before they work.</div>
+<div class="pager"><span></span><a href="anatomy.html">Anatomy →</a></div>
+</main>
+</div>
+</body>
+</html>

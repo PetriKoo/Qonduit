@@ -1,0 +1,8 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: PKDesktop
+
+Files: *
+Copyright: 2026 Petri
+License: Proprietary
+ Lisenssiä ei ole vielä määritelty: kaikki oikeudet pidätetään. Lisää lisenssi
+ tähän tiedostoon (packaging/copyright) ennen paketin jakamista muille.

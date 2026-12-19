@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menus, theme and texts – PKDesktop guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">PKDesktop guide</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start</a><a class="item" href="architecture.html"><span>1</span>Architecture</a><a class="item" href="environment.html"><span>2</span>Environment</a><a class="item" href="first-module.html"><span>3</span>First module</a><a class="item" href="object-desktop.html"><span>4</span>Object desktop</a><a class="item" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item cur" href="menus-theme.html"><span>7</span>Menus &amp; theme</a><a class="item" href="windows.html"><span>8</span>Windows</a><a class="item" href="taskbar-menu.html"><span>9</span>Taskbar menu</a><a class="item" href="testing.html"><span>10</span>Testing</a><a class="item" href="recipes.html"><span>11</span>Recipes</a></div>
+</nav>
+<main>
+<h1>Menus, theme and texts</h1>
+<p class="lead">Changes to the look and the language are file changes.</p>
+<h2>Start menu: <code>spec/menus.xml</code></h2>
+<pre><code class="xml">&lt;pkdesktop-menus version=&quot;1&quot;&gt;
+  &lt;start-menu&gt;
+    &lt;header label=&quot;{user}&quot; session=&quot;required&quot;/&gt;
+    &lt;separator session=&quot;required&quot;/&gt;
+    &lt;launchers/&gt;                              &lt;!-- ~/.config/pkhost/modules/*.json --&gt;
+    &lt;separator/&gt;
+    &lt;item id=&quot;logout&quot; label=&quot;Log out&quot; session=&quot;required&quot;/&gt;
+    &lt;item action=&quot;shutdown&quot; label=&quot;Shut down&quot;/&gt;
+  &lt;/start-menu&gt;
+  &lt;desktop-menu&gt;
+    &lt;item id=&quot;arrange:name&quot; label=&quot;Arrange by name&quot;/&gt;
+    ...
+  &lt;/desktop-menu&gt;
+&lt;/pkdesktop-menus&gt;</code></pre>
+<p>An <code>&lt;item id="…"/&gt;</code> sends the module an event that you handle in Java:</p>
+<pre><code class="java">host.ui().onMenuAction( id -&gt; {
+    switch (id) {
+        case &quot;logout&quot; -&gt; logOut();
+        case &quot;my-action&quot; -&gt; doSomething();
+        default -&gt; { }
+    }
+} );</code></pre>
+<p>A menu can also be built in code: <code>host.ui().setStartMenu(List.of(Menu.header("…"), Menu.item("id", "Text"), Menu.submenu("More", List.of(…))))</code>.
+A menu item can have an icon (<code>Menu.withIcon(item, "theme:name")</code> or <code>"path:/path"</code>) and can be greyed out (<code>Menu.disabled</code>).
+Limits: at most 4 nested levels and 300 items; an invalid menu is rejected as a whole (<code>bad_menu</code>).</p>
+
+<h2>Theme: <code>spec/theme.xml</code></h2>
+<p>Colors (<code>#RRGGBB</code>, <code>#RRGGBBAA</code>, <code>rgb()</code>, <code>rgba()</code>), sizes, timings (e.g. long press = right click, 800 ms), font and wallpaper.
+A missing value = the default. The module sends the theme at startup (<code>host.ui().setTheme(Map)</code>), so <strong>editing the file is enough</strong>.
+The window frame colors are in the theme (<code>frame_active</code>, <code>frame_inactive</code>, …).</p>
+
+<h2>Texts and languages: <code>spec/strings.xml</code></h2>
+<p>Key → text, <code>{name}</code> is replaced at run time. <strong>A new language = copy the file and translate.</strong> The module sends the texts with <code>host.ui().setStrings(Map)</code>.
+The texts and timings of the login and welcome screens are in the file <code>spec/screens.xml</code> (<code>ScreenSettings</code>).</p>
+
+<h2>Fullscreen views</h2>
+<p><code>host.screen("id")</code> creates a fullscreen view (login, splash, welcome). The structure is the same as in a window, but the background, fades
+(<code>fade</code>) and dismissal (<code>dismiss</code>) are selectable. See <code>LoginUi.java</code> – it implements login entirely in Java and QML.</p>
+<div class="note tip">The host's own built-in menus and dialogs are only a fallback for when no module has defined its own.</div>
+<div class="pager"><a href="qml.html">← QML</a><a href="windows.html">Windows →</a></div>
+</main>
+</div>
+</body>
+</html>

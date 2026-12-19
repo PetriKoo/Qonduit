@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# nested-desktop - run your PKDesktop session in a window (Xephyr) without touching your real session.
+#
+#   nested-desktop [display]        default display :2; stop with Ctrl+C in this terminal, or close the Xephyr window
+#
+# What it isolates, and why:
+#   * a new X server (Xephyr)    - so the desktop under test does not fight the one you work in for the screen and keyboard
+#   * a temporary HOME           - so it does not read or write your real ~/.config, ~/Desktop, trash or autostart
+#   * its own XDG_RUNTIME_DIR    - the host listens on a socket in this directory; a second host must not replace the first one's socket
+#   * no connection to your D-Bus - so it cannot register services, trays or notifications in your real session
+PKD_DIR="${PKD_DIR:-$HOME/PKDesktop}"
+SESSION="${SESSION:-$(dirname "$(readlink -f "$0")")/my-pkdesktop-session}"
+DISP="${1:-:2}"
+SIZE="${SIZE:-1280x800}"
+
+T="$(mktemp -d /tmp/pknest.XXXXXX)"     # short path: a Unix socket path may be at most 107 characters
+mkdir -p "$T/home" "$T/run"
+chmod 700 "$T/run"
+
+Xephyr "$DISP" -screen "$SIZE" &
+XPID=$!
+SPID=""
+cleanup() {                              # kills only the processes started here (never by name!)
+    [ -n "$SPID" ] && kill -TERM -- "-$SPID" 2>/dev/null
+    kill "$XPID" 2>/dev/null
+    sleep 1                              # let the session's helpers (e.g. the document portal's FUSE mount) go away before the directory does
+    rm -rf "$T" 2>/dev/null
+}
+trap cleanup EXIT INT TERM
+
+for _ in $(seq 1 50); do                 # wait until the nested X server answers
+    DISPLAY="$DISP" xset q >/dev/null 2>&1 && break
+    sleep 0.2
+done
+
+# setsid gives the session its own process group, so cleanup can end it and everything it started with one signal
+env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY \
+    HOME="$T/home" XDG_RUNTIME_DIR="$T/run" DISPLAY="$DISP" PKD_DIR="$PKD_DIR" PKSESSION_AUTOSTART="${PKSESSION_AUTOSTART:-0}" \
+    setsid "$SESSION" &
+SPID=$!
+wait "$SPID"

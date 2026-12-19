@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uusi tyyppi tiedostolla – PKDesktop-opas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Valikko">Valikko</button>
+<a class="brand" href="index.html">PKDesktop-opas</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Alku</a><a class="item" href="arkkitehtuuri.html"><span>1</span>Arkkitehtuuri</a><a class="item" href="ymparisto.html"><span>2</span>Ympäristö</a><a class="item" href="ensimmainen-moduuli.html"><span>3</span>Ensimmäinen moduuli</a><a class="item" href="olio-tyopoyta.html"><span>4</span>Oliotyöpöytä</a><a class="item cur" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item" href="valikot-teema.html"><span>7</span>Valikot &amp; teema</a><a class="item" href="ikkunat.html"><span>8</span>Ikkunat</a><a class="item" href="tehtavapalkki.html"><span>9</span>Tehtäväpalkin valikko</a><a class="item" href="testaus.html"><span>10</span>Testaus</a><a class="item" href="reseptit.html"><span>11</span>Reseptit</a></div>
+</nav>
+<main>
+<h1>Uusi tyyppi tiedostolla</h1>
+<p class="lead">Moni ominaisuus ei vaadi koodia lainkaan: <code>spec/types.xml</code> on ohjelman idea.</p>
+<p>PKDesktop-moduuli lukee tyypit tiedostosta <code>spec/types.xml</code>. Mikä tahansa toteutus, joka lukee saman tiedoston, käyttäytyy samoin –
+siksi tämä on turvallisin ja nopein tapa lisätä ominaisuuksia.</p>
+
+<h2>Esimerkki: uusi tyyppi ”projekti” ja ”tehtävä”</h2>
+<pre><code class="xml">&lt;type id=&quot;tehtävä&quot; icon=&quot;subprogram.png&quot;&gt;
+  &lt;field name=&quot;Kuvaus&quot; kind=&quot;multiline&quot;/&gt;
+  &lt;field name=&quot;Tunnit&quot; kind=&quot;number&quot;/&gt;
+  &lt;menu&gt;
+    &lt;item id=&quot;open&quot; label=&quot;Avaa&quot;/&gt;
+    &lt;item id=&quot;rename&quot; label=&quot;Nimeä uudelleen…&quot;/&gt;
+    &lt;item id=&quot;delete&quot; label=&quot;Poista…&quot;/&gt;
+  &lt;/menu&gt;
+&lt;/type&gt;
+
+&lt;type id=&quot;projekti&quot; icon=&quot;group.png&quot; container=&quot;true&quot; accepts=&quot;tehtävä&quot;&gt;
+  &lt;field name=&quot;Asiakas&quot;/&gt;
+  &lt;summary template=&quot;Tehtäviä: {n}   Tunnit yhteensä: {h}&quot;&gt;
+    &lt;value name=&quot;n&quot; op=&quot;count&quot;/&gt;
+    &lt;value name=&quot;h&quot; op=&quot;sum&quot; of=&quot;Tunnit&quot; format=&quot;number&quot;/&gt;
+  &lt;/summary&gt;
+  &lt;on-drop&gt;
+    &lt;ask field=&quot;Tunnit&quot; kind=&quot;positive-number&quot; default=&quot;1&quot;
+         question=&quot;Montako tuntia &amp;quot;{item}&amp;quot; vie projektissa &amp;quot;{container}&amp;quot;?&quot;
+         error=&quot;Anna tunnit positiivisena lukuna.&quot;/&gt;
+  &lt;/on-drop&gt;
+&lt;/type&gt;</code></pre>
+<p>Tallenna, käynnistä uudelleen – työpöydälle ilmestyy uudet tyypit, lomake, yhteenveto tilariville ja pudotuskysymys. Yhtään Java- tai C++-riviä ei kirjoitettu.</p>
+
+<h2>Mitä tiedostossa voi sanoa</h2>
+<table>
+<tr><th>Elementti / attribuutti</th><th>Merkitys</th></tr>
+<tr><td><code>&lt;type id icon&gt;</code></td><td>Tyyppi. <code>container="true"</code> = säiliö, <code>accepts="a,b"</code> = hyväksytyt tyypit</td></tr>
+<tr><td><code>&lt;field name kind&gt;</code></td><td>Kenttä. <code>kind</code>: <code>text</code> (oletus), <code>number</code>, <code>multiline</code>. Luku hyväksyy pilkun tai pisteen desimaalierottimena</td></tr>
+<tr><td><code>&lt;icon-field name&gt;</code></td><td>Kuvatiedoston kenttä: arvo toimii olion omana kuvakkeena; kuvia voi pudottaa tiedostonhallinnasta ikonille</td></tr>
+<tr><td><code>&lt;summary template&gt;</code></td><td>Säiliön tilarivi. <code>&lt;value op="count|sum" of="Kenttä*Toinen?1" format="number|money"&gt;</code>; <code>?1</code> = oletus puuttuvalle arvolle; <code>incomplete</code> ja <code>of-type</code> hallitsevat puutteellisten rivien ilmoitusta</td></tr>
+<tr><td><code>&lt;on-drop&gt;&lt;ask …&gt;</code></td><td>Pudotuskysymys: <code>field</code>, <code>kind</code> (<code>text</code>, <code>positive-number</code>…), <code>required</code>, <code>default</code>, <code>question</code>, <code>error</code>. Tekstissä <code>{item}</code> ja <code>{container}</code></td></tr>
+<tr><td><code>&lt;menu&gt;</code>, <code>&lt;background-menu&gt;</code></td><td>Ikonin ja säiliön tyhjän kohdan valikko. <code>open</code>, <code>rename</code>, <code>delete</code> hoitaa isäntä</td></tr>
+<tr><td><code>&lt;action kind="count-report"/&gt;</code></td><td>Kaksoisklikkaus suorittaa valmiin toiminnon (ks. alla)</td></tr>
+</table>
+<p>Täysi kuvaus on tiedostossa <code>spec/SPEC.md</code> (luku 4).</p>
+
+<h2>Kun XML ei riitä: uusi valmis toiminto (<code>action</code>)</h2>
+<p>Aliohjelma-tyyppi viittaa valmiiseen toimintoon <code>kind="count-report"</code>. Uusi toiminto lisätään kolmessa kohdassa:</p>
+<ol>
+<li><strong>Tunnista kind</strong> – <code>src/pkdesktop/Actions.java</code>:
+<pre><code class="java">public static boolean isKnown(String kind) {
+    return kind.equals( &quot;count-report&quot; ) || kind.equals( &quot;oma-raportti&quot; );
+}</code></pre></li>
+<li><strong>Toteuta tulos</strong> UI-vapaasti samassa luokassa (esim. <code>omaRaporttiText(DesktopContainer root)</code>) – moottori ei tunne ikkunoita.</li>
+<li><strong>Näytä tulos</strong> – <code>PKDesktopModule.handleOpen</code> haarautuu <code>getActionKind()</code>in mukaan; lisää haara, joka näyttää tekstin <code>dialogs.message(…)</code>-kutsulla.</li>
+</ol>
+<p>Tuntematon <code>kind</code> on virhe types.xml:ää luettaessa, joten kirjoitusvirhe huomataan heti.</p>
+
+<h2>Uusi kenttälaji</h2>
+<p>Kenttälajit ovat luokassa <code>FieldKinds</code> (<code>text</code>, <code>number</code>, <code>multiline</code>, <code>image</code>). Uusi laji lisätään sinne
+(<code>DECLARABLE</code>-listaan ja <code>isValid</code>-tarkistukseen) sekä lomakkeen QML:ään <code>spec/qml/form.qml</code> ja sen Java-puoleen <code>FormUi.java</code>. Lisää tapaus <code>spec/conformance.xml</code>:ään.</p>
+<div class="note tip"><strong>Yhteensopivuustestit.</strong> <code>spec/conformance.xml</code> sisältää kieliriippumattomia tapauksia (luvun jäsennys, muotoilu, yhteenvedot, salasanatiiviste). Kun muutat sääntöä, lisää tapaus – ConformanceTest ajaa ne.</div>
+<div class="pager"><a href="olio-tyopoyta.html">← Oliotyöpöytä</a><a href="qml.html">QML →</a></div>
+</main>
+</div>
+</body>
+</html>

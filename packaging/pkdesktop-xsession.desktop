@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=PKDesktop
+Comment=PKDesktop-työpöytäympäristö (asennetut ohjelmat, työpöytäkansio, roskakori)
+Exec=pkdesktop-session
+TryExec=pkdesktop-session
+DesktopNames=PKDesktop

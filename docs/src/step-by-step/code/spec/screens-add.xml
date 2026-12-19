@@ -1,0 +1,16 @@
+  <!-- window menu (right click on a taskbar button or title bar) -->
+  <string key="task.restore">Restore</string>
+  <string key="task.minimize">Minimize</string>
+  <string key="task.maximize">Maximize</string>
+  <string key="task.move">Move</string>
+  <string key="task.resize">Resize</string>
+  <string key="task.snap">Snap to side</string>
+  <string key="task.snap_left">Left half</string>
+  <string key="task.snap_right">Right half</string>
+  <string key="task.above">Always on top</string>
+  <string key="task.sticky">On all workspaces</string>
+  <string key="task.workspace">Move to workspace</string>
+  <string key="task.close">Close</string>
+  <string key="task.kill">Force close</string>
+  <string key="task.kill_title">Force close</string>
+  <string key="task.kill_confirm">Force close "{name}"? The program is stopped at once and unsaved work in it is lost.</string>

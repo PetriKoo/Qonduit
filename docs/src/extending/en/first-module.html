@@ -1,0 +1,60 @@
+<!--meta
+title: First module
+nav: First module
+lead: Window, button and events – five steps.
+-->
+<p>The smallest possible module is <code>pkhost.demo.HelloWorld</code>. It shows the whole pattern:</p>
+<pre><code class="java">package pkhost.demo;
+
+import java.io.IOException;
+import java.util.concurrent.atomic.AtomicInteger;
+import pkhost.client.HostClient;
+import pkhost.client.HostWindow;
+import pkhost.client.Ui;
+
+public class HelloWorld {
+    public static void main(String[] args) throws IOException {
+        try (HostClient host = HostClient.connect( &quot;HelloWorld&quot; )) {    // 1. connect to the host
+            AtomicInteger clicks = new AtomicInteger();
+
+            HostWindow window = host.window( &quot;main&quot;, &quot;Hello world&quot; )    // 2. describe the window
+                    .size( 320, 160 )
+                    .add( Ui.label( &quot;greeting&quot;, &quot;Hello world!&quot; ) )
+                    .add( Ui.button( &quot;hello&quot;, &quot;Press me&quot; ) );
+
+            window.onClick( &quot;hello&quot;, e -&gt;                               // 3. react to the user
+                    window.setText( &quot;greeting&quot;, &quot;Pressed &quot; + clicks.incrementAndGet() + &quot; times&quot; ) );
+            window.onClose( host::stop );                               // closing the window ends the module
+
+            window.show();                                              // 4. show it
+            host.run();                                                 // 5. handle events
+        }
+    }
+}</code></pre>
+<h2>Building blocks</h2>
+<table>
+<tr><th>Class</th><th>Purpose</th></tr>
+<tr><td><code>HostClient</code></td><td>The connection to the host. <code>connect(name)</code>, <code>window(id, title)</code>, <code>run()</code> (event loop), <code>stop()</code>, <code>messageBox(…)</code>, <code>prompt(…)</code>. Sub-APIs: <code>desktop()</code>, <code>ui()</code>, <code>wm()</code></td></tr>
+<tr><td><code>HostWindow</code></td><td>A window: <code>size</code>, <code>add</code>, <code>show</code>, <code>close</code>; events <code>onClick</code>, <code>onSubmit</code>, <code>onChange</code>, <code>onToggle</code>, <code>onSelect</code>, <code>onRowActivated</code>, <code>onRowSelected</code>, <code>onClose</code>; updates <code>setText</code>, <code>setEnabled</code>, <code>focus</code>, <code>setTable</code></td></tr>
+<tr><td><code>Ui</code></td><td>Component factory: <code>label</code>, <code>button</code>, <code>textInput</code>, <code>textArea</code>, <code>checkbox</code>, <code>comboBox</code>, <code>table</code>, <code>image</code>, <code>clock</code>, layouts <code>vbox</code>/<code>hbox</code>/<code>group</code>, <code>qml(id, source)</code> …</td></tr>
+</table>
+<div class="note tip">Components are identified by <strong>id</strong>. An id must be unique within the window; you use it both to listen to events (<code>onClick("hello", …)</code>) and to update content (<code>setText("greeting", …)</code>).</div>
+
+<h2>Form: input and table</h2>
+<pre><code class="java">HostWindow w = host.window( &quot;search&quot;, &quot;Product search&quot; ).size( 480, 360 )
+        .add( Ui.label( &quot;Search:&quot; ) )
+        .add( Ui.textInput( &quot;q&quot; ).placeholder( &quot;name&quot; ) )
+        .add( Ui.button( &quot;go&quot;, &quot;Search&quot; ) );
+
+w.onSubmit( &quot;q&quot;, e -&gt; search( w ) );          // Enter in the input field
+w.onClick( &quot;go&quot;, e -&gt; search( w ) );
+w.show();</code></pre>
+<p>Table contents are given with <code>w.setTable(id, columns, rows)</code>, or for large data sets straight from SQLite with
+<code>w.setSqliteTable(id, file, query)</code> (<code>cache_dir</code> is the folder for large files). The host reads the SQLite itself, so a million rows never travel through the socket.</p>
+
+<h2>Errors and lifecycle</h2>
+<ul>
+<li><code>host.onError(msg -> …)</code> – the host's error messages (e.g. an invalid component).</li>
+<li>If your module crashes, only its windows close. The host does not crash and other modules are not disturbed.</li>
+<li>Connecting to the host can fail right at startup: <code>HostClient.connectWithRetry(name, ms)</code> retries until the time limit.</li>
+</ul>

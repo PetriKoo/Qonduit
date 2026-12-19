@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A new type via a file – PKDesktop guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">PKDesktop guide</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start</a><a class="item" href="architecture.html"><span>1</span>Architecture</a><a class="item" href="environment.html"><span>2</span>Environment</a><a class="item" href="first-module.html"><span>3</span>First module</a><a class="item" href="object-desktop.html"><span>4</span>Object desktop</a><a class="item cur" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item" href="menus-theme.html"><span>7</span>Menus &amp; theme</a><a class="item" href="windows.html"><span>8</span>Windows</a><a class="item" href="taskbar-menu.html"><span>9</span>Taskbar menu</a><a class="item" href="testing.html"><span>10</span>Testing</a><a class="item" href="recipes.html"><span>11</span>Recipes</a></div>
+</nav>
+<main>
+<h1>A new type via a file</h1>
+<p class="lead">Many features need no code at all: <code>spec/types.xml</code> is the idea of the program.</p>
+<p>The PKDesktop module reads its types from the file <code>spec/types.xml</code>. Any implementation that reads the same file behaves the same way –
+which makes this the safest and fastest way to add features.</p>
+
+<h2>Example: new types "project" and "task"</h2>
+<pre><code class="xml">&lt;type id=&quot;task&quot; icon=&quot;subprogram.png&quot;&gt;
+  &lt;field name=&quot;Description&quot; kind=&quot;multiline&quot;/&gt;
+  &lt;field name=&quot;Hours&quot; kind=&quot;number&quot;/&gt;
+  &lt;menu&gt;
+    &lt;item id=&quot;open&quot; label=&quot;Open&quot;/&gt;
+    &lt;item id=&quot;rename&quot; label=&quot;Rename…&quot;/&gt;
+    &lt;item id=&quot;delete&quot; label=&quot;Delete…&quot;/&gt;
+  &lt;/menu&gt;
+&lt;/type&gt;
+
+&lt;type id=&quot;project&quot; icon=&quot;group.png&quot; container=&quot;true&quot; accepts=&quot;task&quot;&gt;
+  &lt;field name=&quot;Customer&quot;/&gt;
+  &lt;summary template=&quot;Tasks: {n}   Hours in total: {h}&quot;&gt;
+    &lt;value name=&quot;n&quot; op=&quot;count&quot;/&gt;
+    &lt;value name=&quot;h&quot; op=&quot;sum&quot; of=&quot;Hours&quot; format=&quot;number&quot;/&gt;
+  &lt;/summary&gt;
+  &lt;on-drop&gt;
+    &lt;ask field=&quot;Hours&quot; kind=&quot;positive-number&quot; default=&quot;1&quot;
+         question=&quot;How many hours does &amp;quot;{item}&amp;quot; take in project &amp;quot;{container}&amp;quot;?&quot;
+         error=&quot;Enter the hours as a positive number.&quot;/&gt;
+  &lt;/on-drop&gt;
+&lt;/type&gt;</code></pre>
+<p>Save and restart – the new types appear on the desktop, together with the form, the summary in the status line and the drop question. Not a single line of Java or C++ was written.</p>
+
+<h2>What the file can express</h2>
+<table>
+<tr><th>Element / attribute</th><th>Meaning</th></tr>
+<tr><td><code>&lt;type id icon&gt;</code></td><td>A type. <code>container="true"</code> = container, <code>accepts="a,b"</code> = accepted types</td></tr>
+<tr><td><code>&lt;field name kind&gt;</code></td><td>A field. <code>kind</code>: <code>text</code> (default), <code>number</code>, <code>multiline</code>. A number accepts a comma or a point as the decimal separator</td></tr>
+<tr><td><code>&lt;icon-field name&gt;</code></td><td>An image file field: the value serves as the object's own icon; images can be dropped onto the icon from a file manager</td></tr>
+<tr><td><code>&lt;summary template&gt;</code></td><td>The container's status line. <code>&lt;value op="count|sum" of="Field*Other?1" format="number|money"&gt;</code>; <code>?1</code> = default for a missing value; <code>incomplete</code> and <code>of-type</code> control the notice about incomplete rows</td></tr>
+<tr><td><code>&lt;on-drop&gt;&lt;ask …&gt;</code></td><td>Drop question: <code>field</code>, <code>kind</code> (<code>text</code>, <code>positive-number</code>…), <code>required</code>, <code>default</code>, <code>question</code>, <code>error</code>. In the text, <code>{item}</code> and <code>{container}</code></td></tr>
+<tr><td><code>&lt;menu&gt;</code>, <code>&lt;background-menu&gt;</code></td><td>Menu of an icon and menu of an empty spot in a container. <code>open</code>, <code>rename</code>, <code>delete</code> are handled by the host</td></tr>
+<tr><td><code>&lt;action kind="count-report"/&gt;</code></td><td>A double click runs a built-in action (see below)</td></tr>
+</table>
+<p>The full description is in <code>spec/SPEC.md</code> (chapter 4).</p>
+
+<h2>When XML is not enough: a new built-in action (<code>action</code>)</h2>
+<p>The subprogram type refers to the built-in action <code>kind="count-report"</code>. A new action is added in three places:</p>
+<ol>
+<li><strong>Recognize the kind</strong> – <code>src/pkdesktop/Actions.java</code>:
+<pre><code class="java">public static boolean isKnown(String kind) {
+    return kind.equals( &quot;count-report&quot; ) || kind.equals( &quot;my-report&quot; );
+}</code></pre></li>
+<li><strong>Implement the result</strong> UI-free in the same class (e.g. <code>myReportText(DesktopContainer root)</code>) – the engine knows nothing about windows.</li>
+<li><strong>Show the result</strong> – <code>PKDesktopModule.handleOpen</code> branches on <code>getActionKind()</code>; add a branch that shows the text with <code>dialogs.message(…)</code>.</li>
+</ol>
+<p>An unknown <code>kind</code> is an error when types.xml is read, so a typo is noticed immediately.</p>
+
+<h2>A new field kind</h2>
+<p>Field kinds live in the class <code>FieldKinds</code> (<code>text</code>, <code>number</code>, <code>multiline</code>, <code>image</code>). Add a new kind there
+(to the <code>DECLARABLE</code> list and the <code>isValid</code> check), and to the form's QML <code>spec/qml/form.qml</code> and its Java side <code>FormUi.java</code>. Add a case to <code>spec/conformance.xml</code>.</p>
+<div class="note tip"><strong>Conformance tests.</strong> <code>spec/conformance.xml</code> contains language-neutral cases (number parsing, formatting, summaries, password hash). When you change a rule, add a case – ConformanceTest runs them.</div>
+<div class="pager"><a href="object-desktop.html">← Object desktop</a><a href="qml.html">QML →</a></div>
+</main>
+</div>
+</body>
+</html>

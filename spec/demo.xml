@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Esimerkkityöpöytä, jota käytetään kun tallennettua työpöytää ei ole. Muoto: SPEC.md luku 5. -->
+<desktop>
+    <item name="Petri" type="henkilö">
+        <prop key="Puhelin" value=""/>
+        <prop key="Sähköposti" value="petri.koskelainen@gmail.com"/>
+        <prop key="Rooli" value=""/>
+    </item>
+    <item name="users" type="ryhmä">
+        <item name="Matti" type="henkilö">
+            <prop key="Puhelin" value=""/>
+            <prop key="Sähköposti" value=""/>
+            <prop key="Rooli" value=""/>
+        </item>
+    </item>
+    <item name="Tilaus 1" type="tilaus">
+        <prop key="Asiakas" value=""/>
+    </item>
+    <item name="Kahvi" type="tuote">
+        <prop key="Hinta" value="4,50"/>
+        <prop key="Määrä" value="1"/>
+    </item>
+    <item name="Tee" type="tuote">
+        <prop key="Hinta" value="3,20"/>
+        <prop key="Määrä" value="1"/>
+    </item>
+    <item name="Raportti" type="aliohjelma"/>
+</desktop>

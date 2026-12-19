@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PKDesktop
+Comment=Oliotyöpöytä (avautuu ikkunaan toisen työpöydän päällä)
+Exec=pkdesktop --windowed
+Icon=pkdesktop
+Terminal=false
+Categories=Utility;

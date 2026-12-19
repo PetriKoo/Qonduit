@@ -1,0 +1,18 @@
+Package: pkdesktop
+Version: @VERSION@
+Section: x11
+Priority: optional
+Architecture: @ARCH@
+Depends: @DEPENDS@
+Recommends: xdg-utils, dbus-x11, policykit-1-gnome | mate-polkit-bin | lxpolkit, dunst | xfce4-notifyd, xfce4-clipman | copyq | parcellite, pulseaudio-utils | pipewire-bin, playerctl, brightnessctl, xterm | x-terminal-emulator
+Maintainer: Petri <petri.koskelainen@gmail.com>
+Installed-Size: @SIZE@
+Description: nopea oliotyöpöytä omana työpöytäympäristönä
+ Käyttöjärjestelmän työpöytää muistuttava oliotyöpöytä: oliot (henkilö, tuote,
+ tilaus...) ovat ikoneita, säiliöt avautuvat kansion tavoin ikkunoiksi ja
+ ikoneja raahataan säiliöstä toiseen (siirto on oletus, Ctrl kopioi).
+ .
+ Sisältää C++/Qt-työpöytäisännän (kokoruutu, kirjautuminen, ikkunat) ja
+ Java-moduulin, joka omistaa tiedot ja säännöt. Tyypit ja säännöt määritellään
+ tiedostossa share/pkdesktop/spec/types.xml. Asentaa myös X-istunnon
+ "PKDesktop", jota voi käyttää omana työpöytäympäristönä.

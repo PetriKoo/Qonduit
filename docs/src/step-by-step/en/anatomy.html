@@ -1,0 +1,82 @@
+<!--meta
+title: Anatomy of a desktop environment
+nav: Anatomy
+lead: What actually happens between the login screen and your first window – and which part of PKDesktop does each job.
+markup: fences
+-->
+<p>Before you build a desktop you need to know what one is. This chapter has no steps to type; it gives you the map you will use for the rest of the guide.</p>
+
+<h2>The layers</h2>
+```
+  hardware ─ kernel (drivers, input, graphics)
+      │
+  X server (Xorg)  ← draws windows on screen, delivers keyboard and mouse events to programs
+      │
+  display manager (LightDM, SDDM, GDM)  ← login screen; checks your password (PAM); registers a login session with systemd-logind
+      │ starts the SESSION: a program that runs for as long as you are logged in
+      ▼
+  your session script ── starts ──▶  window manager      frames windows, gives focus, switches workspaces
+                         │           panel               taskbar, clock, tray, launchers
+                         │           desktop manager     icons on the desktop, wallpaper, trash
+                         │           services            notifications, authentication prompts, clipboard, network applet…
+                         ▼
+                     your applications (browser, editor, terminal…)
+```
+<p>Two facts follow from this picture and shape every decision in the guide.</p>
+<ol>
+<li><strong>The X server draws nothing by itself.</strong> It has no idea what a "title bar" is. A program that wants a title bar, a close button and a minimize button around another program's window must be there to draw them: that is the <em>window manager</em>. Without one you get bare windows that cannot be moved, resized or even focused by clicking.</li>
+<li><strong>The session is just a program.</strong> When it exits, the display manager considers you logged out. A "desktop environment" is whatever that program starts and keeps alive.</li>
+</ol>
+
+<h2>X11 in five ideas</h2>
+<p>You will meet these words constantly, so here is what they mean.</p>
+<table>
+<tr><th>Idea</th><th>Meaning</th><th>Why you care</th></tr>
+<tr><td>Client</td><td>Every program (a terminal, a browser, the panel, even the window manager) is a client connected to the X server.</td><td>"Force close" works by disconnecting a client.</td></tr>
+<tr><td>Window tree</td><td>Windows form a tree under the <em>root window</em>. A window manager <em>reparents</em> each program window into a frame window of its own.</td><td>Stacking order ("keep on top") means the order of the frames under the root.</td></tr>
+<tr><td>Properties and atoms</td><td>Programs and the window manager exchange information by setting named properties on windows (<code>WM_NAME</code>, <code>_NET_WM_STATE</code>, <code>_NET_WM_PID</code>…).</td><td>This is how a media player can ask to be "always on top", and how the window manager finds the process to stop.</td></tr>
+<tr><td>ICCCM and EWMH</td><td>The two standards that define those properties and messages: ICCCM (old, basic) and EWMH ("Extended Window Manager Hints", modern: workspaces, fullscreen, panels).</td><td>Because they are standards, a panel written by someone else works with your window manager.</td></tr>
+<tr><td>Grabs</td><td>A client can ask the X server to deliver a key combination to it no matter which window has focus.</td><td>Hotkeys such as Alt+Tab, and the arrow keys in "Move" mode (chapter 7), are grabs.</td></tr>
+</table>
+
+<h2>What PKDesktop is made of</h2>
+<pre><code>  display manager ─▶ your session script ─▶ java -jar PKDesktop.jar --session
+                                                  │ (one Java process starts and watches the host)
+                                                  ├─▶  <strong>pkhost</strong>  (C++/Qt 6 program)   = window manager + panel + desktop drawing
+                                                  │        ▲  Unix socket, one JSON message per line
+                                                  └─▶  <strong>SessionModule</strong> (Java, same JVM)   = all decisions: menus, rules, files, texts, QML
+</code></pre>
+<p><strong>PKHost</strong> (the host) is the fast, "dumb" part. It is an X11 window manager (it frames windows, handles focus, workspaces, hotkeys, the system tray and multiple monitors), and it draws the taskbar, menus, dialogs and icons. It contains no business logic: it shows what the socket tells it to show, and reports what the user did.</p>
+<p><strong>SessionModule</strong> and its helpers (Java) hold every decision: what is in the Start menu, what happens when you drop a file on the trash, which keys do what, what text appears. Even the <em>look</em> of the taskbar is a QML file that Java sends to the host.</p>
+::: why
+That split is the central design rule: <em>the host is dumb, Java decides</em>. It is why you can change nearly everything by editing Java, XML or QML, and it is why this guide never asks you to touch C++. It also means a bug in a Java menu cannot crash the window manager that all your windows depend on.
+:::
+
+<h2>The parts, and what breaks without them</h2>
+<p>A DE is only as complete as its worst missing part. This table is the reason chapter 11 exists.</p>
+<table>
+<tr><th>Part</th><th>Job</th><th>If it is missing</th></tr>
+<tr><td>Window manager</td><td>frames, focus, workspaces</td><td>bare windows: no title bars, no way to close, move or focus reliably</td></tr>
+<tr><td>Panel / taskbar</td><td>list of windows, clock, tray</td><td>you cannot switch to a minimized window with the mouse</td></tr>
+<tr><td>Desktop manager</td><td>icons, wallpaper, trash</td><td>an empty background</td></tr>
+<tr><td>D-Bus session bus</td><td>programs talk to each other</td><td>notifications, tray icons, file chooser portals and many settings tools stop working</td></tr>
+<tr><td>Notification daemon</td><td>shows <code>notify-send</code> and application pop-ups</td><td>messages simply vanish</td></tr>
+<tr><td>Authentication agent (polkit)</td><td>asks your password for administrative actions</td><td>mounting a disk, changing network settings or installing from a software tool fails silently</td></tr>
+<tr><td>Automounter</td><td>mounts USB sticks when plugged in</td><td>removable disks never appear</td></tr>
+<tr><td>Clipboard manager</td><td>keeps clipboard contents after the program that copied closes</td><td>copied text disappears when you close the source program (an old X11 quirk)</td></tr>
+<tr><td>Screen locker / idle handling</td><td>locks the screen, switches off the display</td><td>the screen never locks</td></tr>
+<tr><td>Keyring</td><td>stores passwords for Wi-Fi, mail, browsers</td><td>programs ask for the same password again and again</td></tr>
+</table>
+
+<h2>Where each part lives in the project</h2>
+<table>
+<tr><th>Path</th><th>What it is</th></tr>
+<tr><td><code>host/</code></td><td>the C++ host: window manager, drawing, tray, hotkeys (already complete)</td></tr>
+<tr><td><code>src/pkhost/app/SessionModule.java</code></td><td>the session: Start menu, desktop, autostart, power, hotkey actions</td></tr>
+<tr><td><code>src/pkhost/app/WmPolicy.java</code></td><td>the window-manager policy: key bindings, workspaces, layouts</td></tr>
+<tr><td><code>src/pkhost/app/AppEntries.java</code></td><td>reads <code>.desktop</code> files: menu, run, autostart</td></tr>
+<tr><td><code>src/pkhost/app/FolderDesktop.java</code></td><td>desktop icons, trash, disks, file operations</td></tr>
+<tr><td><code>src/pkhost/app/SessionTools.java</code></td><td>lock, suspend, volume, screenshot, notification daemon, polkit agent</td></tr>
+<tr><td><code>spec/</code></td><td>editable definitions: <code>keys.xml</code>, <code>windows.xml</code>, <code>theme.xml</code>, <code>strings.xml</code>, <code>screens.xml</code>, QML files</td></tr>
+<tr><td><code>packaging/pkdesktop-session</code></td><td>the project's own session script (you write your own in chapter 3, which is a good way to understand it)</td></tr>
+</table>

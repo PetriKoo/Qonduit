@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# PKDesktopin vianetsintä: käynnistää koeohjelman (pkprobe), joka kirjaa omalta kannaltaan ikkunanhallinnan kanssa käydyn keskustelun tiedostoon
+# ~/.cache/pkdesktop/client-trace.log. Isäntä kirjaa oman puolensa tiedostoon ~/.cache/pkdesktop/wm-trace.log (istunnossa PKHOST_WM_TRACE=1).
+# Käyttö:  pkdesktop-probe [--dialog] [--menu] [--title T] [--width N] [--height N] [--exit-after S]
+# Lokien yhdistäminen aikajärjestykseen:  pkdesktop-trace-merge
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+PREFIX="$(cd "$(dirname "$SELF")/.." && pwd)"
+exec "$PREFIX/lib/pkdesktop/pkprobe" "$@"

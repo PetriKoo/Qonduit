@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make it a login session – Build your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Build your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="anatomy.html"><span>1</span>Anatomy</a><a class="item" href="setup.html"><span>2</span>Workshop</a><a class="item cur" href="session.html"><span>3</span>Session</a><a class="item" href="customizing.html"><span>4</span>Customizing</a><a class="item" href="window-manager.html"><span>5</span>Window manager</a><a class="item" href="window-operations.html"><span>6</span>Window operations</a><a class="item" href="window-menu.html"><span>7</span>Window menu</a><a class="item" href="panel.html"><span>8</span>Panel</a><a class="item" href="desktop.html"><span>9</span>Desktop</a><a class="item" href="applications.html"><span>10</span>Applications</a><a class="item" href="services.html"><span>11</span>Services</a><a class="item" href="appearance.html"><span>12</span>Appearance</a><a class="item" href="power.html"><span>13</span>Power</a><a class="item" href="parity.html"><span>14</span>Parity checklist</a><a class="item" href="testing.html"><span>15</span>Testing</a></div>
+</nav>
+<main>
+<h1>Make it a login session</h1>
+<p class="lead">Write the script that the login screen starts, register it as a session, and learn what each line of it does.</p>
+<p>Right now PKDesktop is a program you start from a terminal. A desktop environment is something you <em>choose at the login screen</em>. The difference is the <strong>session</strong>: the program the display manager runs for you after your password is accepted.</p>
+
+<h2>How a session starts</h2>
+<pre><code class="">  login screen ── password accepted (PAM) ──▶ systemd-logind creates a &quot;session&quot; for you
+        │
+        └─ reads  /usr/share/xsessions/&lt;name&gt;.desktop      ← the list of choices in the greeter
+               Exec=...                                       ← the program to run
+                    │
+                    ▼
+           your session script   ──(runs until it exits)──▶  when it exits, you are logged out</code></pre>
+<p>So you need two files: a <strong>session script</strong> (what runs) and a <strong>session entry</strong> (a <code>.desktop</code> file that tells the login screen the script exists).</p>
+
+<h2>Step 1 – The session script</h2>
+<p>Take the script from the guide's code folder. Here it is in full; the notes after it explain every part.</p>
+<pre><code class="bash">#!/usr/bin/env bash
+# my-pkdesktop-session - started by the display manager after you log in.
+# This script IS your session: when it ends, you are logged out.
+
+# --- 1. Where PKDesktop lives (edit this) -------------------------------------------------
+PKD_DIR=&quot;${PKD_DIR:-$HOME/PKDesktop}&quot;            # your checkout, built with `ant jar`
+JAR=&quot;$PKD_DIR/dist/PKDesktop.jar&quot;
+
+# --- 2. A D-Bus session bus ---------------------------------------------------------------
+# Notifications, the system tray, portals and many applications talk over it. Modern distributions already give every login a bus
+# (dbus-user-session); if there is none, start one around this very script and run it again inside.
+if [ -z &quot;$DBUS_SESSION_BUS_ADDRESS&quot; ] &amp;&amp; command -v dbus-run-session &gt;/dev/null 2&gt;&amp;1; then
+    exec dbus-run-session -- &quot;$0&quot; &quot;$@&quot;
+fi
+
+# --- 3. Logging ---------------------------------------------------------------------------
+# Nobody sees a session&#x27;s terminal, so everything it prints must go to a file, or errors disappear.
+LOGDIR=&quot;${XDG_CACHE_HOME:-$HOME/.cache}/pkdesktop&quot;
+mkdir -p &quot;$LOGDIR&quot;
+LOG=&quot;$LOGDIR/session.log&quot;
+[ &quot;$(stat -c %s &quot;$LOG&quot; 2&gt;/dev/null || echo 0)&quot; -gt 1048576 ] &amp;&amp; mv -f &quot;$LOG&quot; &quot;$LOG.1&quot;
+exec &gt;&gt;&quot;$LOG&quot; 2&gt;&amp;1
+echo &quot;=== $(date &#x27;+%F %T&#x27;) session starts (user $USER, display $DISPLAY) ===&quot;
+
+# --- 4. Tell programs which desktop they run in --------------------------------------------
+export XDG_CURRENT_DESKTOP=PKDesktop      # applications pick menus, autostart entries (OnlyShowIn) and settings by this name
+export XDG_SESSION_DESKTOP=PKDesktop
+export XDG_SESSION_TYPE=x11
+export QT_QPA_PLATFORM=xcb                # PKHost is a Qt program that must use X11, also when a Wayland variable leaks in
+export _JAVA_AWT_WM_NONREPARENTING=1      # Java Swing programs (NetBeans, IntelliJ) misplace their windows under non-reparenting window managers otherwise
+export PKHOST_BIN=&quot;${PKHOST_BIN:-$PKD_DIR/host/build/pkhost}&quot;
+
+# --- 5. Settings of the X server itself ----------------------------------------------------
+[ -f &quot;$HOME/.Xresources&quot; ] &amp;&amp; xrdb -merge &quot;$HOME/.Xresources&quot;   # X resources: Xft.dpi, cursor theme, xterm colours...
+xsetroot -cursor_name left_ptr -solid black                      # without this the pointer is the ugly X cross until a program sets one
+
+# --- 6. Your own additions ----------------------------------------------------------------
+# Keyboard layout, key repeat, screen blanking, monitors (xrandr), wallpapers daemons... anything you want to run once per login.
+[ -f &quot;$HOME/.config/pkdesktop/session-start.sh&quot; ] &amp;&amp; . &quot;$HOME/.config/pkdesktop/session-start.sh&quot;
+
+# --- 7. Keyring (optional) ----------------------------------------------------------------
+# Stores passwords for Wi-Fi, mail, browsers. The login manager usually starts it; starting it again just returns the running one.
+if command -v gnome-keyring-daemon &gt;/dev/null 2&gt;&amp;1; then
+    eval &quot;$(gnome-keyring-daemon --start --components=secrets,ssh,pkcs11 2&gt;/dev/null)&quot;
+    export SSH_AUTH_SOCK
+fi
+
+# --- 8. Compositor (optional) -------------------------------------------------------------
+# picom gives shadows, rounded corners and fading. The desktop works without it, so a failure here is not a failure of the session.
+PICOM_PID=&quot;&quot;
+if [ -z &quot;$PKDESKTOP_NO_COMPOSITOR&quot; ] &amp;&amp; command -v picom &gt;/dev/null 2&gt;&amp;1; then
+    CONF=&quot;$HOME/.config/pkdesktop/picom.conf&quot;
+    [ -f &quot;$CONF&quot; ] &amp;&amp; { picom --config &quot;$CONF&quot; &amp; PICOM_PID=$!; } || { picom &amp; PICOM_PID=$!; }
+fi
+
+# --- 9. The desktop: runs until you choose &quot;End session&quot; ---------------------------------
+java -jar &quot;$JAR&quot; --session
+CODE=$?
+
+# --- 10. Cleanup ---------------------------------------------------------------------------
+[ -n &quot;$PICOM_PID&quot; ] &amp;&amp; kill &quot;$PICOM_PID&quot; 2&gt;/dev/null
+echo &quot;=== $(date &#x27;+%F %T&#x27;) PKDesktop ended with exit code $CODE ===&quot;
+exit $CODE</code></pre>
+
+<h3>What each part does and why</h3>
+<table>
+<tr><th>Part</th><th>What it does</th><th>Why, and what changes if you remove it</th></tr>
+<tr><td>1 <code>PKD_DIR</code></td><td>points to your PKDesktop checkout</td><td>The only line you must edit (or export <code>PKD_DIR</code> before running). The jar and the host are found relative to it.</td></tr>
+<tr><td>2 <code>dbus-run-session</code></td><td>starts a private D-Bus session bus around the script when none exists</td><td>Programs of the desktop talk to each other over D-Bus: notifications, the tray, file chooser portals, settings. Without a bus most of them quietly stop working. Distributions with <code>dbus-user-session</code> already provide one at login, so this is a safety net.</td></tr>
+<tr><td>3 logging, <code>exec &gt;&gt;"$LOG" 2&gt;&amp;1</code></td><td>sends everything the script and its children print to <code>~/.cache/pkdesktop/session.log</code></td><td>A session has no terminal, so without this every error message is lost. When the desktop "just does not start", this file is where the answer is.</td></tr>
+<tr><td>4 <code>XDG_CURRENT_DESKTOP</code> and friends</td><td>names the desktop</td><td>Programs choose behaviour by it: autostart entries with <code>OnlyShowIn=PKDesktop;</code>, menu files, settings tools. <code>QT_QPA_PLATFORM=xcb</code> makes sure Qt programs (including the host) use X11. <code>_JAVA_AWT_WM_NONREPARENTING=1</code> makes Java Swing programs (NetBeans, IntelliJ) place their windows correctly under a window manager they do not recognize.</td></tr>
+<tr><td>5 <code>xrdb</code>, <code>xsetroot</code></td><td>loads X resources, sets the pointer shape</td><td><code>~/.Xresources</code> holds settings such as <code>Xft.dpi</code> and the cursor theme. Without <code>xsetroot -cursor_name left_ptr</code> the pointer stays the plain X "cross" until some program sets another one.</td></tr>
+<tr><td>6 <code>session-start.sh</code></td><td>runs your own commands once per login</td><td>The place for keyboard layout, key repeat, monitors, screen blanking. Putting them in a separate file keeps the session script free of personal taste (chapters 11 and 12 add lines to it).</td></tr>
+<tr><td>7 <code>gnome-keyring-daemon</code></td><td>starts the password keyring</td><td>Wi-Fi, mail and browsers store passwords there. Optional, and harmless if the login manager already started it.</td></tr>
+<tr><td>8 <code>picom</code></td><td>starts the compositor</td><td>Shadows, rounded corners, fading. The desktop works without it, so it is started in the background and its failure does not end the session. <code>PKDESKTOP_NO_COMPOSITOR=1</code> switches it off.</td></tr>
+<tr><td>9 <code>java -jar … --session</code></td><td>runs the desktop <em>in the foreground</em></td><td><strong>This is the session.</strong> When PKDesktop ends (Start menu → End session), the script continues, cleans up and exits, and the display manager logs you out. If the script ran this in the background it would exit at once and you would be logged out immediately.</td></tr>
+<tr><td>10 cleanup</td><td>stops picom, records the exit code</td><td>Leaves no stray processes behind and tells you in the log whether the desktop ended normally.</td></tr>
+</table>
+<div class="why">There is no separate "window manager" step in the script. In most desktops the session starts a window manager, then a panel, then a desktop manager. PKDesktop's host <em>is</em> the window manager, the panel and the desktop drawer at once, so the session has one thing to run. That is also why the desktop cannot start without the jar: the Java module is what tells the host what to show.</div>
+
+<h2>Step 2 – Test the script without logging out</h2>
+<p>Do not point the login screen at an untested script: if it fails, you see a login screen again and no explanation. Run it in the workshop first:</p>
+<pre><code class="bash">PKD_DIR=$PWD nested-desktop</code></pre>
+<p><code>nested-desktop</code> runs the script <code>my-pkdesktop-session</code> from its own folder, inside a fresh X server with a temporary home. Watch the log from another terminal:</p>
+<pre><code class="bash">tail -f /tmp/pknest.*/home/.cache/pkdesktop/session.log</code></pre>
+<p>You should see <code>session starts</code>, the host listening on its socket, and nothing alarming. Use Start menu → <em>End session</em> in the nested desktop (the texts of PKDesktop are Finnish by default - chapter 4 switches them to English; until then the entry is called <em>Lopeta istunto</em>): the window closes and the log ends with <code>PKDesktop ended with exit code 0</code>. That proves the whole life cycle – start, run, end.</p>
+
+<h2>Step 3 – The session entry</h2>
+<p>The login screen lists the <code>.desktop</code> files in <code>/usr/share/xsessions/</code>. Use this one:</p>
+<pre><code class="ini">[Desktop Entry]
+Type=Application
+Name=My PKDesktop
+Comment=Desktop environment built with PKDesktop
+Exec=/usr/local/bin/my-pkdesktop-session
+TryExec=/usr/local/bin/my-pkdesktop-session
+DesktopNames=PKDesktop</code></pre>
+<table>
+<tr><th>Key</th><th>Meaning</th></tr>
+<tr><td><code>Name</code></td><td>the text in the session chooser</td></tr>
+<tr><td><code>Exec</code></td><td>what to run; use an absolute path, because the display manager does not use your shell's PATH</td></tr>
+<tr><td><code>TryExec</code></td><td>if the file does not exist or is not executable, the entry is hidden, so a broken install does not leave a dead choice</td></tr>
+<tr><td><code>DesktopNames</code></td><td>the value for <code>XDG_CURRENT_DESKTOP</code> that the display manager sets (the script also sets it, so both agree)</td></tr>
+</table>
+<p><code>desktop-file-validate</code> will complain that <code>DesktopNames</code> is not part of the standard. It is a de-facto extension that display managers read (GNOME's own session files use it), so the warning is expected.</p>
+
+<h2>Step 4 – Install the two files</h2>
+<pre><code class="bash">sudo install -m 755 docs/src/step-by-step/code/session/my-pkdesktop-session /usr/local/bin/my-pkdesktop-session
+sudo install -m 644 docs/src/step-by-step/code/session/my-pkdesktop.desktop  /usr/share/xsessions/my-pkdesktop.desktop</code></pre>
+<div class="why"><code>/usr/local/bin</code> is for programs you install yourself, so the package manager never touches them. The script finds your checkout through <code>PKD_DIR</code>, and the display manager starts it without your shell's settings, so an <code>export</code> in your <code>~/.bashrc</code> is not seen. Before you copy the script, change the default in the line <code>PKD_DIR="${PKD_DIR:-$HOME/PKDesktop}"</code> to the real path of your checkout.</div>
+
+<h2>Step 5 – Log in for the first time</h2>
+<ol class="steps">
+<li><strong>Save your work and log out</strong> of your current desktop (or use a second text console, see the tip below).</li>
+<li>On the login screen open the <strong>session chooser</strong> (a gear or session icon next to the user name or password box) and select <strong>My PKDesktop</strong>. The choice is remembered for the next login.</li>
+<li>Log in. After a few seconds the taskbar and desktop appear.</li>
+<li>If you are back at the login screen, the session failed. Switch to a text console (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F3</kbd>), log in and read <code>~/.cache/pkdesktop/session.log</code>. Pick your normal desktop at the login screen to get back to work.</li>
+</ol>
+<div class="note tip"><strong>A second, safer first test: <code>startx</code>.</strong> Switch to a text console (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F3</kbd>), log in there and run <code>startx</code> with a <code>~/.xinitrc</code> containing <code>exec /usr/local/bin/my-pkdesktop-session</code>. This starts the session on its own screen without touching the display manager, and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd> or <kbd>F2</kbd> takes you back to your normal desktop. (<code>startx</code> needs the <code>xinit</code> package.)</div>
+<pre><code class="bash"># ~/.xinitrc - used by `startx` (no display manager): runs the session script instead of a window manager
+exec /usr/local/bin/my-pkdesktop-session</code></pre>
+
+<h2>What the system gives you before your script runs</h2>
+<table>
+<tr><th>Provided by</th><th>What</th><th>Why it matters to a desktop</th></tr>
+<tr><td>PAM and <code>systemd-logind</code></td><td>a login session with a seat, a user runtime directory <code>/run/user/UID</code> (<code>XDG_RUNTIME_DIR</code>)</td><td>the host's socket lives in this directory; permissions to suspend, power off and mount disks are granted to the "active session" on your seat</td></tr>
+<tr><td>the display manager</td><td>the X server, <code>DISPLAY</code>, <code>XAUTHORITY</code></td><td>programs need these to connect to the screen</td></tr>
+<tr><td><code>dbus-user-session</code></td><td>a D-Bus session bus (<code>DBUS_SESSION_BUS_ADDRESS</code>)</td><td>see part 2 of the script</td></tr>
+<tr><td>your script</td><td>everything else: <code>XDG_CURRENT_DESKTOP</code>, the compositor, the desktop itself</td><td>this is what makes it <em>your</em> desktop environment</td></tr>
+</table>
+<p>One more thing the desktop does for you: at start-up the session module runs <code>dbus-update-activation-environment --systemd</code> with <code>DISPLAY</code>, <code>XAUTHORITY</code>, <code>XDG_CURRENT_DESKTOP</code>, <code>XDG_SESSION_DESKTOP</code> and <code>LANG</code>. Programs that the system starts on demand over D-Bus (portals, many background services) do not inherit your shell's environment; this copies the important variables to where they look for them.</p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li><code>nested-desktop</code> runs your script and the log ends with exit code 0 after <em>End session</em>.</li>
+<li>"My PKDesktop" shows up at the login screen (or <code>startx</code> works from a text console).</li>
+<li>You can say what would happen if line 9 ran <code>java</code> in the background (immediate logout), and where to look when a login fails (<code>session.log</code>).</li>
+</ul>
+<div class="pager"><a href="setup.html">← Workshop</a><a href="customizing.html">Customizing →</a></div>
+</main>
+</div>
+</body>
+</html>

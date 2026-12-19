@@ -1,0 +1,50 @@
+<!--meta
+title: Other programs' windows
+nav: Windows
+lead: PKHost is also an X11 window manager – and it is controlled from Java.
+-->
+<p>When no other window manager is running, the host takes care of other programs' windows (xterm, firefox…): frames, focus, workspaces, hotkeys.
+The policy is in Java, the host carries it out. (There is no Wayland session; the host is an X11 window manager.)</p>
+
+<h2>1. Rules in a file: <code>spec/windows.xml</code></h2>
+<pre><code class="xml">&lt;pkdesktop-windows version=&quot;1&quot;&gt;
+  &lt;rule type=&quot;dialog&quot; place=&quot;center&quot;/&gt;
+  &lt;rule class=&quot;xterm&quot; place=&quot;top_left&quot; width=&quot;800&quot; height=&quot;500&quot;/&gt;
+  &lt;rule class=&quot;firefox&quot; state=&quot;maximized&quot;/&gt;
+  &lt;rule title_contains=&quot;Confirm&quot; place=&quot;center&quot; taskbar=&quot;false&quot;/&gt;
+&lt;/pkdesktop-windows&gt;</code></pre>
+<p>Conditions: <code>class</code> (WM_CLASS), <code>title_contains</code>, <code>type</code> (<code>normal|dialog|splash|notification</code>). Actions: <code>place</code>
+(<code>cascade|center|client|top_left|top_right|bottom_left|bottom_right</code>), <code>x</code>+<code>y</code>, <code>width</code>+<code>height</code>, <code>state</code>
+(<code>normal|maximized|minimized|fullscreen</code>), <code>decorated</code>, <code>taskbar</code>. The rules are read from top to bottom, and each property
+is decided by the <em>first</em> matching rule that sets it.</p>
+<p>In code: <code>host.wm().setRules(List.of(WmRule.match().windowClass("xterm").place("top_left").size(800,500).toMap()))</code>.</p>
+
+<h2>2. Hotkeys and workspaces: <code>spec/keys.xml</code></h2>
+<p>Example: <code>&lt;key combo="Super+1" action="workspace" arg="0"/&gt;</code>. Actions: <code>workspace N</code>, <code>next_workspace</code>, <code>prev_workspace</code>,
+<code>move_to_workspace N</code>, <code>close</code>, <code>maximize</code>, <code>minimize</code>, <code>cycle</code>, <code>layout_next</code>, <code>layout NAME</code>
+(<code>float|grid|main_stack</code>) and <code>launch COMMAND</code>. The session mode's own keys are in the file <code>spec/keys-session.xml</code>
+(the custom action <code>session</code> does things such as the power menu).</p>
+
+<h2>3. Your own window policy in Java</h2>
+<p>The established pattern: subscribe to window events, decide the layout yourself, command the host. <code>TilingDemo</code> puts all ordinary windows into a grid:</p>
+<pre><code class="java">HostWm wm = host.wm();
+wm.setRules( List.of( WmRule.match().windowType( &quot;dialog&quot; ).place( &quot;center&quot; ).toMap() ) );
+
+wm.onWindowAdded( w -&gt; { if (w.type().equals( &quot;normal&quot; )) order.add( w.xid() ); arrange(); } );
+wm.onWindowRemoved( xid -&gt; { order.remove( xid ); arrange(); } );
+wm.onAreaChanged( a -&gt; arrange() );          // the desktop area changed (taskbar, monitor)
+wm.subscribe();
+
+void arrange() {
+    List&lt;HostWm.Rect&gt; cells = WmLayouts.grid( order.size(), wm.area() );
+    for (int i = 0; i &lt; order.size(); i++)
+        wm.placeOuter( wm.window( order.get( i ) ), cells.get( i ) );   // takes the frame size into account
+}</code></pre>
+<table>
+<tr><th>Command</th><th>Effect</th></tr>
+<tr><td><code>moveResize(xid, x, y, w, h)</code> / <code>placeOuter(window, Rect)</code></td><td>Places a window (<code>placeOuter</code> accounts for the frame)</td></tr>
+<tr><td><code>setState(xid, "maximized")</code>, <code>activate</code>, <code>close</code></td><td>State, focus, close request</td></tr>
+<tr><td><code>switchWorkspace</code>, <code>moveToWorkspace</code>, <code>setWorkspaces</code></td><td>Workspaces</td></tr>
+<tr><td><code>setKeys(Map)</code> + <code>onKey(id -> …)</code></td><td>Your own global hotkeys</td></tr>
+</table>
+<div class="note tip">The window's <code>WM_NORMAL_HINTS</code> (size limits), fullscreen (taskbar hidden), edge snapping, panels (struts), the system tray and multi-monitor support are handled by the host itself – you do not need to touch them.</div>

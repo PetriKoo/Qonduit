@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  PKDesktopin valikot (PKHost-isännän päällä). Muoto: spec/host-protocol.md luku 10.
+  Käynnistä-valikko: header (otsikko), separator, item (id = tapahtuma moduulille; action="shutdown" = isäntä sammuttaa),
+  submenu (label + sisäkkäiset kohdat) ja launchers (moduulit tiedostoista ~/.config/pkhost/modules/*.json).
+  session="required": kohta näkyy vain kirjautuneelle; {user} korvataan käyttäjän tunnuksella.
+  Työpöydän tyhjän kohdan valikko (desktop-menu): omat kohdat luontikohtien jälkeen (id tulee moduulille).
+-->
+<pkdesktop-menus version="1">
+  <start-menu>
+    <header label="{user}" session="required"/>
+    <separator session="required"/>
+    <launchers/>
+    <separator/>
+    <item id="logout" label="Kirjaudu ulos" session="required"/>
+    <item action="shutdown" label="Sammuta"/>
+  </start-menu>
+  <desktop-menu>
+    <item id="arrange:name" label="Järjestä nimen mukaan"/>
+    <item id="arrange:type" label="Järjestä tyypin mukaan"/>
+    <item id="arrange:auto" label="Automaattinen asettelu"/>
+    <separator/>
+    <item id="zoom:in" label="Suurenna ikonit"/>
+    <item id="zoom:out" label="Pienennä ikonit"/>
+    <item id="zoom:reset" label="Oletuskoko"/>
+  </desktop-menu>
+</pkdesktop-menus>

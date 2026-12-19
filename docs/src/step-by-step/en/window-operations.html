@@ -1,0 +1,125 @@
+<!--meta
+title: Everything you can do with a window
+nav: Window operations
+lead: Maximize, minimize, move, resize, close, force close, keep on top - what each one means to X11, how PKDesktop does it, and which ones you build yourself.
+markup: fences
+-->
+<p>This chapter is the reference for window operations. For each one you get the user's way (mouse, keys, menu), the way it works inside, and an experiment you can run from a terminal. The experiments use <code>wmctrl</code>, which sends the same standard requests that real programs send, so they show you what is really going on.</p>
+<p>Open the nested desktop and a probe window first. (Display <code>:2</code> is the default of <code>nested-desktop</code>.)</p>
+```bash
+export DISPLAY=:2          # only in this terminal
+xterm -T probe &
+```
+
+<h2>The map</h2>
+<table>
+<tr><th>Operation</th><th>Mouse / keyboard</th><th>Window menu (chapter 7)</th><th>Built in or yours?</th></tr>
+<tr><td>Maximize / restore</td><td>title bar button, double-click title bar, <kbd>Super</kbd>+<kbd>Up</kbd>, drag to the top edge</td><td>yes</td><td>built in</td></tr>
+<tr><td>Minimize</td><td>title bar button, <kbd>Super</kbd>+<kbd>Down</kbd>, click the active window's taskbar button</td><td>yes</td><td>built in</td></tr>
+<tr><td>Restore from minimized</td><td>click its taskbar button</td><td>yes</td><td>built in</td></tr>
+<tr><td>Move</td><td>drag the title bar, snap to screen edges</td><td><strong>Move</strong> (arrow keys)</td><td>drag built in; <strong>keyboard mode you write</strong></td></tr>
+<tr><td>Resize</td><td>drag borders and corners</td><td><strong>Resize</strong> (arrow keys)</td><td>drag built in; <strong>keyboard mode you write</strong></td></tr>
+<tr><td>Close</td><td>title bar ✕, <kbd>Super</kbd>+<kbd>q</kbd></td><td>yes</td><td>built in</td></tr>
+<tr><td><strong>Force close</strong></td><td>-</td><td><strong>Force close</strong></td><td>host mechanism built in; <strong>menu entry you write</strong></td></tr>
+<tr><td><strong>Keep on top</strong></td><td>programs can ask for it</td><td><strong>Always on top</strong> (check mark)</td><td>host mechanism built in; <strong>menu entry you write</strong></td></tr>
+<tr><td>All workspaces / send to workspace</td><td><kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>…</td><td><strong>On all workspaces</strong>, <strong>Move to workspace</strong></td><td>keys built in; <strong>menu entries you write</strong></td></tr>
+<tr><td>Snap to the left or right half</td><td>drag to a side edge</td><td>yes</td><td>drag built in; <strong>menu entry you write</strong></td></tr>
+<tr><td>Fullscreen</td><td>the program's own key (F11 in browsers)</td><td>-</td><td>built in (programs ask for it)</td></tr>
+</table>
+<p>The right-click menu on a taskbar button and on a title bar is the one thing you must write (in Java, in the next chapter). Without it the host shows a minimal menu (Minimize, Maximize, Always on top, Close), so the mouse already works while you build the rest.</p>
+
+<h2>How a request reaches the window manager</h2>
+<p>A program cannot maximize itself or order the window manager around by calling a function: they are different processes. They talk by X11 <em>client messages</em> and <em>properties</em>, defined by the ICCCM and EWMH standards:</p>
+```
+  program or script ──ClientMessage "_NET_WM_STATE: add MAXIMIZED"──▶ X server ──▶ window manager
+  window manager    ──sets property _NET_WM_STATE on the window──────────────────▶ the program can read it
+```
+<p>This is why a hotkey, a title bar button, a taskbar menu, <code>wmctrl</code> and a media player's "stay on top" checkbox are all the same thing to the window manager, and why any standards-following panel or tool works with PKHost.</p>
+
+<h2>Maximize and restore</h2>
+<p>Experiment:</p>
+```bash
+wmctrl -r probe -b add,maximized_vert,maximized_horz        # maximize
+wmctrl -l -G | grep probe                                    # the geometry now fills the work area
+wmctrl -r probe -b remove,maximized_vert,maximized_horz     # restore
+```
+<p>Inside: the host remembers the window's normal size and position, resizes the frame to the <em>work area of the monitor the window is on</em> (screen minus the taskbar and any panel's reserved edge) and later restores the remembered geometry. A maximized window cannot be resized by its borders, and the window menu greys out Move and Resize for it; dragging its title bar restores it and moves it, as on most desktops.</p>
+
+<h2>Minimize and restore</h2>
+<p>A minimized ("iconified") window is hidden but still exists; its taskbar button stays so you can bring it back. Programs ask for it with the <code>WM_CHANGE_STATE</code> message; the title bar button and <kbd>Super</kbd>+<kbd>Down</kbd> do the same. Clicking the taskbar button of a <em>minimized</em> window restores and activates it, of the <em>active</em> window minimizes it, of any other window raises it. <kbd>Alt</kbd>+<kbd>Tab</kbd> skips minimized windows.</p>
+::: why
+Why does clicking a button do three different things? It is the convention every taskbar since Windows 95 follows, and it means one control is enough to find, show and hide any window.
+:::
+
+<h2>Close - and why "force close" is a different thing</h2>
+<p>There are two very different ways to end a window, and the whole difference is whether the program gets to say no.</p>
+<table>
+<tr><th></th><th>Close</th><th>Force close</th></tr>
+<tr><td>Request</td><td><code>WM_DELETE_WINDOW</code> message ("please close")</td><td><code>XKillClient</code>, then <code>SIGKILL</code> if the process is still alive</td></tr>
+<tr><td>The program</td><td>receives the request and decides: it may ask "Save changes?", or ignore it</td><td>has no say: its connection to the screen is cut</td></tr>
+<tr><td>Unsaved work</td><td>can be saved</td><td><strong>lost</strong></td></tr>
+<tr><td>Use it when</td><td>always, first</td><td>the program is frozen and Close does nothing</td></tr>
+</table>
+<p>How the host closes: if the program lists <code>WM_DELETE_WINDOW</code> among its <code>WM_PROTOCOLS</code> (almost every program does), the host sends it. A program that does not support it cannot be asked politely, so the host disconnects it. Experiment:</p>
+```bash
+wmctrl -c probe          # polite close: the xterm exits
+```
+<p>How the host force-closes (<code>task_command</code> with <code>kill</code>), step by step:</p>
+<ol>
+<li><code>XKillClient</code> tells the X server to close the program's connection and destroy all of its windows. Most programs then exit by themselves.</li>
+<li>The host read the program's process ID from the <code>_NET_WM_PID</code> property and the machine name from <code>WM_CLIENT_MACHINE</code>. If the process is still alive <strong>1.5 seconds</strong> later (a frozen program may keep running without a display), the host sends it <code>SIGKILL</code>.</li>
+<li>The process is only touched when the window comes from <em>this</em> computer (the machine name matches), the PID is sensible (more than 1), and it is neither the host itself nor its parent. A program on another machine showing its windows here is disconnected but its remote process is never touched.</li>
+</ol>
+::: why
+Why the 1.5 seconds? A healthy program often exits on its own within milliseconds after losing the display and should be allowed to; waiting avoids killing a process that was already dying. Why check the PID at all? <code>_NET_WM_PID</code> is a property the program sets itself, so a faulty or malicious one could name any process; limiting the kill to your own local processes (a normal user cannot kill other users' processes) and excluding the desktop itself keeps this feature from being a way to kill the desktop.
+:::
+::: warn
+PKDesktop does not (yet) detect "not responding" programs the way Openbox does with <code>_NET_WM_PING</code>. Force close is always the user's choice, which is why the menu in chapter 7 asks for confirmation.
+:::
+
+<h2>Move and resize</h2>
+<p>Dragging is handled entirely by the frame. Moving the title bar sends the movement to the host; releasing at a screen edge snaps (left/right half, top = maximize). Resizing uses the frame's border: 6 pixels around each edge, with the cursor changing shape. The host respects what the program declared in <code>WM_NORMAL_HINTS</code>: minimum and maximum size, and the <em>resize increment</em> - a terminal resizes in whole character cells, which is why the keyboard resize in chapter 7 changes the size in jumps of about one character.</p>
+<p>Moving and resizing from the keyboard (what Openbox's "Move" and "Resize" menu items do) needs two parts: the host can move and resize a window on command (<code>move_by</code>, <code>resize_by</code>), and a mode that catches the arrow keys while it lasts. The second part is policy, so it is written in Java (chapter 7). Moving is clamped so that a window can never be pushed completely off the screen: its title bar stays reachable.</p>
+
+<h2>Keep on top (always on top)</h2>
+<p>Normally the window you activated is in front. An "always on top" window stays in front of ordinary windows even when another window is activated, until you turn the setting off. Experiment:</p>
+```bash
+xterm -T other &
+wmctrl -r probe -b add,above        # probe is now always on top
+wmctrl -a other                     # activate the other window ... probe still stays in front of it
+xprop -name probe _NET_WM_STATE     # shows _NET_WM_STATE_ABOVE
+wmctrl -r probe -b remove,above
+```
+<p>Inside: every window has a frame, and the host keeps a flag on the frame. Each time a window is raised the host raises all the flagged frames again, in order, so they end up above the rest. The <strong>taskbar stays above them</strong> (it must always be reachable), and the flag is published as <code>_NET_WM_STATE_ABOVE</code> so the program can see it. The setting is per window and is not remembered when the window closes.</p>
+::: why
+Why can a program ask for this itself? A video player or a sticky-notes program wants it without the user doing anything; EWMH lets any program request <code>_NET_WM_STATE_ABOVE</code> and the window manager decides whether to grant it. PKHost grants it, which is what <code>wmctrl</code> did above.
+:::
+
+<h2>Workspaces and "on all workspaces"</h2>
+<p>Every window belongs to exactly one workspace (number 0 and up) or to all of them (-1). Windows of other workspaces are hidden, not destroyed. Experiment:</p>
+```bash
+wmctrl -r probe -t 1        # move probe to workspace 2 (index 1): it disappears
+wmctrl -s 1                 # switch to workspace 2: it is there
+xdotool set_desktop_for_window $(xdotool search --name probe | head -1) -1   # on all workspaces (-1)
+wmctrl -s 0
+```
+<p>The hotkeys <kbd>Super</kbd>+<kbd>1</kbd>…<kbd>4</kbd> and <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>…<kbd>4</kbd> do the same. "On all workspaces" and "Move to workspace" in the menu apply to other programs' windows only: PKDesktop's own windows (dialogs, the folder windows of the desktop) have no workspace.</p>
+
+<h2>Fullscreen</h2>
+<p>A browser's F11 or a video player's fullscreen is a program request (<code>_NET_WM_STATE_FULLSCREEN</code>). The host hides the frame, covers the whole monitor and hides the taskbar for as long as that window is active; switching to another window brings the taskbar back. Experiment: <code>wmctrl -r probe -b add,fullscreen</code>, and <code>remove,fullscreen</code> to undo.</p>
+
+<h2>What is deliberately different from Openbox</h2>
+<ul>
+<li>No <strong>shade</strong> (rolling a window up into its title bar) and no "always on bottom" or "toggle decorations" menu items.</li>
+<li>No <kbd>Alt</kbd>+drag to move or <kbd>Alt</kbd>+right-drag to resize from anywhere in the window.</li>
+<li><kbd>Alt</kbd>+<kbd>Tab</kbd> has no popup list and cycles in opening order.</li>
+<li>No automatic "not responding" detection.</li>
+</ul>
+<p>They are listed again with possible solutions in chapter 14. None of them is needed for the operations this chapter lists.</p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>You maximized, restored, put on top, moved between workspaces and closed the probe window with <code>wmctrl</code> and saw the effect.</li>
+<li>You can explain to someone why Close can save your work and Force close cannot, and what the host checks before it kills a process.</li>
+<li>You know which two operations need Java code to be reachable from a menu (and that the mouse already has a minimal version).</li>
+</ul>

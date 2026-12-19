@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Näin laajennat PKDesktopia – PKDesktop-opas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Valikko">Valikko</button>
+<a class="brand" href="index.html">PKDesktop-opas</a>
+<div class="links"><a class="item cur" href="index.html"><span>·</span>Alku</a><a class="item" href="arkkitehtuuri.html"><span>1</span>Arkkitehtuuri</a><a class="item" href="ymparisto.html"><span>2</span>Ympäristö</a><a class="item" href="ensimmainen-moduuli.html"><span>3</span>Ensimmäinen moduuli</a><a class="item" href="olio-tyopoyta.html"><span>4</span>Oliotyöpöytä</a><a class="item" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item" href="valikot-teema.html"><span>7</span>Valikot &amp; teema</a><a class="item" href="ikkunat.html"><span>8</span>Ikkunat</a><a class="item" href="tehtavapalkki.html"><span>9</span>Tehtäväpalkin valikko</a><a class="item" href="testaus.html"><span>10</span>Testaus</a><a class="item" href="reseptit.html"><span>11</span>Reseptit</a></div>
+</nav>
+<main>
+<h1>Näin laajennat PKDesktopia</h1>
+<p class="lead">Käytännön opas: miten työpöytään lisätään uusia ominaisuuksia kirjoittamalla Javaa.</p>
+<p>PKDesktop on jaettu kahteen osaan, ja koko oppaan ydinajatus on tämä:</p>
+<div class="two">
+<div class="card"><h3>Isäntä (C++/Qt)</h3><p>Piirtää ja siirtelee. Se on <strong>tyhmä</strong>: näyttää vain sen, mitä Unix-socketin yli tulee. Sinun ei tarvitse koskea siihen.</p></div>
+<div class="card"><h3>Moduuli (Java)</h3><p>Omistaa <strong>tiedot, säännöt, tekstit, valikot ja jopa ulkoasun (QML)</strong>. Uusi ominaisuus = uusi tai muokattu Java-koodi ja/tai määrittelytiedosto.</p></div>
+</div>
+<h2>Mitä oppaassa opit</h2>
+<ol class="toc">
+<li><a href="arkkitehtuuri.html">Arkkitehtuuri</a> – mikä on missäkin ja mistä aloittaa</li>
+<li><a href="ymparisto.html">Kehitysympäristö</a> – rakennus, käynnistys ja turvallinen testaus</li>
+<li><a href="ensimmainen-moduuli.html">Ensimmäinen moduuli</a> – ikkuna, painike ja tapahtumat</li>
+<li><a href="olio-tyopoyta.html">Oliotyöpöytä</a> – ikonit, säiliöt, raahaus ja pudotus Javalla</li>
+<li><a href="types-xml.html">Uusi tyyppi tiedostolla</a> – ominaisuus ilman koodia (<code>types.xml</code>)</li>
+<li><a href="qml.html">QML-ulkoasu</a> – oma näkymä, jossa logiikka pysyy Javassa</li>
+<li><a href="valikot-teema.html">Valikot, teema ja tekstit</a></li>
+<li><a href="ikkunat.html">Muiden ohjelmien ikkunat</a> – ikkunanhallinta, säännöt, pikanäppäimet</li>
+<li><a href="tehtavapalkki.html">Tehtäväpalkin ikkunavalikko</a> – oikea painike: sulje, pienennä, suurenna, siirrä</li>
+<li><a href="testaus.html">Testaus</a> – testin kirjoittaminen ja ajaminen</li>
+<li><a href="reseptit.html">Reseptit ja muistilista</a> – valmiita työnkulkuja</li>
+</ol>
+<div class="note tip"><strong>Nopea reitti:</strong> jos haluat vain uuden oliotyypin, lue vain <a href='types-xml.html'>sivu 5</a>. Jos haluat uuden ikkunan tai työkalun, aloita <a href='ensimmainen-moduuli.html'>sivulta 3</a>.</div>
+<div class="pager"><span></span><a href="arkkitehtuuri.html">Arkkitehtuuri →</a></div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muiden ohjelmien ikkunat – PKDesktop-opas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Valikko">Valikko</button>
+<a class="brand" href="index.html">PKDesktop-opas</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Alku</a><a class="item" href="arkkitehtuuri.html"><span>1</span>Arkkitehtuuri</a><a class="item" href="ymparisto.html"><span>2</span>Ympäristö</a><a class="item" href="ensimmainen-moduuli.html"><span>3</span>Ensimmäinen moduuli</a><a class="item" href="olio-tyopoyta.html"><span>4</span>Oliotyöpöytä</a><a class="item" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item" href="valikot-teema.html"><span>7</span>Valikot &amp; teema</a><a class="item cur" href="ikkunat.html"><span>8</span>Ikkunat</a><a class="item" href="tehtavapalkki.html"><span>9</span>Tehtäväpalkin valikko</a><a class="item" href="testaus.html"><span>10</span>Testaus</a><a class="item" href="reseptit.html"><span>11</span>Reseptit</a></div>
+</nav>
+<main>
+<h1>Muiden ohjelmien ikkunat</h1>
+<p class="lead">PKHost on myös X11-ikkunanhallinta – ja sitä ohjataan Javasta.</p>
+<p>Kun mikään muu ikkunanhallinta ei ole käynnissä, isäntä hoitaa muiden ohjelmien (xterm, firefox…) ikkunat: kehykset, kohdistus, työtilat, pikanäppäimet.
+Politiikka on Javassa, isäntä toteuttaa. (Wayland-istuntoa ei ole; isäntä on X11-ikkunanhallinta.)</p>
+
+<h2>1. Säännöt tiedostolla: <code>spec/windows.xml</code></h2>
+<pre><code class="xml">&lt;pkdesktop-windows version=&quot;1&quot;&gt;
+  &lt;rule type=&quot;dialog&quot; place=&quot;center&quot;/&gt;
+  &lt;rule class=&quot;xterm&quot; place=&quot;top_left&quot; width=&quot;800&quot; height=&quot;500&quot;/&gt;
+  &lt;rule class=&quot;firefox&quot; state=&quot;maximized&quot;/&gt;
+  &lt;rule title_contains=&quot;Vahvista&quot; place=&quot;center&quot; taskbar=&quot;false&quot;/&gt;
+&lt;/pkdesktop-windows&gt;</code></pre>
+<p>Ehdot: <code>class</code> (WM_CLASS), <code>title_contains</code>, <code>type</code> (<code>normal|dialog|splash|notification</code>). Toimet: <code>place</code>
+(<code>cascade|center|client|top_left|top_right|bottom_left|bottom_right</code>), <code>x</code>+<code>y</code>, <code>width</code>+<code>height</code>, <code>state</code>
+(<code>normal|maximized|minimized|fullscreen</code>), <code>decorated</code>, <code>taskbar</code>. Säännöt luetaan ylhäältä alas, ja jokaisen ominaisuuden
+määrää <em>ensimmäinen</em> sitä asettava osuva sääntö.</p>
+<p>Koodilla: <code>host.wm().setRules(List.of(WmRule.match().windowClass("xterm").place("top_left").size(800,500).toMap()))</code>.</p>
+
+<h2>2. Pikanäppäimet ja työtilat: <code>spec/keys.xml</code></h2>
+<p>Esimerkki: <code>&lt;key combo="Super+1" action="workspace" arg="0"/&gt;</code>. Toiminnot: <code>workspace N</code>, <code>next_workspace</code>, <code>prev_workspace</code>,
+<code>move_to_workspace N</code>, <code>close</code>, <code>maximize</code>, <code>minimize</code>, <code>cycle</code>, <code>layout_next</code>, <code>layout NAME</code>
+(<code>float|grid|main_stack</code>) ja <code>launch KOMENTO</code>. Istuntotilan omat näppäimet ovat tiedostossa <code>spec/keys-session.xml</code>
+(oma toiminto <code>session</code> tekee asioita kuten virtavalikko).</p>
+
+<h2>3. Oma ikkunapolitiikka Javalla</h2>
+<p>Vakiintunut kuvio: tilaa ikkunatapahtumat, päätä asettelu itse, käske isäntää. <code>TilingDemo</code> ruudukkoon asettaa kaikki tavalliset ikkunat:</p>
+<pre><code class="java">HostWm wm = host.wm();
+wm.setRules( List.of( WmRule.match().windowType( &quot;dialog&quot; ).place( &quot;center&quot; ).toMap() ) );
+
+wm.onWindowAdded( w -&gt; { if (w.type().equals( &quot;normal&quot; )) order.add( w.xid() ); arrange(); } );
+wm.onWindowRemoved( xid -&gt; { order.remove( xid ); arrange(); } );
+wm.onAreaChanged( a -&gt; arrange() );          // työpöytäalue muuttui (tehtäväpalkki, monitori)
+wm.subscribe();
+
+void arrange() {
+    List&lt;HostWm.Rect&gt; solut = WmLayouts.grid( order.size(), wm.area() );
+    for (int i = 0; i &lt; order.size(); i++)
+        wm.placeOuter( wm.window( order.get( i ) ), solut.get( i ) );   // huomioi kehyksen koon
+}</code></pre>
+<table>
+<tr><th>Komento</th><th>Vaikutus</th></tr>
+<tr><td><code>moveResize(xid, x, y, w, h)</code> / <code>placeOuter(ikkuna, Rect)</code></td><td>Sijoittaa ikkunan (<code>placeOuter</code> laskee kehyksen mukaan)</td></tr>
+<tr><td><code>setState(xid, "maximized")</code>, <code>activate</code>, <code>close</code></td><td>Tila, kohdistus, sulkupyyntö</td></tr>
+<tr><td><code>switchWorkspace</code>, <code>moveToWorkspace</code>, <code>setWorkspaces</code></td><td>Työtilat</td></tr>
+<tr><td><code>setKeys(Map)</code> + <code>onKey(id -> …)</code></td><td>Omat globaalit pikanäppäimet</td></tr>
+</table>
+<div class="note tip">Ikkunan <code>WM_NORMAL_HINTS</code> (koon rajat), täysruutu (tehtäväpalkki piiloon), reunojen tarttuminen, paneelit (struts), ilmoitusalue (system tray) ja usean monitorin tuki hoitaa isäntä itse – näihin ei tarvitse koskea.</div>
+<div class="pager"><a href="valikot-teema.html">← Valikot &amp; teema</a><a href="tehtavapalkki.html">Tehtäväpalkin valikko →</a></div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!--meta
+title: Testaus
+nav: Testaus
+lead: Jokaiselle ominaisuudelle testi: ilman näyttöä, oikeaa isäntää vasten.
+-->
+<h2>Ajaminen</h2>
+<pre><code class="bash">ant jar                                                      # moduuli- ja käynnistintestit tarvitsevat jarin
+python3 host/tests/run_all.py -j 4 --retries 1               # kaikki isäntä- ja Java-testit yhteenvedolla
+python3 host/tests/run_all.py menus qml                      # vain valitut (nimen osat)
+python3 host/tests/test_hello.py                             # yksittäinen testi</code></pre>
+<p>X11-testit ajetaan aina sarjassa pysyvällä Xephyr-instanssilla <code>:77</code>; muut ajetaan ilman näyttöä. Java-moottorin testit
+(<code>test/pkdesktop</code>: <code>ConformanceTest</code>, <code>UserStoreTest</code>, <code>SessionTest</code>) kuuluvat samaan ajoon.</p>
+
+<h2>Miten testi toimii</h2>
+<p>Testit ovat Python-skriptejä. Ne käynnistävät <strong>oikean isännän</strong> ilman näyttöä (offscreen) valinnalla <code>--allow-debug</code> ja puhuvat sille socketin yli.
+Debug-komennot kurkistavat sisään (<code>debug_state</code>, <code>debug_widgets</code>) ja ohjaavat käyttäjän toimintaa (<code>debug_click</code>, <code>debug_close_window</code>,
+<code>debug_qml_*</code>). Moduuli ajetaan omana Java-prosessinaan.</p>
+<pre><code class="python">#!/usr/bin/env python3
+&quot;&quot;&quot;HelloWorld-esimerkki oikeaa isäntää vasten.&quot;&quot;&quot;
+import os, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(__file__))
+from testlib import ROOT, Client, Results, running_host
+
+R = Results(); check = R.check
+JAR = os.path.join(ROOT, &quot;dist&quot;, &quot;PKDesktop.jar&quot;)
+
+def main():
+    with running_host() as (sock, cache, run):
+        mod = subprocess.Popen([&quot;java&quot;, &quot;-Djava.awt.headless=true&quot;, &quot;-cp&quot;, JAR, &quot;pkhost.demo.HelloWorld&quot;],
+                               env=dict(os.environ, PKHOST_SOCKET=sock))
+        c = Client(sock)
+        me = c.hello(&quot;testi&quot;)[&quot;client_id&quot;]
+        # ... odota ikkunaa debug_state-komennolla, napsauta debug_click:llä,
+        # lue tekstit debug_widgets:llä ja tarkista: check(ehto, &quot;kuvaus&quot;, tieto)</code></pre>
+<p>Kopioi lähtökohdaksi lähin olemassa oleva testi: <code>test_hello.py</code> (ikkuna), <code>test_objects.py</code> (olio-API), <code>test_qml.py</code> (QML),
+<code>test_menus.py</code> (valikot), <code>test_wm.py</code> (ikkunanhallinta), <code>test_session.py</code> (istunto, väliaikainen HOME).
+Apufunktiot ovat <code>host/tests/testlib.py</code>:ssä (kirjautuminen: <code>login_do</code>; dialogit: <code>dialog_answer</code>, <code>dialog_press</code>).</p>
+
+<h2>Mitä testata minkäkin muutoksen jälkeen</h2>
+<table>
+<tr><th>Muutit</th><th>Testi</th></tr>
+<tr><td><code>types.xml</code> / sääntö</td><td>Lisää tapaus <code>spec/conformance.xml</code>:ään, aja Java-testit</td></tr>
+<tr><td>Valikko</td><td><code>test_menus.py</code>, <code>test_contextmenu.py</code></td></tr>
+<tr><td>QML-näkymä</td><td><code>test_qml.py</code> ja kohteen oma (<code>test_iconpane.py</code>, <code>test_frame.py</code>…)</td></tr>
+<tr><td>Raahaus / pudotus</td><td><code>test_dragdrop.py</code>, <code>test_selection.py</code>, <code>test_filedrop.py</code></td></tr>
+<tr><td>Ikkunanhallinta</td><td><code>test_wm.py</code>, <code>test_wmhints.py</code>, <code>test_strut.py</code></td></tr>
+<tr><td>Istuntotila</td><td><code>test_session.py</code>, <code>test_session_monitors.py</code>, Java-puolella <code>SessionTest</code></td></tr>
+</table>
+<div class="note warn"><strong>Testien turvasäännöt:</strong> älä käytä nimipohjaista <code>pkill</code>iä, älä sulje Xephyr <code>:77</code>:ää äläkä aja oikealla näytöllä tai oikeassa <code>~/.pkdesktop</code>:ssa. Testit, jotka ajavat <code>pkdesktop-session</code>in, kirjoittavat <code>~/.cache/pkdesktop/session.log</code>, ellei <code>HOME</code>/<code>XDG_CACHE_HOME</code> ylikirjoiteta.</div>

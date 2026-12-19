@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customize without rebuilding – Build your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Build your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="anatomy.html"><span>1</span>Anatomy</a><a class="item" href="setup.html"><span>2</span>Workshop</a><a class="item" href="session.html"><span>3</span>Session</a><a class="item cur" href="customizing.html"><span>4</span>Customizing</a><a class="item" href="window-manager.html"><span>5</span>Window manager</a><a class="item" href="window-operations.html"><span>6</span>Window operations</a><a class="item" href="window-menu.html"><span>7</span>Window menu</a><a class="item" href="panel.html"><span>8</span>Panel</a><a class="item" href="desktop.html"><span>9</span>Desktop</a><a class="item" href="applications.html"><span>10</span>Applications</a><a class="item" href="services.html"><span>11</span>Services</a><a class="item" href="appearance.html"><span>12</span>Appearance</a><a class="item" href="power.html"><span>13</span>Power</a><a class="item" href="parity.html"><span>14</span>Parity checklist</a><a class="item" href="testing.html"><span>15</span>Testing</a></div>
+</nav>
+<main>
+<h1>Customize without rebuilding</h1>
+<p class="lead">How PKDesktop is configured – which file controls what – and how to change it safely, starting with switching the interface to English.</p>
+<p>A desktop environment is mostly configuration. PKDesktop keeps its configuration in <strong>plain files that you can override one by one</strong>, so you can change almost anything without rebuilding. Understanding this mechanism first saves time in every later chapter.</p>
+
+<h2>How a file is found</h2>
+<p>Whenever the Java side needs a definition file (<code>theme.xml</code>, <code>keys.xml</code>, <code>qml/taskbar.qml</code>…), it looks in this order and uses the first hit:</p>
+<ol>
+<li><strong>your own folder</strong> <code>~/.config/pkdesktop/spec/</code> (or <code>$XDG_CONFIG_HOME/pkdesktop/spec/</code>, or the folder named by the environment variable <code>PKDESKTOP_USER_SPEC</code>)</li>
+<li>the <code>spec/</code> folder <strong>inside the jar</strong></li>
+<li>a <code>spec/</code> folder in the current directory (when you run from a checkout without the jar)</li>
+</ol>
+<p>So a single file in your folder replaces the built-in one; every other file keeps coming from the jar. When your file is used, the session log says so (<code>Käytetään käyttäjän omaa tiedostoa: …</code>).</p>
+<div class="why">This is the same idea as <code>/etc</code> versus <code>~/.config</code> everywhere in Linux: the project ships defaults, you ship differences. It also means your customizations survive updates of the project, and one broken file of yours is easy to find – delete it and the default returns.</div>
+
+<h2>What each file controls</h2>
+<table>
+<tr><th>File (in <code>spec/</code>)</th><th>Controls</th><th>Chapter</th></tr>
+<tr><td><code>keys.xml</code>, <code>keys-session.xml</code></td><td>global hotkeys (workspaces, close, maximize, Alt+Tab, Super+Return…) and the number of workspaces</td><td>5</td></tr>
+<tr><td><code>windows.xml</code></td><td>rules for other programs' windows: where they open, whether they are maximized, whether they appear in the taskbar</td><td>5</td></tr>
+<tr><td><code>theme.xml</code></td><td>colors, sizes, timings, font, wallpaper of the host's own drawing</td><td>12</td></tr>
+<tr><td><code>strings.xml</code>, <code>screens.xml</code></td><td>every text of the interface (and the clock's language and format) – a language pack</td><td>4, 7</td></tr>
+<tr><td><code>qml/taskbar.qml</code></td><td>the look and behaviour of the panel</td><td>8</td></tr>
+<tr><td><code>qml/windowframe.qml</code></td><td>the title bar and frame of every window</td><td>12</td></tr>
+<tr><td><code>qml/startmenu.qml</code>, <code>qml/contextmenu.qml</code></td><td>how the Start menu and right-click menus look</td><td>12</td></tr>
+<tr><td><code>qml/iconpane.qml</code>, <code>qml/wallpaper.qml</code></td><td>how desktop icons and the wallpaper are drawn</td><td>9, 12</td></tr>
+</table>
+<p>Two more places hold settings that are <em>not</em> definition files:</p>
+<ul>
+<li><code>~/.config/pkdesktop/settings.properties</code> – values the desktop remembers: <code>wallpaper</code>, <code>zoom</code> (icon size), <code>tray.hidden</code> and <code>tray.order</code> (system tray), <code>primary.monitor</code>. You can edit it while the desktop is not running; chapter 8 adds <code>panel.launchers</code>.</li>
+<li><code>~/.config/pkdesktop/positions.properties</code> – where each desktop icon was dropped.</li>
+</ul>
+
+<h2>Step 1 – Copy the defaults to your folder</h2>
+<pre><code class="bash">java -jar dist/PKDesktop.jar --init-user-spec
+ls ~/.config/pkdesktop/spec ~/.config/pkdesktop/spec/qml</code></pre>
+<p>This copies the editable files (never overwriting one that exists). From now on, edit the copies. The desktop re-reads them when it starts, not while it runs – restart the session, or, better, test in the workshop:</p>
+<pre><code class="bash">PKDESKTOP_USER_SPEC=$HOME/.config/pkdesktop/spec PKD_DIR=$PWD nested-desktop</code></pre>
+<p>The nested desktop has a temporary home folder, so it would not see your files; the environment variable points it at the real ones. Edit, close the nested window with Ctrl+C, run again.</p>
+
+<h2>Step 2 – Switch the interface to English</h2>
+<p>PKDesktop was written in Finnish, so its texts are Finnish by default: the Start button says <em>Käynnistä</em>, the session entry <em>Lopeta istunto</em>. All texts are data, so a translation is a file copy. The guide ships complete English files with exactly the keys of the originals:</p>
+<pre><code class="bash">cp docs/src/step-by-step/code/spec/strings.en.xml ~/.config/pkdesktop/spec/strings.xml
+cp docs/src/step-by-step/code/spec/screens.en.xml ~/.config/pkdesktop/spec/screens.xml</code></pre>
+<p>Run the nested desktop again: the Start button, the menu categories, the trash, the dialogs and the clock (now <code>Fri 4 Dec 2026</code>) are English.</p>
+<table>
+<tr><th>File</th><th>What it translates</th></tr>
+<tr><td><code>strings.xml</code></td><td>texts the <em>host</em> draws: Start button, window button tooltips, the shutdown question, the clock format of the host (<code>locale</code>, <code>clock.*</code> keys)</td></tr>
+<tr><td><code>screens.xml</code></td><td>texts the <em>Java session</em> uses: Start menu categories, desktop and trash menus, dialogs, power menu, clock language and format of the taskbar (<code>taskbar.locale</code>, <code>taskbar.clock_*</code>)</td></tr>
+</table>
+<div class="why">Texts are split like this because of the "host is dumb" rule: the host owns the few words it draws itself, the Java module owns everything it decides to show. Menu entries that come from installed programs (<code>Firefox</code>, <code>Terminal</code>) are not in these files: they come from the <code>Name[xx]=</code> lines of each program's <code>.desktop</code> file in your language, picked by the <code>LANG</code> environment variable.</div>
+<p>Another language is the same recipe: copy one of the English files, translate the values (never the keys), keep <code>{name}</code> placeholders as they are.</p>
+
+<h2>Step 3 – Make one visible change to see the loop work</h2>
+<p>Open <code>~/.config/pkdesktop/spec/theme.xml</code>. The first section lists colors; change the accent color (used for the active window's underline in the taskbar and for selections):</p>
+<pre><code class="xml">&lt;colors
+    accent=&quot;#E11D48FF&quot;
+    ...</code></pre>
+<p>The format is <code>#RRGGBBAA</code> (red, green, blue, alpha). Save, run the nested desktop, open a window: the active taskbar button has a red-pink underline. Delete the line (or the file) and the blue returns.</p>
+
+<h2>Step 4 – Know which changes need a rebuild</h2>
+<table>
+<tr><th>You changed</th><th>Rebuild?</th><th>Restart?</th></tr>
+<tr><td>any file in <code>~/.config/pkdesktop/spec/</code></td><td>no</td><td>restart the desktop (log out and in, or the nested run)</td></tr>
+<tr><td>a file in the project's <code>spec/</code></td><td><code>ant jar</code> (it goes into the jar)</td><td>yes</td></tr>
+<tr><td>a Java file</td><td><code>ant jar</code></td><td>yes</td></tr>
+<tr><td>C++ in <code>host/</code></td><td><code>ant jar</code> (builds the host too)</td><td>yes</td></tr>
+</table>
+<p>Prefer your own spec folder for everything that is <em>yours</em> (colors, texts, key bindings, QML tweaks) and the project's files only for changes you want to give back to the project.</p>
+
+<h2>Step 5 – Put your configuration under version control</h2>
+<pre><code class="bash">cd ~/.config/pkdesktop
+git init
+git add spec settings.properties
+git commit -m &quot;My PKDesktop configuration&quot;</code></pre>
+<p>A desktop configuration grows over months and a broken experiment is easy to undo with <code>git checkout</code>. <code>positions.properties</code> (icon positions) is better left out.</p>
+
+<h2>Where the Java code looks for things</h2>
+<p>For the Java chapters you will need to find your way in <code>src/pkhost/app/</code>. The short version:</p>
+<table>
+<tr><th>You want to change…</th><th>Start reading in</th></tr>
+<tr><td>what the Start menu contains and what its entries do</td><td><code>SessionModule.refreshStartMenu</code> and <code>menuAction</code></td></tr>
+<tr><td>what a hotkey does</td><td><code>WmPolicy.onKey</code> (built-in actions) and <code>SessionModule.sessionAction</code> (the <code>session</code> action of <code>keys-session.xml</code>)</td></tr>
+<tr><td>what happens with desktop icons, the trash, disks</td><td><code>FolderDesktop</code></td></tr>
+<tr><td>which programs run at login</td><td><code>SessionModule.startAutostart</code>, <code>startServices</code>, <code>SessionTools</code></td></tr>
+<tr><td>how the panel and window frames get their texts and data</td><td><code>ShellUi</code></td></tr>
+</table>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>You have a <code>~/.config/pkdesktop/spec/</code> folder and the nested desktop runs with it.</li>
+<li>The interface is in English and you changed the accent color.</li>
+<li>You can say why a file in your folder wins over the jar's file, and which edits need <code>ant jar</code>.</li>
+</ul>
+<div class="pager"><a href="session.html">← Session</a><a href="window-manager.html">Window manager →</a></div>
+</main>
+</div>
+</body>
+</html>

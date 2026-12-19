@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make it truly yours – Make your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Make your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="design.html"><span>1</span>Design first</a><a class="item" href="hello.html"><span>2</span>1 Hello</a><a class="item" href="bar.html"><span>3</span>2 The bar</a><a class="item" href="activities.html"><span>4</span>3 Activities</a><a class="item" href="palette.html"><span>5</span>4 Palette</a><a class="item" href="cards.html"><span>6</span>5 Cards</a><a class="item" href="character.html"><span>7</span>6 Character</a><a class="item" href="session.html"><span>8</span>7 Session</a><a class="item cur" href="next.html"><span>9</span>Next: your idea</a><a class="item" href="reference.html"><span>10</span>Reference</a></div>
+</nav>
+<main>
+<h1>Make it truly yours</h1>
+<p class="lead">A method for turning your own idea of a desktop into code, a map from ideas to mechanisms and their cost, how to add what the host cannot do yet, and how to keep a desktop working.</p>
+<p>Studio was an example. What you built is not the point; what you learned is: a way to make a desktop out of an idea. This chapter writes that way down so that you can use it on your own.</p>
+
+<h2>The method in six steps</h2>
+<ol class="steps">
+<li><strong>Write the sentences.</strong> For windows, panel, starting things, surface and session: what is different about <em>yours</em>, and why. (Chapter "Designing a desktop".) If you have no reason, you have no feature.</li>
+<li><strong>Find the nearest mechanism.</strong> For each sentence ask: what does the host already do that is close? Activities were workspaces; the palette was a full-screen view with a text box; cards were desktop objects. The cheapest feature is a mechanism with a new name.</li>
+<li><strong>Split it: data, decision, drawing.</strong> What are the facts (a list of activities)? What decides (Java)? What draws (QML, or a host component)? Facts and decisions in Java; drawing in QML; a QML file never contains a rule.</li>
+<li><strong>Build the smallest running version.</strong> A stage, not a feature list. Something you can run, press and break within an hour.</li>
+<li><strong>Write the test while you remember what it should do.</strong> The stage tests of this guide are 50 to 150 lines each, and the harness (<code>harness.py</code>) is the same for all of them.</li>
+<li><strong>Use it for a week.</strong> A desktop is judged by daily life, not by a demo. The list of what annoys you becomes the next stages.</li>
+</ol>
+
+<h2>From ideas to mechanisms</h2>
+<p>A table to copy ideas from. The left column is a feature; the middle is which mechanism of PKHost it builds on; the right is the honest effort.</p>
+<table>
+<tr><th>Idea</th><th>Built on</th><th>Effort</th></tr>
+<tr><td>Windows open in the right activity by program ("browsers in Home")</td><td><code>HostWm.setRules</code> with <code>WmRule.workspace</code></td><td>an hour</td></tr>
+<tr><td>Tiling inside an activity (windows never overlap)</td><td><code>wm.windows()</code>, <code>WmLayouts.grid / mainStack</code>, <code>wm.placeOuter</code>; see <code>TilingDemo</code></td><td>an afternoon</td></tr>
+<tr><td>A different wallpaper picture per activity</td><td><code>setTheme</code> with <code>wallpaper</code> type image</td><td>an hour</td></tr>
+<tr><td>A focus mode that hides the bar</td><td>theme flags <code>taskbar_visible</code> (<code>setTheme</code>), or an empty bar QML</td><td>an hour</td></tr>
+<tr><td>A bar that shows the time spent in an activity</td><td>data to the bar QML; <code>onWorkspaceChanged</code> timestamps</td><td>an afternoon</td></tr>
+<tr><td>An activity per monitor</td><td><code>desk.onMonitors</code>, <code>setMonitorDesktop</code>, workspaces</td><td>a day</td></tr>
+<tr><td>Notes that sync between machines</td><td>the card file in a synced folder; reload on change</td><td>an afternoon</td></tr>
+<tr><td>Natural-language palette ("remind me tomorrow")</td><td>a new result kind in <code>Palette.collect</code></td><td>a day, mostly the language part</td></tr>
+<tr><td>Notifications grouped by activity</td><td>a notification daemon of your own on D-Bus (<code>org.freedesktop.Notifications</code>) written in Java</td><td>a few days: a D-Bus service, not a desktop feature</td></tr>
+<tr><td>A window state that does not exist yet ("always on bottom", "shade")</td><td>the host's window manager (C++)</td><td>a host change: see below</td></tr>
+<tr><td>A completely different drawing model (3D, a zoomable canvas)</td><td>QML <code>Canvas</code>, <code>Shapes</code>, a QML-drawn desktop view</td><td>a project</td></tr>
+</table>
+
+<h2>When the host cannot do it: adding a mechanism</h2>
+<p>Sooner or later your idea needs something the host does not offer. Two cases in this very guide show the procedure:</p>
+<table>
+<tr><th>Case</th><th>The missing mechanism</th><th>What was added</th></tr>
+<tr><td>"always on top" in the window menu</td><td>a window flag that keeps frames above the others</td><td>a protocol command (<code>task_command above</code>), a flag on the frame, a re-raise rule, <code>_NET_WM_STATE_ABOVE</code> for programs</td></tr>
+<tr><td>the palette must receive typing</td><td>a full-screen view did not take the keyboard</td><td>focus moves to the view when it opens and returns when it closes</td></tr>
+</table>
+<p>The order of work is always the same, and the order is what makes it safe:</p>
+<ol class="steps">
+<li><strong>Write the protocol first.</strong> Add the message to <code>spec/host-protocol.md</code>: name, fields, errors, what it does, what it must <em>not</em> do. If you cannot describe it in a paragraph, the mechanism is not ready.</li>
+<li><strong>Write the test next.</strong> A test in <code>host/tests/</code> that uses the debug commands (<code>--allow-debug</code>) or, for the window manager, a real <code>xterm</code> in the persistent Xephyr display. It fails: that is the point.</li>
+<li><strong>Then the C++.</strong> The host's files are short and named after their job (<code>ShellTaskMenu.cpp</code>, <code>WindowManagerApi.cpp</code>); a new mechanism is rarely more than 50 lines.</li>
+<li><strong>Last the Java.</strong> The client library (<code>HostUi</code>, <code>HostWm</code>, <code>DesktopApi</code>) gets a method that sends the message, and your module uses it.</li>
+</ol>
+<div class="why"><strong>Why that order?</strong> Because the protocol document is the contract between two programs written in two languages, and a contract written <em>after</em> the code records what the code happens to do, including its accidents. A test written before the C++ tells you when you are done. And Java last, because the Java is the part you can change daily; the host should change only when the mechanism really is missing.</div>
+<p>Remember the rule of the host: it provides a mechanism and never a decision. "Keep this frame above the others" is a mechanism; "which windows should be above" is a decision that stays in Java.</p>
+
+<h2>Testing a desktop</h2>
+<p>A desktop is the program you can least afford to break, because it is the program you use to repair the others. Three habits:</p>
+<ul>
+<li><strong>Every stage has a test that presses real keys</strong> in a nested X server with a temporary home. A test that only calls methods does not find "the key is grabbed by another program" or "the window did not hide".</li>
+<li><strong>Wait for conditions, never sleep a fixed time.</strong> Everything in a desktop is asynchronous: events cross a socket and a thread. The harness's <code>wait_for</code> polls until the thing is true and fails with a message after a timeout.</li>
+<li><strong>Look for ordering assumptions.</strong> Two programs started together may map their windows in either order; the test that assumed "row 0" failed one time in ten. Find things by title, never by position.</li>
+</ul>
+<p>Run <code>python3 docs/check_making.py --test</code> after every change to a stage's files, and <code>python3 host/tests/run_all.py -j 4 --retries 1</code> after every change in the host.</p>
+
+<h2>Keeping it honest</h2>
+<ul>
+<li><strong>Do not trust a feature you cannot test.</strong> If a part of Studio has no check, write the check the first time it breaks.</li>
+<li><strong>Keep a second session installed.</strong> Until you have lived in Studio for a month, the login screen's session chooser is your undo button.</li>
+<li><strong>Read the host's log.</strong> The most common bug of a new desktop is a malformed command, and the host tells you every time - if you print <code>onError</code>.</li>
+<li><strong>Do not copy the usual answer.</strong> The usual answer exists, and it is the one that every other desktop has. You are making this one because you have a different idea.</li>
+</ul>
+<div class="pager"><a href="session.html">← 7 Session</a><a href="reference.html">Reference →</a></div>
+</main>
+</div>
+</body>
+</html>

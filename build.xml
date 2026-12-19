@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- You may freely edit this file. See commented blocks below for -->
+<!-- some examples of how to customize the build. -->
+<!-- (If you delete it and reopen the project it will be recreated.) -->
+<!-- By default, only the Clean and Build commands use this build script. -->
+<!-- Commands such as Run, Debug, and Test only use this build script if -->
+<!-- the Compile on Save feature is turned off for the project. -->
+<!-- You can turn off the Compile on Save (or Deploy on Save) setting -->
+<!-- in the project's Project Properties dialog box.-->
+<project name="PKDesktop" default="default" basedir=".">
+    <description>Builds, tests, and runs the project PKDesktop.</description>
+    <import file="nbproject/build-impl.xml"/>
+    <!--
+
+    There exist several targets which are by default empty and which can be 
+    used for execution of your tasks. These targets are usually executed 
+    before and after some main targets. They are: 
+
+      -pre-init:                 called before initialization of project properties
+      -post-init:                called after initialization of project properties
+      -pre-compile:              called before javac compilation
+      -post-compile:             called after javac compilation
+      -pre-compile-single:       called before javac compilation of single file
+      -post-compile-single:      called after javac compilation of single file
+      -pre-compile-test:         called before javac compilation of JUnit tests
+      -post-compile-test:        called after javac compilation of JUnit tests
+      -pre-compile-test-single:  called before javac compilation of single JUnit test
+      -post-compile-test-single: called after javac compilation of single JUunit test
+      -pre-jar:                  called before JAR building
+      -post-jar:                 called after JAR building
+      -post-clean:               called after cleaning build products
+
+    (Targets beginning with '-' are not intended to be called on their own.)
+
+    Example of inserting an obfuscator after compilation could look like this:
+
+        <target name="-post-compile">
+            <obfuscate>
+                <fileset dir="${build.classes.dir}"/>
+            </obfuscate>
+        </target>
+
+    For list of available properties check the imported 
+    nbproject/build-impl.xml file. 
+
+
+    Another way to customize the build is by overriding existing main targets.
+    The targets of interest are: 
+
+      -init-macrodef-javac:     defines macro for javac compilation
+      -init-macrodef-junit:     defines macro for junit execution
+      -init-macrodef-debug:     defines macro for class debugging
+      -init-macrodef-java:      defines macro for class execution
+      -do-jar:                  JAR building
+      run:                      execution of project 
+      -javadoc-build:           Javadoc generation
+      test-report:              JUnit report generation
+
+    An example of overriding the target for project execution could look like this:
+
+        <target name="run" depends="PKDesktop-impl.jar">
+            <exec dir="bin" executable="launcher.exe">
+                <arg file="${dist.jar}"/>
+            </exec>
+        </target>
+
+    Notice that the overridden target depends on the jar target and not only on 
+    the compile target as the regular run target does. Again, for a list of available 
+    properties which you can use, check the target you are overriding in the
+    nbproject/build-impl.xml file. 
+
+    -->
+
+    <!-- Rakentaa C++/Qt-isännän (host/build/pkhost). Vaatii Qt 6:n ja CMaken; puuttuessaan vain varoittaa. -->
+    <target name="-host-check">
+        <available file="host/build/CMakeCache.txt" property="host.configured"/>
+    </target>
+
+    <target name="-host-configure" depends="-host-check" unless="host.configured">
+        <exec executable="cmake" failonerror="false" failifexecutionfails="false" resultproperty="host.cfg">
+            <arg line="-S host -B host/build -G Ninja -DCMAKE_BUILD_TYPE=Release"/>
+        </exec>
+        <condition property="host.cfg.failed">
+            <and>
+                <isset property="host.cfg"/>
+                <not><equals arg1="${host.cfg}" arg2="0"/></not>
+            </and>
+        </condition>
+    </target>
+
+    <!-- Ninja puuttuu: yritetään CMaken oletusgeneraattorilla -->
+    <target name="-host-configure-fallback" depends="-host-configure" if="host.cfg.failed">
+        <delete dir="host/build"/>
+        <exec executable="cmake" failonerror="false" failifexecutionfails="false">
+            <arg line="-S host -B host/build -DCMAKE_BUILD_TYPE=Release"/>
+        </exec>
+    </target>
+
+    <target name="build-host" depends="-host-configure-fallback" description="Rakentaa C++/Qt-isännän (host/build/pkhost)">
+        <exec executable="cmake" failonerror="false" failifexecutionfails="false">
+            <arg line="--build host/build"/>
+        </exec>
+        <available file="host/build/pkhost" property="host.built"/>
+        <antcall target="-host-warn"/>
+    </target>
+
+    <target name="-host-warn" unless="host.built">
+        <echo level="warning">PKHost-isäntää ei rakennettu. Asenna Qt 6 (Widgets, Network, Sql), CMake ja g++ ja aja: ant build-host</echo>
+    </target>
+
+    <!-- Paketit: siirrettävä tar.gz ja Debian-paketti (.deb) hakemistoon dist/ -->
+    <target name="dist" depends="jar" description="Rakentaa siirrettävän tar.gz-paketin (dist/pkdesktop-VERSIO-linux-ARCH.tar.gz)">
+        <exec executable="bash" failonerror="true">
+            <arg line="packaging/build-dist.sh tar"/>
+        </exec>
+    </target>
+
+    <target name="deb" depends="jar" description="Rakentaa Debian-paketin (dist/pkdesktop_VERSIO_ARCH.deb)">
+        <exec executable="bash" failonerror="true">
+            <arg line="packaging/build-dist.sh deb"/>
+        </exec>
+    </target>
+
+    <target name="package" depends="jar" description="Rakentaa sekä tar.gz- että .deb-paketin">
+        <exec executable="bash" failonerror="true">
+            <arg line="packaging/build-dist.sh all"/>
+        </exec>
+    </target>
+
+    <!-- Kielestä riippumaton määrittely (spec/) mukaan käännöstuloksiin, jolloin se tulee myös jariin; isäntä rakennetaan samalla -->
+    <target name="-post-compile" depends="build-host">
+        <copy todir="${build.classes.dir}/spec">
+            <fileset dir="spec"/>
+        </copy>
+        <copy file="VERSION" todir="${build.classes.dir}"/>
+    </target>
+
+</project>

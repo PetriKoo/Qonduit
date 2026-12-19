@@ -1,0 +1,45 @@
+<!--meta
+title: Menus, theme and texts
+nav: Menus & theme
+lead: Changes to the look and the language are file changes.
+-->
+<h2>Start menu: <code>spec/menus.xml</code></h2>
+<pre><code class="xml">&lt;pkdesktop-menus version=&quot;1&quot;&gt;
+  &lt;start-menu&gt;
+    &lt;header label=&quot;{user}&quot; session=&quot;required&quot;/&gt;
+    &lt;separator session=&quot;required&quot;/&gt;
+    &lt;launchers/&gt;                              &lt;!-- ~/.config/pkhost/modules/*.json --&gt;
+    &lt;separator/&gt;
+    &lt;item id=&quot;logout&quot; label=&quot;Log out&quot; session=&quot;required&quot;/&gt;
+    &lt;item action=&quot;shutdown&quot; label=&quot;Shut down&quot;/&gt;
+  &lt;/start-menu&gt;
+  &lt;desktop-menu&gt;
+    &lt;item id=&quot;arrange:name&quot; label=&quot;Arrange by name&quot;/&gt;
+    ...
+  &lt;/desktop-menu&gt;
+&lt;/pkdesktop-menus&gt;</code></pre>
+<p>An <code>&lt;item id="…"/&gt;</code> sends the module an event that you handle in Java:</p>
+<pre><code class="java">host.ui().onMenuAction( id -&gt; {
+    switch (id) {
+        case &quot;logout&quot; -&gt; logOut();
+        case &quot;my-action&quot; -&gt; doSomething();
+        default -&gt; { }
+    }
+} );</code></pre>
+<p>A menu can also be built in code: <code>host.ui().setStartMenu(List.of(Menu.header("…"), Menu.item("id", "Text"), Menu.submenu("More", List.of(…))))</code>.
+A menu item can have an icon (<code>Menu.withIcon(item, "theme:name")</code> or <code>"path:/path"</code>) and can be greyed out (<code>Menu.disabled</code>).
+Limits: at most 4 nested levels and 300 items; an invalid menu is rejected as a whole (<code>bad_menu</code>).</p>
+
+<h2>Theme: <code>spec/theme.xml</code></h2>
+<p>Colors (<code>#RRGGBB</code>, <code>#RRGGBBAA</code>, <code>rgb()</code>, <code>rgba()</code>), sizes, timings (e.g. long press = right click, 800 ms), font and wallpaper.
+A missing value = the default. The module sends the theme at startup (<code>host.ui().setTheme(Map)</code>), so <strong>editing the file is enough</strong>.
+The window frame colors are in the theme (<code>frame_active</code>, <code>frame_inactive</code>, …).</p>
+
+<h2>Texts and languages: <code>spec/strings.xml</code></h2>
+<p>Key → text, <code>{name}</code> is replaced at run time. <strong>A new language = copy the file and translate.</strong> The module sends the texts with <code>host.ui().setStrings(Map)</code>.
+The texts and timings of the login and welcome screens are in the file <code>spec/screens.xml</code> (<code>ScreenSettings</code>).</p>
+
+<h2>Fullscreen views</h2>
+<p><code>host.screen("id")</code> creates a fullscreen view (login, splash, welcome). The structure is the same as in a window, but the background, fades
+(<code>fade</code>) and dismissal (<code>dismiss</code>) are selectable. See <code>LoginUi.java</code> – it implements login entirely in Java and QML.</p>
+<div class="note tip">The host's own built-in menus and dialogs are only a fallback for when no module has defined its own.</div>

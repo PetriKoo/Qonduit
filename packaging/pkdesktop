@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# PKDesktop-käynnistin. Löytää isännän, määrittelyt ja Javan asennuksen sijainnista, tarkistaa riippuvuudet ja
+# käynnistää työpöydän. Toimii samoin asennettuna (/usr/bin/pkdesktop) ja puretusta tar.gz-paketista (bin/pkdesktop).
+# Valinnat välitetään eteenpäin, esim.:  pkdesktop --windowed
+set -euo pipefail
+
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+PREFIX="$(cd "$(dirname "$SELF")/.." && pwd)"     # /usr tai puretun paketin juurikansio
+LIB="$PREFIX/lib/pkdesktop"           # arkkitehtuurikohtainen: isäntäohjelma
+SHARE="$PREFIX/share/pkdesktop"       # arkkitehtuurista riippumaton: jar ja määrittelyt
+
+export PKHOST_BIN="${PKHOST_BIN:-$LIB/pkhost}"
+export PKHOST_SPEC="${PKHOST_SPEC:-$SHARE/spec}"
+# Java/Swing-ohjelmat (esim. NetBeans) eivät tunne PKDesktopin ikkunanhallintaa ja jättäisivät ikkunan sisällön tyhjäksi ilman tätä
+export _JAVA_AWT_WM_NONREPARENTING="${_JAVA_AWT_WM_NONREPARENTING:-1}"
+
+die() { echo "pkdesktop: $*" >&2; exit 1; }
+
+# --- Java 21 tai uudempi ---
+JAVA="java"
+[ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ] && JAVA="$JAVA_HOME/bin/java"
+command -v "$JAVA" >/dev/null 2>&1 || die "Java (21 tai uudempi) puuttuu. Debian/Ubuntu: sudo apt install default-jre-headless"
+major="$("$JAVA" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p')"
+[ "${major:-0}" -ge 21 ] 2>/dev/null || die "Java ${major:-?} on liian vanha; tarvitaan 21 tai uudempi."
+
+# --version ja --help eivät tarvitse isäntää
+case "${1:-}" in --version|--help|-h) exec "$JAVA" -jar "$SHARE/PKDesktop.jar" "$@" ;; esac
+
+# --- isäntä ja sen kirjastot ---
+[ -x "$PKHOST_BIN" ] || die "Isäntäohjelmaa ei löydy: $PKHOST_BIN"
+missing="$(ldd "$PKHOST_BIN" 2>/dev/null | grep 'not found' || true)"
+[ -z "$missing" ] || die $'puuttuvia kirjastoja:\n'"$missing"$'\nDebian/Ubuntu: sudo apt install libqt6widgets6 libqt6network6 libqt6sql6 libqt6sql6-sqlite'
+if ! { compgen -G "/usr/lib/*/qt6/plugins/sqldrivers/libqsqlite.so" \
+       || compgen -G "/usr/lib*/qt6/plugins/sqldrivers/libqsqlite.so" \
+       || compgen -G "${QT_PLUGIN_PATH:-/nonexistent}/sqldrivers/libqsqlite.so"; } >/dev/null; then
+    echo "pkdesktop: varoitus: Qt:n SQLite-ajuria ei löytynyt (Debian/Ubuntu: sudo apt install libqt6sql6-sqlite); suuret taulukot eivät toimi" >&2
+fi
+
+exec "$JAVA" -jar "$SHARE/PKDesktop.jar" "$@"

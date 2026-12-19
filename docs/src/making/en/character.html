@@ -1,0 +1,67 @@
+<!--meta
+title: Stage 6 – Character
+nav: 6 Character
+lead: A theme that follows the activity, window frames drawn by your own QML, and your own words – the difference between a desktop that works and a desktop that means something.
+markup: fences
+-->
+<p><strong>Goal.</strong> Switch activity and the whole desktop changes color: wallpaper, bar, title bars. Every window gets Studio's own frame: a slim title bar with a colored strip when active, the title in the middle and three small square buttons on the right. The words the host draws itself are English and ours.</p>
+
+<h2>Why this is design, not decoration</h2>
+<p>Activities are an abstract idea; people forget which one they are in. A desktop that <em>looks different</em> in every activity makes the idea visible without a word: "I am in the pink one, so this is Home." The color is information. Every pixel the user sees in Studio is derived from one fact – the current activity – and that is what a coherent character is: <strong>one source of style, many surfaces</strong>.</p>
+<table>
+<tr><th>Surface</th><th>Drawn by</th><th>Takes its color from</th></tr>
+<tr><td>wallpaper, title bar colors, selection</td><td>the host</td><td>the theme (<code>setTheme</code>)</td></tr>
+<tr><td>the bar and the palette</td><td>your QML</td><td>the data Java sends (<code>bar</code> colors)</td></tr>
+<tr><td>window frames</td><td>your QML (<code>frame.qml</code>)</td><td>the host's theme colors (<code>frame_active</code>…) and <code>accent</code></td></tr>
+</table>
+<p>All three are fed by one function: <code>Look.color(activity)</code>.</p>
+
+<h2>Step 1 – Compute the look: <code>Look.java</code></h2>
+{{stage 6 Look.java java}}
+<p>The new idea is <code>mix(a, b, t)</code>: a color between two others. Studio's surfaces are not the activity's color (a screen of pure pink would be unbearable) but <em>dark surfaces with a little of it mixed in</em> – 10 % in the bar, 28 % in the active title bar, 30 % at the far end of the wallpaper gradient – and the pure color only for small things (the accent line, the pills' dots). A palette of ratios, not of colors, is what makes nine different activity colors all feel like the same desktop.</p>
+::: why
+<strong>Why compute colors instead of listing them?</strong> A hand-picked list of nine themes is nine files to keep consistent. With <code>mix</code>, adding a tenth activity color is one entry in an array, and changing how strong the tint is, is changing one number. Whenever you find yourself copying a block of settings and editing one value in it, look for the function that produces both.
+:::
+
+<h2>Step 2 – Apply it when the activity changes: <code>Skin.java</code></h2>
+{{stage 6 Skin.java java}}
+<ul>
+<li><strong><code>setTheme</code> is merged.</strong> You do not have to send the whole theme each time; the host layers partial updates. Here each call sends every color it needs, so the result never depends on history.</li>
+<li><strong>Only when it changed.</strong> <code>follow</code> compares with the last applied activity: <code>onChange</code> fires for every window event, and re-sending the theme on each would repaint the host constantly.</li>
+<li><strong><code>setShellQml("windowframe", source, data)</code></strong> replaces the title bar of every window, existing ones included. The data is the module's contribution to <code>host.data</code> (the host adds the title, active state and colors): <code>titleHeight</code> and <code>border</code> are pixels.</li>
+</ul>
+
+<h2>Step 3 – The window frame: <code>frame.qml</code></h2>
+{{stage 6 frame.qml qml}}
+<p>The frame is a good example of how much the host does for you. You draw a rectangle with a title and three buttons. You do <strong>not</strong> handle: resizing from the edges (the host does it, in the border you reserved with <code>border</code>), the shape of the cursor, snapping to screen edges (the host decides from your <code>moveEnd</code> event), the window menu (you only report <code>menu {x, y}</code>), or keeping the window on the screen. Study the drag code: the pointer stays on the title bar while the window moves under it, so each mouse move is already the <em>difference</em> to send (<code>move {dx, dy}</code>) – no coordinate arithmetic.</p>
+<p>The events <code>activate</code>, <code>move</code>, <code>moveEnd</code>, <code>minimize</code>, <code>maximize</code>, <code>close</code> and <code>menu</code> are the contract: if you keep them, you can draw anything.</p>
+
+<h2>Step 4 – Use it</h2>
+<p>Studio replaces the two lines of stage 1 (theme, strings) with the skin and calls <code>skin.follow</code> whenever activities change:</p>
+{{diff 6 Studio.java java}}
+<p>The bar and the palette pick the colors of the current activity:</p>
+{{diff 6 Bar.java java}}
+{{diff 6 Palette.java java}}
+
+<figure class="shot"><img src="img/stage6-work.png" alt="Stage 6: the Work activity in violet. The active window has a colored strip on its title bar." loading="lazy"><figcaption>Stage 6: the Work activity in violet. The active window has a colored strip on its title bar.</figcaption></figure>
+<figure class="shot"><img src="img/stage6-home.png" alt="Home in cyan: wallpaper, bar and title bars follow the activity." loading="lazy"><figcaption>Home in cyan: wallpaper, bar and title bars follow the activity.</figcaption></figure>
+<figure class="shot"><img src="img/stage6-play.png" alt="Play in pink." loading="lazy"><figcaption>Play in pink.</figcaption></figure>
+<h2>Run it and experiment</h2>
+<ol class="steps">
+<li>Build and start. Click through the activities: wallpaper, bar and title bars change together.</li>
+<li>Open a few windows: active and inactive title bars differ (the strip along the top edge marks the active one). Double-click a title bar: it maximizes; drag one to the left edge: it snaps to a half.</li>
+<li><strong>Change the character.</strong> Make the title bar taller (<code>titleHeight</code> 36 in <code>Skin.start</code>), move the buttons to the left side, or turn them into colored dots. Only <code>frame.qml</code> changes.</li>
+<li><strong>Change the ratios.</strong> Set the bar's tint to 0.25 in <code>Look.bar</code>: the desktop gets louder. Which is better for a long working day?</li>
+<li><strong>Use pictures.</strong> The wallpaper can be an image: <code>"type", "image", "file", "name.png"</code>; the host looks the file up by name in the <code>wallpapers</code> folder inside its cache folder (<code>host.cacheDir()</code>), so copy the picture there first. Different pictures per activity is a few lines in <code>Skin.follow</code>.</li>
+<li><strong>Animate.</strong> QML can animate: add <code>Behavior on color { ColorAnimation { duration: 200 } }</code> to the bar's background rectangle and the colors glide between activities.</li>
+</ol>
+
+<h2>The test of this stage</h2>
+<p>12 checks: the host's theme really changes when you switch activity and returns when you switch back; the bar shows the new activity; the host's Start button carries your text; a program window gets your frame (its title is read from <em>your</em> QML); the frame's maximize button maximizes and restores; its close button closes the program. <code>python3 docs/check_making.py --test --stage 6</code></p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>The desktop's colors follow the activity everywhere, and the window frames are yours.</li>
+<li>You can explain why the colors are computed, and which events a frame must send.</li>
+<li>You can say what the host does for the frame that you did not have to write.</li>
+</ul>

@@ -1,0 +1,86 @@
+<!--meta
+title: The desktop, files and disks
+nav: Desktop
+lead: Desktop icons, the trash, USB sticks, wallpaper and the file manager – the jobs PCManFM does in LXDE, and how to get each of them working.
+markup: fences
+-->
+<p>In LXDE the file manager PCManFM has a second personality: started with <code>--desktop</code> it draws the wallpaper and the icons on the desktop and manages the trash and removable disks. In PKDesktop that job belongs to the Java class <code>FolderDesktop</code>, working together with a few standard Linux services. This chapter shows what it does and what you must install around it.</p>
+
+<h2>The idea: the desktop is a folder</h2>
+<p>The icons on the desktop are not stored anywhere special: they are the <strong>contents of a folder</strong>, by convention <code>~/Desktop</code> (or whatever your language's name for it is). Create a file there and an icon appears; delete it and the icon goes. <code>FolderDesktop</code> watches the folder with the kernel's file-change notifications (inotify) so changes show up at once, and shows each entry as an icon:</p>
+<table>
+<tr><th>Entry</th><th>Icon and behaviour</th></tr>
+<tr><td>a file</td><td>icon from its type; double-click opens it with the default program (<code>xdg-open</code>)</td></tr>
+<tr><td>a folder</td><td>opens as a window inside the desktop (its contents are read when you open it)</td></tr>
+<tr><td>a <code>.desktop</code> file</td><td>a program launcher: the icon and name come from the file, double-click starts the program</td></tr>
+<tr><td>an image</td><td>its menu offers <em>Set as wallpaper</em></td></tr>
+<tr><td>the trash</td><td>special icon that changes when full</td></tr>
+<tr><td>a mounted disk</td><td>special icon with <em>Eject</em></td></tr>
+</table>
+::: why
+Why a folder? It is the oldest and most universal desktop design: everything you can do with files (copy, sync, back up, script) works on the desktop for free, and a program that wants to put an icon on your desktop just writes a file. The <em>location</em> of the folder is a standard: it is read from the line <code>XDG_DESKTOP_DIR="$HOME/Desktop"</code> in <code>~/.config/user-dirs.dirs</code> (created by <code>xdg-user-dirs-update</code>), and if that file is missing, <code>~/Desktop</code> is used.
+:::
+
+<h2>Step 1 – See what the desktop can do</h2>
+<p>Start the nested desktop with a temporary home. It creates <code>Desktop</code> in it. Right-click the desktop background and the icons and try:</p>
+<table>
+<tr><th>Action</th><th>How</th><th>What happens on disk</th></tr>
+<tr><td>Create</td><td>right-click → New …</td><td>a file or folder appears in the desktop folder</td></tr>
+<tr><td>Rename</td><td>select, <kbd>F2</kbd> or menu</td><td>the file is renamed</td></tr>
+<tr><td>Delete</td><td><kbd>Delete</kbd> or menu <em>Move to trash</em></td><td>the file moves to the trash (see below) - nothing is lost</td></tr>
+<tr><td>Move / copy</td><td>drag; with <kbd>Ctrl</kbd> held it copies</td><td>between the desktop and its folder windows, or from a file manager window</td></tr>
+<tr><td>Copy / cut / paste</td><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>X</kbd>, <kbd>V</kbd></td><td>the file list goes to the system clipboard, so you can paste in a file manager too</td></tr>
+<tr><td>Show hidden files</td><td>background menu</td><td>nothing; a view setting</td></tr>
+<tr><td>Properties, Open with…, Open terminal here</td><td>item menu</td><td>nothing</td></tr>
+<tr><td>Icon size</td><td><kbd>Ctrl</kbd>+wheel, or menu</td><td>remembered in <code>settings.properties</code> as <code>zoom</code></td></tr>
+</table>
+<p>Icon <em>positions</em> are remembered in <code>~/.config/pkdesktop/positions.properties</code>, keyed by file path.</p>
+
+<h2>Step 2 – The trash</h2>
+<p>PKDesktop follows the <strong>freedesktop.org Trash specification</strong>, so its trash is the same one that file managers like PCManFM, Thunar and Nautilus use: deleting in one and restoring in another works.</p>
+<ul>
+<li>Trashed files go to <code>~/.local/share/Trash/files/</code>.</li>
+<li>For each, a small file in <code>~/.local/share/Trash/info/NAME.trashinfo</code> records the original path and the deletion date; that is how <em>Restore</em> knows where to put the file back.</li>
+<li>The trash icon shows full or empty. Open it to see the contents; the item menu has <em>Restore</em>, <em>Delete permanently</em> (asks first), and the trash has <em>Empty trash</em> (asks first).</li>
+</ul>
+::: why
+Why such a complicated design for "delete"? Because "delete" must be undoable and the original location must survive: the .trashinfo file is the memory. Because the standard fixes the paths, every program sees the same trash.
+:::
+
+<h2>Step 3 – USB sticks and disks (the part you must add)</h2>
+<p>The desktop <strong>shows</strong> mounted disks and can <strong>unmount</strong> them, but it does not <strong>mount</strong> them. Mounting is a privileged job that a separate service performs. In LXDE that service is the GVfs and udisks automounting that PCManFM talks to. For PKDesktop:</p>
+<ol class="steps">
+<li><strong>Install the disk service.</strong> <code>sudo apt install udisks2 udiskie</code>. <code>udisks2</code> is the system daemon that mounts disks for ordinary users (through <code>polkit</code>); <code>udiskie</code> is a small program that listens for new disks and mounts them.</li>
+<li><strong>Start udiskie at login.</strong> Create <code>~/.config/autostart/udiskie.desktop</code> with <code>Exec=udiskie --tray</code> (the same format as in chapter 8). The tray option adds an icon with a menu.</li>
+<li><strong>Plug in a USB stick.</strong> It is mounted under <code>/media/USER/</code> or <code>/run/media/USER/</code> and an icon appears on the desktop. The desktop reads <code>/proc/self/mountinfo</code> (the kernel's list of mounts) and shows the mounts below those two folders.</li>
+<li><strong>Eject.</strong> The item menu has <em>Eject safely</em>; it runs <code>udisksctl unmount -b DEVICE</code> (or plain <code>umount</code> as a fallback) and the icon disappears when the kernel says the mount is gone.</li>
+</ol>
+::: why
+Why are unmounting and mounting separate? Showing the list of mounts needs no privileges (anyone can read <code>/proc/self/mountinfo</code>); changing mounts does. The privileged part is delegated to <code>udisks2</code>, which asks <code>polkit</code> whether <em>you</em> may do it (an active local session may). This is also why a running polkit agent (chapter 11) matters: when a disk needs a password, the agent shows the prompt.
+:::
+
+<h2>Step 4 – The file manager</h2>
+<p>Double-clicking a folder opens it as a window in the desktop, which is enough to look inside. For everything else you want a real file manager. LXDE uses <strong>PCManFM</strong>. PKDesktop searches for an installed file manager in this order when it needs one (<em>Home folder</em>, <em>Open in file manager</em>, <kbd>Super</kbd>+<kbd>e</kbd>): <code>thunar</code>, <code>nautilus</code>, <code>dolphin</code>, <code>pcmanfm</code>, <code>pcmanfm-qt</code>, <code>nemo</code>, <code>caja</code>, <code>spacefm</code>, <code>doublecmd</code>, <code>krusader</code>; and then it falls back to <code>xdg-open</code>. To use PCManFM, install it (<code>sudo apt install pcmanfm</code>) and, if you have several, remove or avoid the ones that come earlier in the list - or force the choice with the environment variable <code>PKSESSION_FILEMANAGER=pcmanfm</code> in your session script.</p>
+<p>Default programs for files are the standard MIME associations: <code>xdg-mime query default text/plain</code> tells you which program opens text files, and <code>xdg-mime default pluma.desktop text/plain</code> changes it. They live in <code>~/.config/mimeapps.list</code>. Most file managers also set these associations from their <em>Open with…</em> and <em>Properties</em> dialogs.</p>
+
+<h2>Step 5 – Wallpaper</h2>
+<p>Right-click the desktop → <em>Change wallpaper…</em> and give the path of an image (png, jpg, gif, bmp or webp), or right-click an image icon → <em>Set as wallpaper</em>. The desktop copies the image into the host's cache folder (the host draws the wallpaper and can only read images from there), stores your original path in <code>settings.properties</code> and uses it again at the next login. <em>Default wallpaper</em> returns to the gradient. The gradient itself, and its colors and glows, are in <code>theme.xml</code> (<code>&lt;wallpaper&gt;</code>).</p>
+
+<h2>Step 6 – Several monitors</h2>
+<p>Every monitor gets its own desktop with its own icons. The primary monitor shows your desktop folder; each other monitor shows a hidden folder <code>.PKDesktop/monitor-NAME</code> inside it (so the same folder holds all of them). Drag icons between monitors and they move between those folders. Change which monitor is primary from the desktop menu (<em>Make primary monitor</em>).</p>
+
+<h2>Where to change things</h2>
+<table>
+<tr><th>You want…</th><th>Edit</th></tr>
+<tr><td>different texts in the desktop menus</td><td><code>screens.xml</code> keys <code>session.*</code> (chapter 4)</td></tr>
+<tr><td>a different look of the icons and the selection</td><td><code>qml/iconpane.qml</code></td></tr>
+<tr><td>another icon size step</td><td>the zoom levels in <code>IconZoom.java</code></td></tr>
+<tr><td>additional menu items on files</td><td><code>FolderDesktop.itemMenu</code> and its action method (look for <code>case "props"</code>)</td></tr>
+</table>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>A file you create in the desktop folder appears as an icon; deleting it sends it to the trash, and Restore brings it back.</li>
+<li>A USB stick mounts by itself (udiskie), shows on the desktop and can be ejected.</li>
+<li>You know why mounting needs a separate service and why the trash needs <code>.trashinfo</code> files.</li>
+</ul>

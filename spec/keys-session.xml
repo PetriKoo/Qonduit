@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tavallisen työpöytäympäristön (session-tila) lisänäppäimet keys.xml:n päälle. Toiminto "session" suoritetaan SessionModule-luokassa (src/pkhost/app/SessionModule.java);
+  arg on toiminnon nimi:
+    lock | suspend | run (komento-ikkuna) | terminal | files (kotikansio tiedostonhallinnassa) | screenshot
+    volume-up | volume-down | volume-mute | mic-mute | brightness-up | brightness-down | media-play | media-next | media-prev | media-stop
+  Toiminnot käyttävät ensimmäistä asennettua ohjelmaa (esim. wpctl/pactl/amixer, brightnessctl, playerctl, spectacle/gnome-screenshot).
+  Näppäimet voi vaihtaa tai poistaa täältä; toisen ohjelman jo varaama yhdistelmä ei estä muita.
+-->
+<pkdesktop-keys version="1">
+  <key combo="Super+l" action="session" arg="lock"/>
+  <key combo="Alt+F2" action="session" arg="run"/>
+  <key combo="Super+r" action="session" arg="run"/>
+  <key combo="Ctrl+Alt+t" action="session" arg="terminal"/>
+  <key combo="Super+Return" action="session" arg="terminal"/>
+  <key combo="Super+e" action="session" arg="files"/>
+  <key combo="Print" action="session" arg="screenshot"/>
+
+  <key combo="XF86AudioRaiseVolume" action="session" arg="volume-up"/>
+  <key combo="XF86AudioLowerVolume" action="session" arg="volume-down"/>
+  <key combo="XF86AudioMute" action="session" arg="volume-mute"/>
+  <key combo="XF86AudioMicMute" action="session" arg="mic-mute"/>
+  <key combo="XF86MonBrightnessUp" action="session" arg="brightness-up"/>
+  <key combo="XF86MonBrightnessDown" action="session" arg="brightness-down"/>
+  <key combo="XF86AudioPlay" action="session" arg="media-play"/>
+  <key combo="XF86AudioNext" action="session" arg="media-next"/>
+  <key combo="XF86AudioPrev" action="session" arg="media-prev"/>
+  <key combo="XF86AudioStop" action="session" arg="media-stop"/>
+  <key combo="XF86Sleep" action="session" arg="suspend"/>
+</pkdesktop-keys>

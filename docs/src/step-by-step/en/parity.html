@@ -1,0 +1,139 @@
+<!--meta
+title: The LXDE parity checklist
+nav: Parity checklist
+lead: Every feature of an LXDE desktop, whether your PKDesktop desktop has it, how to check it, and the few honest differences – with the effort needed to close each gap.
+markup: fences
+-->
+<p>This chapter is the answer to "does it do what LXDE does?". It is a checklist you can tick on a real login, and it says plainly where PKDesktop behaves differently or does not (yet) have a feature. The status codes:</p>
+<table>
+<tr><th>Code</th><th>Meaning</th></tr>
+<tr><td><strong>Built in</strong></td><td>works out of the box; the chapter explains it</td></tr>
+<tr><td><strong>You built</strong></td><td>you wrote it in this guide (Java, QML, XML or shell)</td></tr>
+<tr><td><strong>External</strong></td><td>done by a standard program you install, as LXDE does too</td></tr>
+<tr><td><strong>Different</strong></td><td>present but not the same behaviour</td></tr>
+<tr><td><strong>No</strong></td><td>not available; the last column says what closing the gap takes</td></tr>
+</table>
+
+<h2>1. Session</h2>
+<table>
+<tr><th>LXDE feature</th><th>Status</th><th>How to check</th><th>Ch.</th></tr>
+<tr><td>Chosen at the login screen</td><td>You built</td><td>"My PKDesktop" is in the session chooser</td><td>3</td></tr>
+<tr><td>Starts programs at login (autostart)</td><td>Built in</td><td>an entry in <code>~/.config/autostart</code> starts; one with <code>Hidden=true</code> does not</td><td>8, 11</td></tr>
+<tr><td>Run dialog (Alt+F2)</td><td>Built in</td><td><kbd>Alt</kbd>+<kbd>F2</kbd>, type <code>xterm</code></td><td>10</td></tr>
+<tr><td>Lock, suspend, restart, shut down, log out</td><td>Built in</td><td>each Start menu entry</td><td>13</td></tr>
+<tr><td>Hibernate</td><td>You built (optional)</td><td>exercise 1 of chapter 13</td><td>13</td></tr>
+<tr><td>Session environment (<code>XDG_CURRENT_DESKTOP</code>…)</td><td>You built</td><td><code>echo $XDG_CURRENT_DESKTOP</code></td><td>3</td></tr>
+</table>
+
+<h2>2. Window manager (Openbox's part)</h2>
+<table>
+<tr><th>LXDE feature</th><th>Status</th><th>How to check</th><th>Ch.</th></tr>
+<tr><td>Title bar, borders, buttons</td><td>Built in</td><td>every window has them</td><td>5</td></tr>
+<tr><td><strong>Maximize / restore</strong></td><td>Built in</td><td>title bar button, double-click, <kbd>Super</kbd>+<kbd>Up</kbd></td><td>6</td></tr>
+<tr><td><strong>Minimize / restore</strong></td><td>Built in</td><td>button, <kbd>Super</kbd>+<kbd>Down</kbd>, taskbar button</td><td>6</td></tr>
+<tr><td><strong>Move</strong> (mouse)</td><td>Built in</td><td>drag the title bar</td><td>6</td></tr>
+<tr><td><strong>Move</strong> (keyboard, window menu)</td><td>You built</td><td>menu → Move, arrow keys, Return/Escape</td><td>7</td></tr>
+<tr><td>Resize (mouse and keyboard)</td><td>Built in / You built</td><td>drag borders; menu → Resize</td><td>6, 7</td></tr>
+<tr><td>Close</td><td>Built in</td><td>✕, <kbd>Super</kbd>+<kbd>q</kbd></td><td>6</td></tr>
+<tr><td><strong>Force close</strong></td><td>You built</td><td>menu → Force close; the process ends</td><td>7</td></tr>
+<tr><td><strong>Always on top</strong></td><td>You built</td><td>menu → Always on top; stays in front</td><td>7</td></tr>
+<tr><td>On all workspaces / send to workspace</td><td>You built</td><td>menu items; <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>…</td><td>7</td></tr>
+<tr><td>Window menu on title bar and taskbar</td><td>You built</td><td>right-click both</td><td>7</td></tr>
+<tr><td>Workspaces, hotkeys to switch</td><td>Built in</td><td><kbd>Super</kbd>+<kbd>1</kbd>…<kbd>4</kbd></td><td>5</td></tr>
+<tr><td>Custom keyboard shortcuts</td><td>Built in</td><td>add a line in <code>keys.xml</code></td><td>5</td></tr>
+<tr><td>Rules per program (size, place, maximized)</td><td>Built in</td><td>a rule in <code>windows.xml</code></td><td>5</td></tr>
+<tr><td>Snap to screen halves</td><td>Built in (extra)</td><td>drag to a side edge</td><td>5</td></tr>
+<tr><td>Fullscreen</td><td>Built in</td><td>F11 in a browser</td><td>6</td></tr>
+<tr><td>Several monitors</td><td>Built in</td><td>plug in a monitor, <code>xrandr</code></td><td>5, 12</td></tr>
+<tr><td>Shadows, transparency (compositing)</td><td>External (picom)</td><td>shadows under windows</td><td>11</td></tr>
+<tr><td>Window <em>shade</em> (roll up)</td><td>No</td><td>-</td><td>needs a new window state in the host (C++)</td></tr>
+<tr><td>Always on <em>bottom</em></td><td>No</td><td>-</td><td>needs a "below" layer in the host (C++)</td></tr>
+<tr><td>Toggle decorations per window</td><td>No</td><td>-</td><td>the host can already do it for new windows by rule (<code>decorated="false"</code>); a menu item would need a host command</td></tr>
+<tr><td>Alt+drag to move, Alt+right-drag to resize</td><td>No</td><td>-</td><td>needs a mouse grab with a modifier in the host (C++)</td></tr>
+<tr><td>Alt+Tab with a popup list</td><td>Different</td><td>Alt+Tab cycles in opening order, no list</td><td>a QML overlay shown by Java would do it; it needs a new host target for a window that cannot take the focus</td></tr>
+<tr><td>"Not responding" detection</td><td>No</td><td>-</td><td>the host would send <code>_NET_WM_PING</code>; Java only needs to react to a new event</td></tr>
+<tr><td>Focus follows mouse</td><td>No (click to focus)</td><td>-</td><td>a host option (C++)</td></tr>
+<tr><td>Openbox themes (<code>.obt</code>)</td><td>Different</td><td>title bars are QML plus <code>theme.xml</code>, not Openbox themes</td><td>redraw your favourite theme in QML</td></tr>
+</table>
+
+<h2>3. Panel (LXPanel's part)</h2>
+<table>
+<tr><th>LXDE feature</th><th>Status</th><th>How to check</th><th>Ch.</th></tr>
+<tr><td>Menu button and menu</td><td>Built in</td><td>Start button</td><td>10</td></tr>
+<tr><td>Task list with window buttons</td><td>Built in</td><td>one button per window</td><td>8</td></tr>
+<tr><td>Workspace pager</td><td>Built in</td><td>numbers next to Start</td><td>8</td></tr>
+<tr><td>Notification area (tray)</td><td>Built in</td><td>an applet's icon appears</td><td>8</td></tr>
+<tr><td>Clock</td><td>Built in</td><td>time and date</td><td>8</td></tr>
+<tr><td>Launch bar</td><td>You built</td><td><code>panel.launchers</code> buttons start programs</td><td>8</td></tr>
+<tr><td>Battery, volume</td><td>You built (or External applets)</td><td>readouts in the panel</td><td>8</td></tr>
+<tr><td>Network, Bluetooth</td><td>External</td><td>nm-applet, blueman-applet icons</td><td>8</td></tr>
+<tr><td>Calendar when clicking the clock</td><td>No</td><td>-</td><td>Java + QML only (an event, then <code>zenity --calendar</code> or a QML dialog)</td></tr>
+<tr><td>Keyboard layout, CPU and memory monitors</td><td>No</td><td>-</td><td>Java + QML only (same pattern as battery)</td></tr>
+<tr><td>Panel at the top or on a side, several panels, auto-hide</td><td>No (bottom, one)</td><td>-</td><td>the host positions the taskbar window; a "position" setting is C++ work</td></tr>
+</table>
+
+<h2>4. Desktop (PCManFM's part)</h2>
+<table>
+<tr><th>LXDE feature</th><th>Status</th><th>How to check</th><th>Ch.</th></tr>
+<tr><td>Icons for files and folders, drag and drop</td><td>Built in</td><td>move and Ctrl+drag copy</td><td>9</td></tr>
+<tr><td>Program launchers on the desktop</td><td>Built in</td><td>a <code>.desktop</code> file in <code>~/Desktop</code></td><td>9</td></tr>
+<tr><td>Trash with restore and empty</td><td>Built in</td><td>delete, open trash, restore</td><td>9</td></tr>
+<tr><td>Removable disks with eject</td><td>Built in + External (udiskie)</td><td>plug in a stick</td><td>9</td></tr>
+<tr><td>Wallpaper</td><td>Built in</td><td>Change wallpaper…</td><td>9</td></tr>
+<tr><td>Desktop right-click menu</td><td>Built in</td><td>New, wallpaper, icon size, paste</td><td>9</td></tr>
+<tr><td>File manager</td><td>External (pcmanfm)</td><td>Home folder</td><td>9</td></tr>
+<tr><td>Wallpaper slideshow</td><td>No</td><td>-</td><td>a Java timer that calls <code>setWallpaper</code>; not written</td></tr>
+</table>
+
+<h2>5. Services and settings</h2>
+<table>
+<tr><th>LXDE feature</th><th>Status</th><th>How to check</th><th>Ch.</th></tr>
+<tr><td>Notifications</td><td>External (dunst…) started by PKDesktop</td><td><code>notify-send</code></td><td>11</td></tr>
+<tr><td>Authentication prompts (lxpolkit)</td><td>External, started by PKDesktop</td><td><code>pkexec true</code></td><td>11</td></tr>
+<tr><td>Clipboard manager</td><td>External, started by PKDesktop</td><td>copy, close the source, paste</td><td>11</td></tr>
+<tr><td>Password keyring</td><td>External (gnome-keyring)</td><td>session script</td><td>11</td></tr>
+<tr><td>Screen locker and idle lock</td><td>External (xss-lock + i3lock, xscreensaver, light-locker)</td><td>wait, or <kbd>Super</kbd>+<kbd>l</kbd></td><td>11</td></tr>
+<tr><td>GTK theme, icons, fonts, cursor (LXAppearance)</td><td>External + settings files</td><td><code>lxappearance</code></td><td>12</td></tr>
+<tr><td>Qt applications follow the theme</td><td>External (qt5ct, qt6ct)</td><td>a Qt program looks like GTK ones</td><td>12</td></tr>
+<tr><td>Monitor settings (LXRandR), input settings (LXInput)</td><td>External</td><td><code>lxrandr</code>, <code>lxinput</code></td><td>12</td></tr>
+<tr><td>Default applications</td><td>External (xdg-mime)</td><td>double-click a file</td><td>10</td></tr>
+<tr><td>One settings program for the whole desktop</td><td>No</td><td>-</td><td>a Java window listing the files of this guide would be the PKDesktop equivalent of LXSession's settings; not written</td></tr>
+</table>
+
+<h2>What the "No" rows have in common</h2>
+<p>Each gap is one of three kinds. Knowing which kind tells you how long closing it takes.</p>
+<table>
+<tr><th>Kind</th><th>Examples</th><th>Effort</th></tr>
+<tr><td><strong>Java and QML only</strong></td><td>calendar, system monitors, keyboard layout indicator, wallpaper slideshow, a settings window, graceful logout, Favorites in the Start menu</td><td>an afternoon each, using the patterns of chapters 7 and 8</td></tr>
+<tr><td><strong>A small host mechanism, then Java</strong></td><td>"not responding" detection, Alt+Tab popup, shade, always on bottom, panel position</td><td>a C++ change in <code>host/</code> (a new command or event), documented first in <code>spec/host-protocol.md</code>, then the Java code that uses it</td></tr>
+<tr><td><strong>A policy choice</strong></td><td>focus follows mouse, Openbox themes</td><td>a design decision before any code</td></tr>
+</table>
+::: why
+This split is the architecture again. Anything that is "what should happen" is Java or QML and cheap to change. Anything that needs <em>X11 power</em> the host does not yet expose (a new window state, a mouse grab) needs the host to offer a new mechanism first. The two always change in this order: protocol document, host, Java.
+:::
+
+<h2>The acceptance test: twenty things to try on a real login</h2>
+<p>Log in to your session (not the nested one), then tick:</p>
+<ol class="steps">
+<li>The login screen offers My PKDesktop, and you reach the desktop.</li>
+<li>The taskbar shows Start, the clock, and your launcher buttons.</li>
+<li>The Start menu lists programs by category; typing finds one; it starts.</li>
+<li><kbd>Alt</kbd>+<kbd>F2</kbd> runs a command.</li>
+<li>Open a terminal and a browser: both have title bars and taskbar buttons.</li>
+<li>Maximize and restore the browser with the button, with the keyboard and by double-clicking.</li>
+<li>Minimize it, then bring it back from the taskbar.</li>
+<li>Drag the terminal around, and snap it to the left half.</li>
+<li>Right-click its title bar: choose <em>Move</em> and move it with the arrow keys; <em>Resize</em>; <kbd>Escape</kbd> undoes.</li>
+<li>Choose <em>Always on top</em> for the terminal and click the browser: the terminal stays in front.</li>
+<li>Send the terminal to workspace 2 and switch to it with <kbd>Super</kbd>+<kbd>2</kbd>.</li>
+<li>Start a spare <code>xterm</code> and use <em>Force close</em> on it (answer Yes): the window disappears and <code>ps -u "$USER" | grep xterm</code> shows no such process.</li>
+<li>Put a file on the desktop, delete it, restore it from the trash.</li>
+<li>Plug in a USB stick: it appears; eject it.</li>
+<li><code>notify-send</code> shows a message; a tray applet shows its icon and menu.</li>
+<li>Copy text, close the source program, paste it.</li>
+<li>Press the volume keys: the volume changes and the panel follows within seconds.</li>
+<li>Lock the screen and unlock it.</li>
+<li>Suspend, and wake the computer.</li>
+<li><em>End session</em> returns you to the login screen.</li>
+</ol>
+<p>If all twenty work, your desktop does what an LXDE desktop does. The next chapter gives you the tools to prove most of them automatically and to find out why one does not.</p>

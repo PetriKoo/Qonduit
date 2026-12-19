@@ -1,0 +1,6 @@
+/build/
+/dist/
+/host/build/
+/nbproject/private/
+__pycache__/
+*.pyc

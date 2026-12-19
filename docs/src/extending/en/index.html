@@ -1,0 +1,25 @@
+<!--meta
+title: How to extend PKDesktop
+nav: Start
+lead: A practical guide: how to add new features to the desktop by writing Java.
+-->
+<p>PKDesktop is split into two parts, and this is the core idea of the whole guide:</p>
+<div class="two">
+<div class="card"><h3>Host (C++/Qt)</h3><p>Draws and moves things. It is <strong>dumb</strong>: it only shows what arrives over the Unix socket. You normally never need to touch it.</p></div>
+<div class="card"><h3>Module (Java)</h3><p>Owns the <strong>data, rules, texts, menus and even the look (QML)</strong>. A new feature = new or edited Java code and/or a definition file.</p></div>
+</div>
+<h2>What you will learn</h2>
+<ol class="toc">
+<li><a href="architecture.html">Architecture</a> – what lives where and where to start</li>
+<li><a href="environment.html">Development environment</a> – building, running and safe testing</li>
+<li><a href="first-module.html">First module</a> – window, button and events</li>
+<li><a href="object-desktop.html">Object desktop</a> – icons, containers, drag and drop in Java</li>
+<li><a href="types-xml.html">A new type via a file</a> – a feature without code (<code>types.xml</code>)</li>
+<li><a href="qml.html">QML look</a> – your own view while the logic stays in Java</li>
+<li><a href="menus-theme.html">Menus, theme and texts</a></li>
+<li><a href="windows.html">Other programs' windows</a> – window management, rules, hotkeys</li>
+<li><a href="taskbar-menu.html">Taskbar window menu</a> – right click: close, minimize, maximize, move</li>
+<li><a href="testing.html">Testing</a> – writing and running tests</li>
+<li><a href="recipes.html">Recipes and checklist</a> – ready-made workflows</li>
+</ol>
+<div class="note tip"><strong>Fast track:</strong> if you only want a new object type, read just <a href='types-xml.html'>page 5</a>. If you want a new window or tool, start from <a href='first-module.html'>page 3</a>.</div>

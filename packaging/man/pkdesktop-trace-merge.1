@@ -1,0 +1,11 @@
+.TH PKDESKTOP-TRACE-MERGE 1 "2026" "PKDesktop" "PKDesktop"
+.SH NAME
+pkdesktop-trace-merge \- yhdistää ikkunanhallinnan ja koeohjelman lokit aikajärjestykseen
+.SH SYNOPSIS
+.B pkdesktop-trace-merge
+[\fItiedosto\fR...] [\fB\-\-all\fR]
+.SH DESCRIPTION
+Lukee PKHostin ikkunanhallinnan lokin (\fIwm-trace.log\fR) ja koeohjelman lokin (\fIclient-trace.log\fR) hakemistosta \fI~/.cache/pkdesktop\fR (tai annetuista tiedostoista)
+ja tulostaa rivit aikajärjestyksessä. Oletuksena mukaan otetaan kummastakin vain viimeisin ajo; \fB\-\-all\fR ottaa koko tiedoston.
+.SH SEE ALSO
+.BR pkdesktop-probe (1)

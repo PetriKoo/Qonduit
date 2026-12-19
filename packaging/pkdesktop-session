@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# PKDesktop X-istunto: ei ikkunointiohjelmaa, PKDesktop on koko työpöytäympäristö. Kirjautumisnäkymä (esim. GDM,
+# LightDM) käynnistää tämän, kun istunnoksi valitaan "PKDesktop". Istunto päättyy, kun PKDesktop sulkeutuu
+# (Käynnistä → Lopeta istunto). Tavallinen työpöytäympäristö: asennetut ohjelmat valikossa ja ~/Työpöytä-kansion ikonit (--session).
+LOGDIR="${XDG_CACHE_HOME:-$HOME/.cache}/pkdesktop"
+mkdir -p "$LOGDIR"
+command -v xsetroot >/dev/null 2>&1 && xsetroot -cursor_name left_ptr -solid black
+export QT_QPA_PLATFORM=xcb
+# Ikkunanhallinnan vianetsintäloki on oletuksena pois; käynnistä pkhost ympäristömuuttujalla PKHOST_WM_TRACE=1 -> ~/.cache/pkdesktop/wm-trace.log
+LOG="$LOGDIR/session.log"
+# Koostaja (picom): varjot, pyöristetyt kulmat, häivytys ja sumennus ohjelmien ikkunoille. Käynnistetään vain, jos picom on asennettu
+# eikä sitä ole kielletty (PKDESKTOP_NO_COMPOSITOR=1 tai tiedosto ~/.config/pkdesktop/no-compositor). Asetukset: ~/.config/pkdesktop/picom.conf
+# tai /usr/share/pkdesktop/picom.conf. Koostaja ei ole istunnon edellytys: jos se kaatuu, työpöytä toimii ilman sitä.
+PICOM_PID=""
+if [ -z "$PKDESKTOP_NO_COMPOSITOR" ] && [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/pkdesktop/no-compositor" ] && command -v picom >/dev/null 2>&1; then
+    PICOM_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/pkdesktop/picom.conf"
+    [ -f "$PICOM_CONF" ] || PICOM_CONF="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../share/pkdesktop/picom.conf"
+    if [ -f "$PICOM_CONF" ]; then
+        picom --config "$PICOM_CONF" >>"$LOGDIR/picom.log" 2>&1 &
+        PICOM_PID=$!
+    fi
+fi
+# Loki: ~/.cache/pkdesktop/session.log (edellinen istunto: session.log.1). Siinä ovat isännän ja Java-moduulin virheet, kaatumisen jäljet ja päättymiskoodi.
+[ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 1048576 ] && mv -f "$LOG" "$LOG.1"
+echo "=== $(date '+%F %T') PKDesktop-istunto alkaa (käyttäjä $USER, näyttö $DISPLAY) ===" >>"$LOG"
+"$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/pkdesktop" --session "$@" >>"$LOG" 2>&1
+CODE=$?
+[ -n "$PICOM_PID" ] && kill "$PICOM_PID" 2>/dev/null
+echo "=== $(date '+%F %T') PKDesktop päättyi, paluukoodi $CODE ===" >>"$LOG"
+exit $CODE

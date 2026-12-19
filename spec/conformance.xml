@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Yhteensopivuustestit: kielestä riippumattomat tapaukset, joiden pitää toteutua jokaisessa toteutuksessa.
+  Katso SPEC.md luku 6. Tyypit luetaan types.xml-tiedostosta.
+-->
+<conformance>
+
+  <!-- Luvun jäsennys (SPEC.md 4.1). expect = desimaaliluku tai "invalid" -->
+  <parse input="4,50" expect="4.5"/>
+  <parse input="4.50" expect="4.5"/>
+  <parse input="4,50 €" expect="4.5"/>
+  <parse input="  12 " expect="12"/>
+  <parse input="-3" expect="-3"/>
+  <parse input=".5" expect="0.5"/>
+  <parse input="5." expect="5"/>
+  <parse input="1,5" expect="1.5"/>
+  <parse input="abc" expect="invalid"/>
+  <parse input="" expect="invalid"/>
+  <parse input="1.234,50" expect="invalid"/>
+  <parse input="1-2" expect="invalid"/>
+
+  <!-- Muotoilu (SPEC.md 4.2) -->
+  <format value="16.7" as="money" expect="16,70"/>
+  <format value="0.125" as="money" expect="0,13"/>
+  <format value="-0.125" as="money" expect="-0,13"/>
+  <format value="4" as="number" expect="4"/>
+  <format value="1.50" as="number" expect="1,5"/>
+  <format value="0.3" as="number" expect="0,3"/>
+
+  <!-- Salasanan tiiviste (SPEC.md 5.1): PBKDF2-HMAC-SHA256, 256 bittiä, salasana UTF-8:na.
+       Arvot on tarkistettu kahdella eri toteutuksella (Java ja Python hashlib). -->
+  <password-hash password="salasana" salt="AAECAwQFBgcICQoLDA0ODw==" iterations="1000"
+                 expect="PiTIvy09EFNfZTNARrwcVqd4ddWRhC+l9h5NoUZFEhw="/>
+  <password-hash password="pässwörd €" salt="AAECAwQFBgcICQoLDA0ODw==" iterations="1000"
+                 expect="+KcRC0PH+aUksH9e1euTtqRyNWt1OZd070wpF6ZGhPc="/>
+
+  <!-- Käyttäjätunnuksen kelpoisuus (SPEC.md 5.1) -->
+  <valid-username input="petri" expect="true"/>
+  <valid-username input="Päivi_K-2.0" expect="true"/>
+  <valid-username input="a" expect="true"/>
+  <valid-username input=".piilo" expect="false"/>
+  <valid-username input="../x" expect="false"/>
+  <valid-username input="a b" expect="false"/>
+  <valid-username input="" expect="false"/>
+  <valid-username input="aaaaaaaaaabbbbbbbbbbccccccccccdd" expect="true"/>
+  <valid-username input="aaaaaaaaaabbbbbbbbbbccccccccccddd" expect="false"/>
+
+  <!-- Yhteenvedot (SPEC.md 4.3) -->
+  <summary-case container-type="tilaus">
+    <expect>Tuotteita: 0   Yhteensä: 0,00 €</expect>
+  </summary-case>
+
+  <summary-case container-type="tilaus">
+    <item type="tuote" name="a"><prop key="Hinta" value="4,50"/><prop key="Määrä" value="3"/></item>
+    <item type="tuote" name="b"><prop key="Hinta" value="3,20"/><prop key="Määrä" value=""/></item>
+    <expect>Tuotteita: 4   Yhteensä: 16,70 €</expect>
+  </summary-case>
+
+  <summary-case container-type="tilaus">
+    <item type="tuote" name="a"><prop key="Hinta" value="2"/><prop key="Määrä" value="abc"/></item>
+    <item type="tuote" name="b"><prop key="Hinta" value=""/><prop key="Määrä" value="2"/></item>
+    <item type="tuote" name="c"><prop key="Hinta" value="1,10"/><prop key="Määrä" value="1,5"/></item>
+    <expect>Tuotteita: 1,5   Yhteensä: 1,65 € (2 riviltä puuttuu hinta tai määrä)</expect>
+  </summary-case>
+
+  <!-- Tarkka desimaalilaskenta: 0,1 + 0,2 = 0,3 -->
+  <summary-case container-type="tilaus">
+    <item type="tuote" name="a"><prop key="Hinta" value="0,1"/><prop key="Määrä" value="1"/></item>
+    <item type="tuote" name="b"><prop key="Hinta" value="0,2"/><prop key="Määrä" value="1"/></item>
+    <expect>Tuotteita: 2   Yhteensä: 0,30 €</expect>
+  </summary-case>
+
+  <summary-case container-type="ryhmä">
+    <item type="henkilö" name="a"/>
+    <item type="henkilö" name="b"/>
+    <expect>Jäseniä: 2</expect>
+  </summary-case>
+
+  <!-- Raportti (SPEC.md 4.5): tyypit aakkosjärjestyksessä, myös sisäkkäiset -->
+  <report-case>
+    <item type="ryhmä" name="g"><item type="henkilö" name="m"/></item>
+    <item type="henkilö" name="p"/>
+    <item type="tuote" name="t"/>
+    <expect>Työpöydän sisältö:
+  henkilö: 2
+  ryhmä: 1
+  tuote: 1
+</expect>
+  </report-case>
+
+  <!-- Nimeäminen uudelleen (SPEC.md 2.5.1) -->
+  <item-name input="Kahvi" expect="Kahvi"/>
+  <item-name input="  Kahvi  " expect="Kahvi"/>
+  <item-name input="" expect="invalid"/>
+  <item-name input="   " expect="invalid"/>
+  <item-name input="rivi&#10;vaihto" expect="invalid"/>
+  <item-name input="Päivi Ö" expect="Päivi Ö"/>
+  <item-name input="x" expect="x"/>
+  <field-name input="Väri" expect="Väri"/>
+  <field-name input="  Väri " expect="Väri"/>
+  <field-name input="" expect="invalid"/>
+  <field-rename type="tuote" extra="Väri" from="Väri" to="Sävy" expect="ok" order="Hinta,Määrä,Kuva,Sävy"/>
+  <field-rename type="tuote" extra="Väri,Koko" from="Väri" to=" Sävy " expect="ok" order="Hinta,Määrä,Kuva,Sävy,Koko"/>
+  <field-rename type="tuote" extra="Väri" from="Väri" to="Väri" expect="unchanged"/>
+  <field-rename type="tuote" extra="Väri" from="Väri" to="" expect="invalid"/>
+  <field-rename type="tuote" extra="Väri" from="Puuttuu" to="Sävy" expect="missing"/>
+  <field-rename type="tuote" from="Hinta" to="Arvo" expect="reserved"/>
+  <field-rename type="tuote" extra="Väri" from="Väri" to="Määrä" expect="reserved"/>
+  <field-rename type="tuote" from="Kuva" to="Valokuva" expect="reserved"/>   <!-- kuvakekenttä kuuluu tyypin määrittelyyn -->
+  <field-rename type="tuote" extra="Väri" from="Väri" to="Kuva" expect="reserved"/>
+  <field-rename type="henkilö" extra="Väri" from="Väri" to="Rooli" expect="reserved"/>
+  <field-rename type="tuote" extra="Väri,Koko" from="Väri" to="Koko" expect="exists"/>
+
+  <!-- Olion oma kuvake (SPEC.md 4.6) -->
+  <item-icon type="tuote" value="omena.png" expect="omena.png"/>
+  <item-icon type="tuote" value="  omena.png  " expect="omena.png"/>
+  <item-icon type="tuote" value="/kuvat/oma kuva.jpg" expect="/kuvat/oma kuva.jpg"/>
+  <item-icon type="tuote" value="" expect=""/>
+  <item-icon type="tuote" value="   " expect=""/>
+  <item-icon type="henkilö" value="päivi.png" expect="päivi.png"/>
+  <item-icon type="ryhmä" value="ei-kuvakekenttää.png" expect=""/>
+  <item-icon type="tilaus" value="ei-kuvakekenttää.png" expect=""/>
+
+  <!-- Kenttien lajit (SPEC.md 2.5.2) -->
+  <field-kind type="tuote" field="Hinta" expect="number"/>
+  <field-kind type="tuote" field="Määrä" expect="number"/>
+  <field-kind type="tuote" field="Kuva" expect="image"/>
+  <field-kind type="henkilö" field="Muistiinpano" expect="multiline"/>
+  <field-kind type="henkilö" field="Rooli" expect="text"/>
+  <field-kind type="henkilö" field="Kuva" expect="image"/>
+  <field-kind type="tilaus" field="Asiakas" expect="text"/>
+  <field-kind type="tuote" field="Vapaa kenttä" expect="text"/>
+  <field-valid type="tuote" field="Hinta" value="4,50" expect="true"/>
+  <field-valid type="tuote" field="Hinta" value="4.50" expect="true"/>
+  <field-valid type="tuote" field="Hinta" value="  12 " expect="true"/>
+  <field-valid type="tuote" field="Hinta" value="" expect="true"/>
+  <field-valid type="tuote" field="Hinta" value="   " expect="true"/>
+  <field-valid type="tuote" field="Hinta" value="neljä" expect="false"/>
+  <field-valid type="tuote" field="Hinta" value="4,5,0" expect="false"/>
+  <field-valid type="tuote" field="Määrä" value="2" expect="true"/>
+  <field-valid type="tuote" field="Määrä" value="2 kpl" expect="true"/>   <!-- 4.1: muut merkit kuin numerot ja erottimet ohitetaan -->
+  <field-valid type="henkilö" field="Rooli" value="mitä tahansa 123" expect="true"/>
+  <field-valid type="henkilö" field="Muistiinpano" value="rivi 1" expect="true"/>
+  <field-valid type="tuote" field="Kuva" value="ei luku" expect="true"/>
+
+</conformance>

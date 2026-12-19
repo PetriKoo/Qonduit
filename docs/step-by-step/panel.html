@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The panel – Build your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Build your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="anatomy.html"><span>1</span>Anatomy</a><a class="item" href="setup.html"><span>2</span>Workshop</a><a class="item" href="session.html"><span>3</span>Session</a><a class="item" href="customizing.html"><span>4</span>Customizing</a><a class="item" href="window-manager.html"><span>5</span>Window manager</a><a class="item" href="window-operations.html"><span>6</span>Window operations</a><a class="item" href="window-menu.html"><span>7</span>Window menu</a><a class="item cur" href="panel.html"><span>8</span>Panel</a><a class="item" href="desktop.html"><span>9</span>Desktop</a><a class="item" href="applications.html"><span>10</span>Applications</a><a class="item" href="services.html"><span>11</span>Services</a><a class="item" href="appearance.html"><span>12</span>Appearance</a><a class="item" href="power.html"><span>13</span>Power</a><a class="item" href="parity.html"><span>14</span>Parity checklist</a><a class="item" href="testing.html"><span>15</span>Testing</a></div>
+</nav>
+<main>
+<h1>The panel</h1>
+<p class="lead">Taskbar, clock, workspace pager, system tray – what the panel already does, how to add tray applets, and how to write your own panel widgets (launchers, battery, volume) with Java and QML.</p>
+<p>LXPanel is the bar at the bottom of an LXDE screen: a menu button, quick-launch icons, a list of windows, a workspace pager, a tray with network, volume and battery, and a clock. In PKDesktop the bar is a QML file (<code>qml/taskbar.qml</code>) drawn by the host, fed with data by Java.</p>
+
+<h2>What is already there</h2>
+<table>
+<tr><th>LXPanel part</th><th>PKDesktop</th><th>Where it comes from</th></tr>
+<tr><td>Menu button</td><td>Start button and Start menu with search</td><td>QML button; menu content from <code>SessionModule</code> (chapter 10)</td></tr>
+<tr><td>Task list</td><td>one button per window; click activates, minimizes or restores; right click opens the window menu; urgent windows are highlighted</td><td>the host fills <code>d.tasks</code>; chapter 7 for the menu</td></tr>
+<tr><td>Workspace pager</td><td>numbered buttons, shown when there is more than one workspace</td><td>the host fills <code>d.workspaces</code></td></tr>
+<tr><td>Notification area (tray)</td><td>icons of programs that live in the tray, with their menus, tooltips and scroll/middle-click actions</td><td>the host implements the tray protocols (below)</td></tr>
+<tr><td>Clock</td><td>time and date</td><td>QML keeps the time; Java supplies language and formats (<code>screens.xml</code>)</td></tr>
+<tr><td>Launch bar</td><td>not there - <strong>you add it in step 3</strong></td><td></td></tr>
+<tr><td>Battery, volume, network applets</td><td>tray applets, or <strong>your own widgets</strong> (step 3)</td><td></td></tr>
+</table>
+
+<h2>How the panel gets its data</h2>
+<pre><code class="">  host (C++) ──────── host.data ────────▶ taskbar.qml ──── host.send(&quot;event&quot;, value) ────▶ host
+   windows, workspaces,                    draws everything                                    handles its own events
+   tray icons, colors, flags               (a QML file you can edit)                           (start, task, taskMenu, workspace, tray…)
+                                                  ▲                                            │
+  Java (SessionModule) ── setShellQml(&quot;taskbar&quot;, …, data) ──┘      any OTHER event ──▶ shell_qml_event ──▶ Java
+   clock formats, tray order, your widgets&#x27; data</code></pre>
+<p>The panel has two kinds of input: the host's data (windows, workspaces, tray, colors) and the module's data (<code>setShellQml</code>); and two kinds of output: events the host understands itself, and <strong>every other event</strong>, which the host passes on to the Java module that supplied the QML. That last rule is what makes your own widgets possible without touching C++: QML sends <code>host.send("launch", {id: "firefox"})</code>, the host does not know <code>launch</code>, so Java receives it as <code>shell_qml_event</code>.</p>
+<div class="why">Why can QML not just run a program or read a file? Because the QML sandbox forbids it (no file access, no network, no process start - chapter 13 of <code>spec/host-protocol.md</code>). A panel widget is "show these numbers, report this click", and Java does everything else: read <code>/sys</code>, run <code>wpctl</code>, start programs. The sandbox also means a QML file you download cannot harm you.</div>
+
+<h2>Step 1 – Read the panel file</h2>
+<p>Run <code>java -jar dist/PKDesktop.jar --init-user-spec</code> if you have not, then open <code>~/.config/pkdesktop/spec/qml/taskbar.qml</code>. The header comments list every data field and every event. The structure is a <code>RowLayout</code> with, from left to right: the Start button, the workspace pager, the task area, a notice text, the tray and the clock. To change the panel, you add or reorder items in that row.</p>
+<p>Two settings in <code>theme.xml</code> change the panel without editing QML: <code>taskbar_height</code> in <code>&lt;metrics&gt;</code> and the <code>taskbar_*</code> colors; and <code>&lt;flags taskbar_visible="true" taskbar_start="true" taskbar_windows="true" taskbar_clock="true"/&gt;</code> switches parts on and off.</p>
+
+<h2>Step 2 – Tray applets: network, Bluetooth, power, sound</h2>
+<p>Many panel items in LXDE are programs that sit in the tray and are started when you log in. They are separate programs, and so they are in PKDesktop. The host implements <strong>both</strong> tray protocols:</p>
+<ul>
+<li><strong>StatusNotifierItem</strong> (modern, over D-Bus). The host is the "watcher" and "host" of the protocol, reads each program's icon, tooltip and menu, and draws them. Left click activates, middle click calls the secondary action, the wheel scrolls (volume applets use it), and a right click shows the program's own menu in the host's menu style.</li>
+<li><strong>XEmbed</strong> (old, X11). Programs such as Wine or old GTK 2 applications dock a small window into the tray. The host takes it over.</li>
+</ul>
+<p>Install the applets you want and make them start at login. Programs commonly used with a panel like this:</p>
+<table>
+<tr><th>Job</th><th>Program (Debian/Ubuntu package)</th><th>Command</th></tr>
+<tr><td>Network</td><td><code>network-manager-gnome</code></td><td><code>nm-applet</code></td></tr>
+<tr><td>Bluetooth</td><td><code>blueman</code></td><td><code>blueman-applet</code></td></tr>
+<tr><td>Volume (tray icon with wheel)</td><td><code>pasystray</code> (PulseAudio and PipeWire); <code>volumeicon-alsa</code> where your distribution has it</td><td><code>pasystray</code> / <code>volumeicon</code></td></tr>
+<tr><td>Power and battery, brightness</td><td><code>xfce4-power-manager</code></td><td><code>xfce4-power-manager</code></td></tr>
+<tr><td>Removable disks</td><td><code>udiskie</code></td><td><code>udiskie --tray</code> (chapter 9)</td></tr>
+<tr><td>Clipboard history</td><td><code>xfce4-clipman</code> or <code>copyq</code></td><td>started automatically if installed (chapter 11)</td></tr>
+</table>
+<p>To start one at login, add an <strong>autostart entry</strong>: a <code>.desktop</code> file in <code>~/.config/autostart/</code>.</p>
+<pre><code class="ini"># ~/.config/autostart/nm-applet.desktop
+[Desktop Entry]
+Type=Application
+Name=Network Manager Applet
+Exec=nm-applet
+OnlyShowIn=PKDesktop;</code></pre>
+<p>PKDesktop reads the standard XDG autostart folders: <code>~/.config/autostart</code> and <code>/etc/xdg/autostart</code>, where packages install their own entries. A file of the same name in your folder hides the system's file. The rules it honours: <code>Hidden=true</code> skips the entry (a standard way to <em>disable</em> a system entry: create a file of the same name containing just <code>Hidden=true</code>), <code>OnlyShowIn</code> and <code>NotShowIn</code> compare with <code>XDG_CURRENT_DESKTOP</code> (which is <code>PKDesktop</code>) and <code>TryExec</code> skips entries whose program is missing.</p>
+<div class="why">Why <code>OnlyShowIn=PKDesktop;</code>? So that the file means "start this in my desktop" and nowhere else, if you use the same home folder with another desktop. Look in <code>/etc/xdg/autostart/</code> before you add anything: many applets (nm-applet, blueman, xfce4-power-manager) already have a system entry that starts them in every desktop that is not on its <code>NotShowIn</code> list; for PKDesktop it will start by itself.</div>
+<div class="note tip">Trouble: an icon does not appear. Check that the program really runs (<code>ps -u $USER | grep nm-applet</code>), that <code>XDG_CURRENT_DESKTOP</code> is not excluded by <code>NotShowIn</code>, and the session log. Some applets need <code>--indicator</code> to use the modern tray protocol; <code>nm-applet --indicator</code> is the usual spelling.</div>
+<p>The tray lets you hide and order icons without editing QML, in <code>~/.config/pkdesktop/settings.properties</code>: <code>tray.hidden=AppId1,AppId2</code> hides icons by their StatusNotifier id and <code>tray.order=Id1,Id2</code> lists those that must come first.</p>
+
+<h2>Step 3 – Your own panel widgets</h2>
+<p>Tray applets cost memory and each is a separate program. A launch bar, a battery percentage and a volume readout are simple enough to be panel widgets. Here you write them: about 200 lines of Java and 50 of QML, and you learn the whole data path of the panel.</p>
+<p>You will add:</p>
+<ul>
+<li><strong>Quick-launch buttons</strong> for programs you list in <code>settings.properties</code>.</li>
+<li>A <strong>battery</strong> indicator (hidden on computers without a battery).</li>
+<li>A <strong>volume</strong> indicator: click to mute, mouse wheel to change.</li>
+</ul>
+<p>This step builds on the <code>HostUi</code> edits of chapter 7 (step 4b): you need <code>onShellQmlEvent</code> from there.</p>
+
+<h3>3a. The QML: draw the widgets</h3>
+<p>In your copy of <code>~/.config/pkdesktop/spec/qml/taskbar.qml</code> make two edits. The first adds the launch bar after the Start button:</p>
+<p class="file">File <code>~/.config/pkdesktop/spec/qml/taskbar.qml</code></p><p class="file">Insert this just before the line <code>Row {</code>:</p><pre><code class="qml">        // Quick-launch buttons. The module sends d.launchers = [{id, name, icon}] (icon: a data: URL, or &quot;&quot; to show the first letters of the name)
+        Row {
+            spacing: 2
+            visible: d.launchers !== undefined &amp;&amp; d.launchers.length &gt; 0
+            Repeater {
+                model: d.launchers ? d.launchers : []
+                delegate: Flat {
+                    required property var modelData
+                    objectName: &quot;launcher:&quot; + modelData.id
+                    tip: modelData.name
+                    leftPadding: 8
+                    rightPadding: 8
+                    text: modelData.icon === &quot;&quot; ? modelData.name.substring(0, 2) : &quot;&quot;
+                    onClicked: host.send(&quot;launch&quot;, { id: modelData.id })   // the host does not know this event: it forwards it to the module
+                    Image {
+                        visible: modelData.icon !== &quot;&quot;
+                        source: modelData.icon
+                        width: 22
+                        height: 22
+                        anchors.centerIn: parent
+                        smooth: true
+                    }
+                }
+            }
+        }</code></pre>
+<p>The second adds the battery and volume readouts before the clock:</p>
+<p class="file">File <code>~/.config/pkdesktop/spec/qml/taskbar.qml</code></p><p class="file">Insert this just before the line <code>Column {</code>:</p><pre><code class="qml">        // Battery and volume: the module sends d.battery = {present, percent, charging} and d.volume = {available, percent, muted}
+        Text {
+            objectName: &quot;battery&quot;
+            visible: d.battery !== undefined &amp;&amp; d.battery.present === true
+            text: (d.battery &amp;&amp; d.battery.charging ? &quot;Charging &quot; : &quot;Bat &quot;) + (d.battery ? d.battery.percent : 0) + &quot;%&quot;
+            color: d.battery &amp;&amp; d.battery.percent &lt;= 15 &amp;&amp; !d.battery.charging ? c.notice : c.taskbar_text
+            font.pixelSize: 13
+            Layout.alignment: Qt.AlignVCenter
+        }
+        Text {
+            objectName: &quot;volume&quot;
+            visible: d.volume !== undefined &amp;&amp; d.volume.available === true
+            text: d.volume ? (d.volume.muted ? &quot;Vol muted&quot; : &quot;Vol &quot; + d.volume.percent + &quot;%&quot;) : &quot;&quot;
+            color: c.taskbar_text
+            font.pixelSize: 13
+            Layout.alignment: Qt.AlignVCenter
+            function mute() { host.send(&quot;volume&quot;, { action: &quot;mute&quot; }) }   // tests call these
+            function up() { host.send(&quot;volume&quot;, { action: &quot;up&quot; }) }
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                onClicked: parent.mute()                                   // click = mute/unmute
+                onWheel: function (w) { host.send(&quot;volume&quot;, { action: w.angleDelta.y &gt; 0 ? &quot;up&quot; : &quot;down&quot; }) }
+            }
+        }</code></pre>
+<div class="why">Look at what the QML knows: it receives <code>d.launchers</code>, <code>d.battery</code> and <code>d.volume</code> as plain data and it sends two kinds of events. It does not know what a battery is. Change "Bat" to an icon or a bar graph and you have changed the look without touching the logic. The <code>mute()</code> and <code>up()</code> functions are only handles for tests.</div>
+
+<h3>3b. The Java: collect the facts</h3>
+<p>Two new files. <code>IconData</code> turns an icon name from a <code>.desktop</code> file into something QML can show. QML cannot read files, so Java reads the PNG and sends its bytes inside a <code>data:</code> URL:</p>
+<pre><code class="java">package pkhost.app;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Turns an icon name from a .desktop file into a data: URL that a QML Image can show. QML cannot read files (the sandbox blocks file: URLs),
+ * so the module reads the PNG and sends its bytes. Only PNG is handled here; an unknown icon gives null and the QML shows the program&#x27;s name instead.
+ */
+final class IconData {
+
+    private static final List&lt;String&gt; SIZES = List.of( &quot;48x48&quot;, &quot;64x64&quot;, &quot;32x32&quot;, &quot;128x128&quot;, &quot;256x256&quot;, &quot;24x24&quot;, &quot;scalable&quot; );
+
+    private IconData() { }
+
+    static String dataUrl(String icon, Map&lt;String, String&gt; env) {
+        if (icon == null || icon.isBlank()) return null;
+        Path file = find( icon, env );
+        if (file == null) return null;
+        try {
+            if (Files.size( file ) &gt; 512 * 1024) return null;
+            return &quot;data:image/png;base64,&quot; + Base64.getEncoder().encodeToString( Files.readAllBytes( file ) );
+        } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    private static Path find(String icon, Map&lt;String, String&gt; env) {
+        if (icon.startsWith( &quot;/&quot; )) return icon.endsWith( &quot;.png&quot; ) &amp;&amp; Files.isRegularFile( Path.of( icon ) ) ? Path.of( icon ) : null;
+        String home = env.getOrDefault( &quot;HOME&quot;, System.getProperty( &quot;user.home&quot; ) );
+        String dataHome = env.getOrDefault( &quot;XDG_DATA_HOME&quot;, home + &quot;/.local/share&quot; );
+        for (String base : List.of( dataHome, &quot;/usr/local/share&quot;, &quot;/usr/share&quot; )) {
+            for (String size : SIZES) {
+                Path p = Path.of( base, &quot;icons&quot;, &quot;hicolor&quot;, size, &quot;apps&quot;, icon + &quot;.png&quot; );
+                if (Files.isRegularFile( p )) return p;
+            }
+            Path pix = Path.of( base, &quot;pixmaps&quot;, icon + &quot;.png&quot; );
+            if (Files.isRegularFile( pix )) return pix;
+        }
+        return null;
+    }
+}</code></pre>
+<p><code>PanelWidgets</code> is the module of the panel: it periodically reads the battery and the volume, pushes data to the QML, and handles the clicks that come back:</p>
+<pre><code class="java">package pkhost.app;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import pkhost.client.HostClient;
+
+/**
+ * The extra parts of the panel: quick-launch buttons, a battery indicator and a volume indicator.
+ * &lt;ul&gt;
+ *   &lt;li&gt;Java reads the facts (installed programs, /sys, wpctl) and pushes them to the taskbar QML as data ({@code host.data}).&lt;/li&gt;
+ *   &lt;li&gt;The QML draws them and reports clicks back as {@code shell_qml_event}s ({@code launch}, {@code volume}).&lt;/li&gt;
+ * &lt;/ul&gt;
+ * The host knows nothing about batteries or volume: it only carries the data in one direction and the clicks in the other.
+ */
+final class PanelWidgets {
+
+    private final HostClient host;
+    private final Map&lt;String, String&gt; env;
+    private final ShellSettings settings;
+    private final Supplier&lt;List&lt;AppEntries.Entry&gt;&gt; installed;
+    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor( r -&gt; {
+        Thread t = new Thread( r, &quot;panel-widgets&quot; );
+        t.setDaemon( true );
+        return t;
+    } );
+
+    PanelWidgets(HostClient host, Map&lt;String, String&gt; env, ShellSettings settings, Supplier&lt;List&lt;AppEntries.Entry&gt;&gt; installed) {
+        this.host = host;
+        this.env = env;
+        this.settings = settings;
+        this.installed = installed;
+    }
+
+    void start() {
+        host.ui().onShellQmlEvent( this::onEvent );
+        timer.scheduleWithFixedDelay( this::pushLaunchers, 1, 30, TimeUnit.SECONDS );   // the installed-program list changes when programs are installed
+        timer.scheduleWithFixedDelay( this::pushStatus, 0, 3, TimeUnit.SECONDS );
+    }
+
+    void stop() { timer.shutdownNow(); }
+
+    // --- data to the QML ---
+
+    /** The programs listed in setting {@code panel.launchers} (comma-separated .desktop ids, e.g. &quot;firefox,xterm&quot;). */
+    private void pushLaunchers() {
+        String wanted = settings.get( &quot;panel.launchers&quot; );
+        List&lt;Map&lt;String, Object&gt;&gt; list = new ArrayList&lt;&gt;();
+        if (wanted != null) {
+            for (String id : wanted.split( &quot;\\s*,\\s*&quot; )) {
+                for (AppEntries.Entry e : installed.get()) {
+                    if (!e.id().equals( id ) &amp;&amp; !e.id().equals( id + &quot;.desktop&quot; )) continue;
+                    Map&lt;String, Object&gt; m = new LinkedHashMap&lt;&gt;();
+                    m.put( &quot;id&quot;, e.id() );
+                    m.put( &quot;name&quot;, e.name() );
+                    String icon = IconData.dataUrl( e.icon(), env );
+                    m.put( &quot;icon&quot;, icon == null ? &quot;&quot; : icon );
+                    list.add( m );
+                    break;
+                }
+            }
+        }
+        host.ui().setShellQml( &quot;taskbar&quot;, null, Map.of( &quot;launchers&quot;, list ) );
+    }
+
+    private void pushStatus() {
+        Map&lt;String, Object&gt; data = new LinkedHashMap&lt;&gt;();
+        data.put( &quot;battery&quot;, battery() );
+        data.put( &quot;volume&quot;, volume() );
+        host.ui().setShellQml( &quot;taskbar&quot;, null, data );
+    }
+
+    /** First battery under /sys/class/power_supply. */
+    private static Map&lt;String, Object&gt; battery() {
+        Path root = Path.of( &quot;/sys/class/power_supply&quot; );
+        try (var dirs = Files.list( root )) {
+            for (Path d : (Iterable&lt;Path&gt;) dirs.sorted()::iterator) {
+                if (!&quot;Battery&quot;.equals( read( d.resolve( &quot;type&quot; ) ) )) continue;
+                String cap = read( d.resolve( &quot;capacity&quot; ) );
+                if (cap == null) continue;
+                String status = read( d.resolve( &quot;status&quot; ) );
+                return Map.of( &quot;present&quot;, true, &quot;percent&quot;, Integer.parseInt( cap ), &quot;charging&quot;, &quot;Charging&quot;.equals( status ) || &quot;Full&quot;.equals( status ) );
+            }
+        } catch (IOException | NumberFormatException ex) {
+            // no battery information: a desktop computer
+        }
+        return Map.of( &quot;present&quot;, false );
+    }
+
+    /** Output volume from WirePlumber (wpctl) or, failing that, PulseAudio (pactl). */
+    private static Map&lt;String, Object&gt; volume() {
+        if (AppEntries.executableExists( &quot;wpctl&quot; )) {
+            String out = capture( List.of( &quot;wpctl&quot;, &quot;get-volume&quot;, &quot;@DEFAULT_AUDIO_SINK@&quot; ) );   // &quot;Volume: 0.45&quot; or &quot;Volume: 0.45 [MUTED]&quot;
+            if (out != null &amp;&amp; out.startsWith( &quot;Volume:&quot; )) {
+                try {
+                    int percent = (int) Math.round( Double.parseDouble( out.substring( 7 ).trim().split( &quot;\\s+&quot; )[0] ) * 100 );
+                    return Map.of( &quot;available&quot;, true, &quot;percent&quot;, percent, &quot;muted&quot;, out.contains( &quot;[MUTED]&quot; ) );
+                } catch (NumberFormatException ex) {
+                    // fall through to pactl
+                }
+            }
+        }
+        if (AppEntries.executableExists( &quot;pactl&quot; )) {
+            String vol = capture( List.of( &quot;pactl&quot;, &quot;get-sink-volume&quot;, &quot;@DEFAULT_SINK@&quot; ) );   // &quot;Volume: front-left: 29491 /  45% / -20.00 dB, ...&quot;
+            String mute = capture( List.of( &quot;pactl&quot;, &quot;get-sink-mute&quot;, &quot;@DEFAULT_SINK@&quot; ) );   // &quot;Mute: no&quot;
+            if (vol != null) {
+                var m = java.util.regex.Pattern.compile( &quot;(\\d+)%&quot; ).matcher( vol );
+                if (m.find()) return Map.of( &quot;available&quot;, true, &quot;percent&quot;, Integer.parseInt( m.group( 1 ) ), &quot;muted&quot;, mute != null &amp;&amp; mute.contains( &quot;yes&quot; ) );
+            }
+        }
+        return Map.of( &quot;available&quot;, false );
+    }
+
+    // --- clicks from the QML ---
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private void onEvent(String name, Object value) {
+        Map&lt;String, Object&gt; v = value instanceof Map ? (Map&lt;String, Object&gt;) value : Map.of();
+        switch (name) {
+            case &quot;launch&quot; -&gt; {
+                for (AppEntries.Entry e : installed.get()) {
+                    if (e.id().equals( String.valueOf( v.get( &quot;id&quot; ) ) )) {
+                        String err = AppEntries.launch( e, List.of(), SessionModule.launchEnv( env ) );
+                        if (err != null) System.err.println( &quot;Launch failed (&quot; + e.name() + &quot;): &quot; + err );
+                    }
+                }
+            }
+            case &quot;volume&quot; -&gt; {
+                String action = switch (String.valueOf( v.get( &quot;action&quot; ) )) {
+                    case &quot;up&quot; -&gt; &quot;volume-up&quot;;
+                    case &quot;down&quot; -&gt; &quot;volume-down&quot;;
+                    default -&gt; &quot;volume-mute&quot;;
+                };
+                SessionTools.perform( action, env );
+                timer.execute( this::pushStatus );     // show the new value at once instead of after the next poll
+            }
+            default -&gt; { }
+        }
+    }
+
+    // --- helpers ---
+
+    private static String read(Path file) {
+        try {
+            return Files.readString( file ).trim();
+        } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    private static String capture(List&lt;String&gt; cmd) {
+        try {
+            Process p = new ProcessBuilder( cmd ).redirectErrorStream( true ).start();
+            String out = new String( p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 ).trim();
+            if (!p.waitFor( 2, TimeUnit.SECONDS )) p.destroyForcibly();
+            return out;
+        } catch (IOException | InterruptedException ex) {
+            return null;
+        }
+    }
+}</code></pre>
+<p>The decisions in it:</p>
+<ul>
+<li><strong>Polling.</strong> Every 3 seconds Java reads <code>/sys/class/power_supply</code> and runs <code>wpctl</code> (or <code>pactl</code>). Polling is not elegant but it is simple and robust: nothing breaks if the sound server restarts. After a click Java refreshes at once, so the value changes without waiting. A hotkey (<kbd>XF86AudioRaiseVolume</kbd> from <code>keys-session.xml</code>) changes the volume without telling the panel, so the display is up to 3 seconds late - that is the price of polling.</li>
+<li><strong>Launchers are data, not code.</strong> The list is the setting <code>panel.launchers</code>; the program entries come from the installed <code>.desktop</code> files, re-read every 30 seconds so a newly installed program can be added without restarting.</li>
+<li><strong>Only PNG icons</strong> from <code>hicolor</code> and <code>pixmaps</code>. SVG icons would need an SVG-capable image path; without a PNG the button shows the first two letters of the name instead - always usable.</li>
+<li><strong>Volume commands are reused.</strong> <code>SessionTools.perform("volume-up")</code> is the same code the volume keys use, so both ways behave identically (<code>wpctl</code>, <code>pactl</code> or <code>amixer</code>, the first one installed).</li>
+</ul>
+
+<h3>3c. Wire it into the session</h3>
+<p>Three small edits of <code>SessionModule.java</code>: start the widgets after the Start menu has been built, stop them when the session ends, and a field to hold the object.</p>
+<p class="file">File <code>src/pkhost/app/SessionModule.java</code></p><p class="file">Insert this just after the lines <code>private DirWatcher appWatcher;</code>:</p><pre><code class="java">    private PanelWidgets panel;</code></pre>
+<p class="file">File <code>src/pkhost/app/SessionModule.java</code></p><p class="file">Find:</p><pre><code class="java">        refreshStartMenu();
+        if (autostart &amp;&amp; !&quot;0&quot;.equals( env.get( &quot;PKSESSION_AUTOSTART&quot; ) )) {</code></pre><p class="file">Replace with:</p><pre><code class="java">        refreshStartMenu();
+        panel = new PanelWidgets( host, env, settings, () -&gt; {
+            synchronized (SessionModule.this) {
+                return installed;
+            }
+        } );
+        panel.start();
+        if (autostart &amp;&amp; !&quot;0&quot;.equals( env.get( &quot;PKSESSION_AUTOSTART&quot; ) )) {</code></pre>
+<p class="file">File <code>src/pkhost/app/SessionModule.java</code></p><p class="file">Find:</p><pre><code class="java">        if (appWatcher != null) appWatcher.close();
+    }</code></pre><p class="file">Replace with:</p><pre><code class="java">        if (appWatcher != null) appWatcher.close();
+        if (panel != null) panel.stop();
+    }</code></pre>
+
+<h3>3d. Configure and run</h3>
+<p>Tell the panel which programs to show. The names are the <code>.desktop</code> file names without <code>.desktop</code> (look in <code>/usr/share/applications/</code>):</p>
+<pre><code class="bash">mkdir -p ~/.config/pkdesktop
+echo &#x27;panel.launchers=firefox,org.gnome.Terminal&#x27; &gt;&gt; ~/.config/pkdesktop/settings.properties
+ant jar
+PKDESKTOP_USER_SPEC=$HOME/.config/pkdesktop/spec PKD_DIR=$PWD nested-desktop</code></pre>
+<p>(Edit <code>settings.properties</code> only while the desktop is not running - it rewrites the file when it saves settings.) You should see launcher buttons after the Start button, "Vol 45%" before the clock (if <code>wpctl</code> or <code>pactl</code> works) and "Bat 83%" on a laptop. Click a launcher: the program starts. Click the volume: it mutes ("Vol muted"). Wheel over it: the percentage changes.</p>
+<p>The end-to-end script of chapter 7 (<code>python3 docs/check_guide_code.py --e2e</code>) checks all of this with a fake program, a fake <code>wpctl</code> and the real QML and host.</p>
+
+<h2>Ideas</h2>
+<ul>
+<li><strong>Network and Wi-Fi strength:</strong> read <code>nmcli -t -f active,ssid,signal dev wifi</code> the same way and show it as a widget.</li>
+<li><strong>CPU and memory:</strong> read <code>/proc/loadavg</code> and <code>/proc/meminfo</code>.</li>
+<li><strong>Keyboard layout indicator:</strong> read <code>setxkbmap -query</code> and send a click event that runs a layout-switch command.</li>
+<li><strong>A calendar on clock click:</strong> make the clock an event (<code>host.send("calendar")</code>) and open <code>zenity --calendar</code> or a QML dialog from Java.</li>
+</ul>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>A tray applet you installed shows its icon and its menu.</li>
+<li>Your launcher buttons start programs, the volume widget mutes and changes the volume, and (on a laptop) the battery shows its charge.</li>
+<li>You can trace one click through all layers: QML <code>host.send</code> → host → <code>shell_qml_event</code> → <code>PanelWidgets.onEvent</code> → program or command.</li>
+</ul>
+<div class="pager"><a href="window-menu.html">← Window menu</a><a href="desktop.html">Desktop →</a></div>
+</main>
+</div>
+</body>
+</html>

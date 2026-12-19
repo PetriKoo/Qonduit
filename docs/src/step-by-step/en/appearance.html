@@ -1,0 +1,121 @@
+<!--meta
+title: Look, fonts and settings
+nav: Appearance
+lead: Who draws what on your screen – PKDesktop, GTK programs, Qt programs – and how to make them look like one desktop: themes, icons, cursors, fonts, scaling and language.
+markup: fences
+-->
+<p>LXAppearance and its friends exist because a Linux screen is drawn by <strong>several toolkits at once</strong>. A window title bar is drawn by the window manager, the buttons inside a program by GTK or Qt, the panel by yet another library. Making them look alike means telling each one the same preferences. This chapter shows who owns what and where each preference is stored.</p>
+
+<h2>Who draws what</h2>
+<table>
+<tr><th>On the screen</th><th>Drawn by</th><th>Configured in</th></tr>
+<tr><td>taskbar, Start menu, right-click menus, title bars, desktop icons, dialogs of PKDesktop</td><td>PKHost (Qt Quick / QML)</td><td><code>theme.xml</code> (colors, sizes, font), the <code>qml/*.qml</code> files, <code>settings.properties</code></td></tr>
+<tr><td>windows of GTK programs (Firefox, Thunar, Gedit, pavucontrol…)</td><td>GTK 3 or 4</td><td><code>~/.config/gtk-3.0/settings.ini</code>, <code>~/.config/gtk-4.0/settings.ini</code>, <code>gsettings</code>; XSETTINGS if a manager runs</td></tr>
+<tr><td>windows of Qt programs (VLC, Qt Creator, KDE programs)</td><td>Qt 5 / Qt 6</td><td><code>qt5ct</code> / <code>qt6ct</code> (via <code>QT_QPA_PLATFORMTHEME</code>)</td></tr>
+<tr><td>mouse pointer</td><td>the X server and each toolkit</td><td>cursor theme: <code>~/.icons/default/index.theme</code>, <code>XCURSOR_THEME</code>, X resources</td></tr>
+<tr><td>text rendering and sizes (<em>DPI</em>)</td><td>fontconfig and Xft</td><td><code>~/.Xresources</code> (<code>Xft.dpi</code>), <code>~/.config/fontconfig/fonts.conf</code></td></tr>
+</table>
+::: why
+Why does PKDesktop not impose a look on GTK and Qt programs? Because it cannot: they draw themselves. A desktop environment can only <em>publish</em> the preferences, and each toolkit reads them from its own place. GNOME and LXDE do it with a "settings daemon" (<code>gsd-xsettings</code>, <code>lxsession</code>); you do it with a few files.
+:::
+
+<h2>Step 1 – PKDesktop's own look</h2>
+<p>Everything here is a file in your <code>~/.config/pkdesktop/spec/</code> (chapter 4):</p>
+<ul>
+<li><strong>Colors.</strong> <code>theme.xml</code> → <code>&lt;colors&gt;</code>: <code>accent</code> (selection, active underline), <code>taskbar_bg</code>, <code>taskbar_text</code>, <code>frame_active</code> and <code>frame_inactive</code> (title bars), <code>panel_bg</code> (menus and dialogs) and more. Format <code>#RRGGBBAA</code>. Changing them restyles the host immediately at the next start.</li>
+<li><strong>Sizes and flags.</strong> <code>&lt;metrics taskbar_height="48" icon_size="48" …/&gt;</code> and <code>&lt;flags taskbar_visible="true" …/&gt;</code>.</li>
+<li><strong>Font.</strong> <code>&lt;font family="Noto Sans" size="10"/&gt;</code>; an empty family and size 0 mean the system default.</li>
+<li><strong>Title bars.</strong> <code>qml/windowframe.qml</code> draws them. The simplest changes need no QML: in <code>settings.properties</code> set <code>frame.title_height=24</code> and <code>frame.border=2</code> (pixels) for slimmer frames. For another design edit the QML: the three buttons are <code>Glyph</code> items at the bottom.</li>
+<li><strong>Wallpaper.</strong> <code>&lt;wallpaper&gt;</code> in the theme (gradient with glows, or an image) or the desktop's <em>Change wallpaper…</em>.</li>
+</ul>
+<p>A dark and a light theme are just two <code>theme.xml</code> files; to switch, copy one over <code>~/.config/pkdesktop/spec/theme.xml</code> and restart the desktop.</p>
+
+<h2>Step 2 – GTK programs</h2>
+<p>GTK 3 and 4 read <code>settings.ini</code>. LXAppearance writes exactly these files; you can write them yourself:</p>
+```ini
+# ~/.config/gtk-3.0/settings.ini   (and the same in ~/.config/gtk-4.0/settings.ini)
+[Settings]
+gtk-theme-name=Adwaita-dark
+gtk-icon-theme-name=Adwaita
+gtk-cursor-theme-name=Adwaita
+gtk-cursor-theme-size=24
+gtk-font-name=Sans 10
+gtk-application-prefer-dark-theme=1
+```
+<p>Install the theme you name (<code>sudo apt install arc-theme papirus-icon-theme</code> are popular ones; <code>gtk-theme-name</code> must match the folder name under <code>/usr/share/themes</code> or <code>~/.themes</code>, and the icon theme under <code>/usr/share/icons</code> or <code>~/.icons</code>). A graphical way: install <code>lxappearance</code>, run it, choose and apply; it writes the same file.</p>
+<p>Some GTK programs (GNOME's own) prefer <code>gsettings</code>. Keep both in agreement:</p>
+```bash
+gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'
+gsettings set org.gnome.desktop.interface icon-theme 'Adwaita'
+gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
+```
+<p>Optional: <strong>XSETTINGS</strong>. GTK also reads settings from a running "XSETTINGS manager" on the X server and then changes them <em>live</em>, without restarting programs; this is what <code>lxsession</code> provides in LXDE. The small <code>xsettingsd</code> does it:</p>
+```ini
+# ~/.config/xsettingsd/xsettingsd.conf
+Net/ThemeName "Adwaita-dark"
+Net/IconThemeName "Adwaita"
+Gtk/CursorThemeName "Adwaita"
+Gtk/CursorThemeSize 24
+Xft/DPI 98304
+```
+<p>(<code>Xft/DPI</code> is in 1024ths of a dot per inch: 96 dpi = 98304.) Start it from <code>session-start.sh</code> with <code>xsettingsd &amp;</code>, or as an autostart entry.</p>
+
+<h2>Step 3 – Qt programs</h2>
+<p>Qt programs choose their style through a <em>platform theme</em> plugin. Install the configuration tool and tell Qt to use it in the session script (before the desktop starts):</p>
+```bash
+sudo apt install qt5ct qt6ct
+# in my-pkdesktop-session, next to the other exports:
+export QT_QPA_PLATFORMTHEME=qt6ct       # qt5ct for Qt 5 programs; programs of both kinds need both tools installed
+```
+<p>Then run <code>qt6ct</code> (and <code>qt5ct</code>) once and pick the style, the icon theme and fonts. Note that the variable also reaches PKHost, which is a Qt 6 program: it draws its panel in QML with its own styling, so the platform theme only affects the few places that fall back to standard Qt widgets (the minimal menu fallback). If you see anything odd in the panel, remove the variable and see whether it was the cause.</p>
+
+<h2>Step 4 – Cursor theme and size</h2>
+<p>X programs read the cursor theme from the X resources, the environment, and the default theme file. Set all three to agree:</p>
+```bash
+mkdir -p ~/.icons/default
+printf '[Icon Theme]\nInherits=Adwaita\n' > ~/.icons/default/index.theme     # system default for programs that look here
+echo 'Xcursor.theme: Adwaita' >> ~/.Xresources                                  # merged by the session script
+echo 'Xcursor.size: 24' >> ~/.Xresources
+```
+<p>(The example <code>session-start.sh</code> already exports <code>XCURSOR_THEME</code> and <code>XCURSOR_SIZE</code>.) The session script runs <code>xsetroot -cursor_name left_ptr</code> for the background, so the pointer is never the plain X cross.</p>
+
+<h2>Step 5 – Fonts and screen scaling (HiDPI)</h2>
+<p>Text size depends on the <em>DPI</em> the toolkits assume. On a high-resolution screen set one number in many places:</p>
+<table>
+<tr><th>What</th><th>Setting</th></tr>
+<tr><td>X resources (many X programs, Qt)</td><td><code>Xft.dpi: 144</code> in <code>~/.Xresources</code> (150 % scaling)</td></tr>
+<tr><td>GTK 3/4</td><td>XSETTINGS <code>Xft/DPI 147456</code> (144 × 1024), or <code>GDK_SCALE=2</code> for integer scaling and <code>GDK_DPI_SCALE=0.75</code> to correct the text</td></tr>
+<tr><td>Qt</td><td><code>QT_SCALE_FACTOR=1.5</code> (or <code>QT_AUTO_SCREEN_SCALE_FACTOR=1</code>) exported by the session script</td></tr>
+<tr><td>PKDesktop's own drawing</td><td>follows the Qt scale factor: with <code>QT_SCALE_FACTOR=2</code> the whole desktop is drawn at double size (it was tested this way)</td></tr>
+<tr><td>Fonts themselves</td><td><code>~/.config/fontconfig/fonts.conf</code> for default families, hinting and anti-aliasing; <code>fc-list</code> lists the installed fonts</td></tr>
+</table>
+::: tip
+Change one thing at a time and restart the nested desktop to see it. Scale variables such as <code>QT_SCALE_FACTOR</code> must be <code>export</code>ed <em>before</em> the desktop starts, because the host reads them when it starts. In <code>my-pkdesktop-session</code> that means anywhere above the <code>java -jar</code> line; <code>session-start.sh</code> is sourced there too, so either place works.
+:::
+
+<h2>Step 6 – Language, time and keyboard</h2>
+<table>
+<tr><th>Setting</th><th>Where</th></tr>
+<tr><td>Language of the programs (<code>LANG</code>)</td><td>chosen at the login screen or in <code>/etc/default/locale</code>; on Debian/Ubuntu <code>sudo dpkg-reconfigure locales</code>, on systemd systems <code>localectl set-locale LANG=en_GB.UTF-8</code></td></tr>
+<tr><td>Language of PKDesktop's own texts</td><td><code>strings.xml</code> and <code>screens.xml</code> (chapter 4)</td></tr>
+<tr><td>Time zone and clock</td><td><code>timedatectl set-timezone Europe/Helsinki</code>; clock format in <code>screens.xml</code> (<code>taskbar.clock_*</code>)</td></tr>
+<tr><td>Keyboard layout</td><td><code>setxkbmap</code> in <code>session-start.sh</code> (chapter 11)</td></tr>
+</table>
+
+<h2>The LXDE settings tools and their replacements</h2>
+<table>
+<tr><th>LXDE tool</th><th>What it changed</th><th>Here</th></tr>
+<tr><td>LXAppearance</td><td>GTK theme, icons, cursor, font</td><td><code>lxappearance</code> works unchanged (it writes <code>settings.ini</code>); PKDesktop's own look: <code>theme.xml</code></td></tr>
+<tr><td>Openbox Configuration (obconf)</td><td>title bar theme, window behaviour</td><td><code>windowframe.qml</code>, <code>windows.xml</code>, <code>keys.xml</code></td></tr>
+<tr><td>LXInput</td><td>keyboard repeat, mouse speed</td><td><code>lxinput</code> works for the current session; make it permanent in <code>session-start.sh</code></td></tr>
+<tr><td>LXRandR</td><td>monitors</td><td><code>lxrandr</code> or <code>arandr</code> (call the saved script from <code>session-start.sh</code>)</td></tr>
+<tr><td>LXSession</td><td>autostart, default programs</td><td><code>~/.config/autostart</code>, <code>mimeapps.list</code></td></tr>
+<tr><td>LXHotkey</td><td>global keys</td><td><code>keys.xml</code> (chapter 5)</td></tr>
+</table>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>A GTK program and a Qt program use the theme and icons you chose.</li>
+<li>The pointer, fonts and sizes agree between PKDesktop, GTK and Qt programs; on a HiDPI screen the scale is right.</li>
+<li>You can explain why the look of three toolkits needs three sets of preferences, and where each is stored.</li>
+</ul>

@@ -1,0 +1,59 @@
+.TH PKDESKTOP 1 "lokakuu 2026" "PKDesktop" "Käyttäjän komennot"
+.SH NIMI
+pkdesktop \- nopea oliotyöpöytä
+.SH YLEISKUVAUS
+.B pkdesktop
+[\fB\-\-windowed\fR] [\fB\-\-no\-splash\fR] [\fB\-\-no\-wm\fR] [\fB\-\-spec\-dir\fR \fIKANSIO\fR]
+[\fB\-\-users\-dir\fR \fIKANSIO\fR | \fB\-\-file\fR \fITIEDOSTO\fR]
+.br
+.B pkdesktop \-\-version
+.SH KUVAUS
+PKDesktop on käyttöjärjestelmän työpöytää muistuttava oliotyöpöytä. Oliot (henkilö, tuote, tilaus ...) ovat
+ikoneita, säiliöt avautuvat kansion tavoin ikkunoiksi ja ikoneja raahataan säiliöstä toiseen: siirto on oletus ja
+Ctrl pohjassa tekee kopion. Tyypit, kentät, yhteenvedot ja pudotuskysymykset määritellään tiedostossa
+.IR share/pkdesktop/spec/types.xml .
+.PP
+Komento käynnistää C++/Qt-työpöytäisännän ja Java-moduulin, joka omistaa tiedot ja säännöt. Oletuksena
+työpöytä avautuu kokoruudulle: logo, kirjautuminen, työpöytä. Ensimmäisellä käynnistyksellä luodaan ensimmäinen
+käyttäjä. Sulkeminen: Käynnistä \(->  Sammuta.
+.SH VALINNAT
+.TP
+.B \-\-windowed
+Avaa tavalliseen ikkunaan kokoruudun sijaan.
+.TP
+.B \-\-no\-splash
+Ohita aloitusruutu.
+.TP
+.B \-\-no\-wm
+Älä ryhdy X11\-ikkunanhallitsijaksi (oletuksena PKDesktop ottaa muiden ohjelmien ikkunat hallintaan, jos toinen ikkunanhallitsija ei ole käynnissä).
+.TP
+\fB\-\-spec\-dir\fR \fIKANSIO\fR
+Määrittelykansio (oletus: asennuksen mukana tuleva).
+.TP
+\fB\-\-users\-dir\fR \fIKANSIO\fR
+Käyttäjätietojen kansio (oletus: \fI~/.pkdesktop\fR).
+.TP
+\fB\-\-file\fR \fITIEDOSTO\fR
+Ohita kirjautuminen ja käytä yhtä työpöytätiedostoa.
+.TP
+.B \-\-version
+Tulosta versio.
+.SH YMPÄRISTÖ
+.TP
+.B PKHOST_BIN
+Isäntäohjelman polku (oletus: asennuksen mukana tuleva).
+.TP
+.B PKHOST_SPEC
+Määrittelykansio.
+.TP
+.B JAVA_HOME
+Java 23 tai uudempi (oletus: komento \fBjava\fR).
+.SH TIEDOSTOT
+.TP
+.I ~/.pkdesktop/users/TUNNUS/desktop.xml
+Käyttäjän työpöytä.
+.TP
+.I ~/.pkdesktop/users.xml
+Käyttäjät (salasanoista vain tiivisteet).
+.SH KATSO MYÖS
+.BR pkdesktop\-session (1)

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Yhdistää ikkunanhallinnan (wm-trace.log) ja koeohjelman (client-trace.log) lokit aikajärjestykseen (viimeisin ajo kummastakin).
+# Käyttö:  pkdesktop-trace-merge [tiedosto...] [--all]   (oletus: ~/.cache/pkdesktop/*-trace.log)
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+PREFIX="$(cd "$(dirname "$SELF")/.." && pwd)"
+exec python3 "$PREFIX/share/pkdesktop/tools/trace-merge.py" "$@"

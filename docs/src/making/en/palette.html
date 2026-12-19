@@ -1,0 +1,86 @@
+<!--meta
+title: Stage 4 – The palette
+nav: 4 Palette
+lead: One search box for windows, programs and commands: a full-screen QML view, a launcher you write yourself, and a lesson about when the host must learn something new.
+markup: fences
+-->
+<p><strong>Goal.</strong> <kbd>Super</kbd>+<kbd>Space</kbd> (or the launcher button) darkens the screen and opens a search box. Type <em>fire</em> and Firefox is listed; type <em>alp</em> and the window called "alpha" – even if it lives in another activity – is listed; type <em>lock</em> and "Lock screen" is. Enter does it. Escape (or a click outside) closes the palette.</p>
+
+<h2>The design: replace three things with one</h2>
+<p>Other desktops have a start menu (find a program), a window switcher (find a window) and a run dialog (run a command). All three are the same action: <em>I know roughly what I want; get me there</em>. The palette is one box for all three, and it ranks the results by how well the text matches.</p>
+<table>
+<tr><th>Result kind</th><th>Found from</th><th>Enter does</th></tr>
+<tr><td><strong>window</strong></td><td><code>host.wm().windows()</code></td><td>switch to the window's activity and activate the window (also restores a minimized one)</td></tr>
+<tr><td><strong>app</strong></td><td>the installed programs' desktop entries</td><td>start the program (in the current activity: its window will join it)</td></tr>
+<tr><td><strong>command</strong></td><td>a list in <code>Palette.java</code></td><td>run it: lock, suspend, log out, new activity</td></tr>
+</table>
+::: why
+<strong>Why are programs listed only when you type?</strong> A few hundred programs would bury your three open windows. The empty palette shows windows and commands; typing adds programs. When you design a list, ask what the user needs <em>before</em> typing anything: that is the default view.
+:::
+
+<h2>Step 1 – The installed programs: <code>Apps.java</code></h2>
+<p>Every graphical program installs a <strong>desktop entry</strong> – a small text file ending in <code>.desktop</code> in <code>/usr/share/applications</code> (and in <code>~/.local/share/applications</code>) – that says what it is called and how to start it. The standard is the freedesktop.org Desktop Entry specification. A launcher is: read those files, search them, start one.</p>
+{{stage 4 Apps.java java}}
+<ul>
+<li><strong><code>scan</code></strong> reads the folders listed in <code>XDG_DATA_DIRS</code> (default <code>/usr/local/share:/usr/share</code>) and your own, one level of subfolders. The first file of a given name wins, so a file in <code>~/.local/share/applications</code> overrides the system's – that is how a user changes or hides an entry.</li>
+<li><strong><code>read</code></strong> parses only the <code>[Desktop Entry]</code> group (the file may have other groups for "actions"). Programs with <code>NoDisplay=true</code> or <code>Hidden=true</code> are not shown: those are helpers and uninstalled leftovers.</li>
+<li><strong><code>score</code></strong> is the search. Four levels: starts with the text (100); a word starts with it (80); contains it (60); the letters occur in order (30, so <code>ffx</code> finds <em>Firefox</em>). Everything is lower-cased. A better ranking (recently used first) is an exercise.</li>
+<li><strong><code>launch</code></strong> strips the placeholders (<code>%f</code>, <code>%U</code>…) from <code>Exec=</code> and hands the line to <code>sh -c</code>. This is simple and deliberately <em>not</em> perfect: the specification has its own quoting rules, and PKDesktop's own <code>AppEntries</code> implements them fully. For a launcher you understand, the shell is enough; if you need exactness, copy <code>AppEntries.command</code>.</li>
+</ul>
+
+<h2>Step 2 – The view: <code>palette.qml</code></h2>
+{{stage 4 palette.qml qml}}
+<ul>
+<li>The palette is the same pattern as the bar: <strong>data in</strong> (<code>results</code>, <code>colors</code>), <strong>events out</strong> (<code>query</code>, <code>run</code>, <code>pin</code>, <code>close</code>). QML has no search logic; it forwards every keystroke and draws what Java returns.</li>
+<li>The selected row is QML's own state (arrow keys move it), because moving a highlight must feel instant; the <em>result list</em> is Java's.</li>
+<li><code>nonce</code> – the same trick as in the bar: Java increments it each time it replaces the list, and QML resets the selection to the first row only then.</li>
+<li>The first <code>MouseArea</code> covers the whole screen: a click on the dark veil closes the palette; the second, inside the box, swallows clicks so that clicking a row does not count as clicking "outside".</li>
+</ul>
+
+<h2>Step 3 – The logic: <code>Palette.java</code></h2>
+{{stage 4 Palette.java java}}
+<p>What is worth understanding:</p>
+<ul>
+<li><strong>A full-screen view, not a window.</strong> <code>host.screen("palette")</code> creates a view that covers the whole desktop (the host's login screen is one). Its <code>background</code> is the <em>veil</em>: <code>#D0100E18</code> in Qt's <code>#AARRGGBB</code> format, a dark color that is about 80 % opaque. The QML view on top must itself be transparent (<code>.background("#00000000")</code>) or it would cover the veil.</li>
+<li><strong>The result is a <code>Result</code> record with a <code>Runnable</code>.</strong> Collecting results and doing them are one piece of data: the row and the action it performs. The QML only knows the index; Java keeps the list and looks the action up. A result list that held only text would need a second place deciding what text means what.</li>
+<li><strong><code>close()</code> before <code>run()</code>.</strong> What you start (a program, a "Log out" dialog) may want the screen or the keyboard, so the palette goes first.</li>
+<li><strong><code>goTo(window)</code>:</strong> first <code>switchWorkspace</code> (the activity), then <code>activate</code> (the window). Activating a window of a hidden workspace without switching would do nothing visible.</li>
+<li><strong>Commands are a list you extend.</strong> Each is a title, a subtitle and an action. "Log out" is <code>host.requestShutdown(true)</code>: the same host dialog as any desktop's, and the end of the session in stage 7.</li>
+<li><strong><code>synchronized</code>.</strong> All event handlers run on one thread, but <code>toggle()</code> is called from a hotkey and from the bar; being safe costs one word.</li>
+<li><strong><code>onPin</code></strong> is a hook: the palette knows a result can be "pinned" but not what that means. In stage 5 the cards connect to it. A part that offers a hook instead of reaching into another part stays reusable.</li>
+</ul>
+
+<h2>Step 4 – Connect it</h2>
+<p>The bar's button and a new hotkey both toggle the palette. They receive it as a <code>Runnable</code>, so neither needs to know what a palette is:</p>
+{{diff 4 Bar.java java}}
+{{diff 4 Shortcuts.java java}}
+{{diff 4 Studio.java java}}
+
+<h2>A lesson from the host: the keyboard has to move</h2>
+<p>Try this in the stage-4 desktop: open an <code>xterm</code>, click into it, then press <kbd>Super</kbd>+<kbd>Space</kbd>. The palette appears, and when you type… the text goes to the <em>terminal</em>. The palette never had the keyboard: in X11 the keyboard belongs to <em>one</em> window at a time, and it still belonged to the terminal.</p>
+<p>This is exactly the kind of problem that cannot be solved in Java. Only the window manager can move the keyboard focus. So the host got a small new rule, and it is a good example of how the host grows: <strong>when a full-screen view opens, the host takes the keyboard focus from the active program, and gives it back to that program when the last view closes</strong>. (It is a few lines in <code>Shell::addScreen</code> and has its own test, <code>host/tests/test_screenfocus.py</code>.) You will do the same kind of thing yourself in <a href="next.html">the last chapter</a>.</p>
+::: why
+<strong>The method.</strong> Notice what happened: a feature of the module (a palette that must take the keyboard) revealed a missing <em>mechanism</em> in the host (full-screen views did not take focus). The right place for the fix was the host, in a way that helps <em>every</em> module that shows a full-screen view, not a workaround in the palette. When you hit this kind of wall, resist the hack in Java; write down the missing mechanism instead.
+:::
+
+<figure class="shot"><img src="img/stage4-palette-empty.png" alt="Stage 4: the palette opened with nothing typed shows open windows and commands." loading="lazy"><figcaption>Stage 4: the palette opened with nothing typed shows open windows and commands.</figcaption></figure>
+<figure class="shot"><img src="img/stage4-palette-search.png" alt="Typing "f" lists programs; the pin button puts one on the desktop." loading="lazy"><figcaption>Typing "f" lists programs; the pin button puts one on the desktop.</figcaption></figure>
+<figure class="shot"><img src="img/stage4-palette-window.png" alt="Typing "rep" finds a window - here "report.md", which lives in the Work activity - and says where it is." loading="lazy"><figcaption>Typing "rep" finds a window - here "report.md", which lives in the Work activity - and says where it is.</figcaption></figure>
+<h2>Run it and experiment</h2>
+<ol class="steps">
+<li>Build, start, open an <code>xterm</code>, click into it and press <kbd>Super</kbd>+<kbd>Space</kbd>: type <code>xt</code>. Arrow keys move the selection; Enter starts another xterm in the current activity.</li>
+<li>Switch to another activity, open the palette and type the first letters of the first terminal's title: the "window" result says in which activity it is. Enter takes you there.</li>
+<li><strong>Add a command.</strong> In <code>commands()</code> add <code>new Result("command", "Maximize window", "the active window", () -&gt; { ... }, null)</code> using <code>activities.activeWindow()</code> and <code>wm.setState(xid, "maximized")</code>. Where is "the active window" while the palette is open? (The host took the keyboard, but the window manager still knows the previous active window: <code>activeWindow()</code> is computed from the window list, not from the keyboard focus.)</li>
+<li><strong>A web search command.</strong> A result that runs <code>xdg-open "https://duckduckgo.com/?q=" + query</code> when nothing else matches: the palette becomes the front door to the web.</li>
+<li><strong>Recently used first.</strong> Remember the last ten launches in <code>Settings.dir()</code> and give them a bonus in <code>score</code>.</li>
+</ol>
+
+<h2>The test of this stage</h2>
+<p>19 checks, with a fake program, a fake <code>loginctl</code> and a real <code>xterm</code>: the button and the hotkey open the palette; Escape closes; typing finds a program by prefix, word prefix and scattered letters; <code>NoDisplay</code> programs are not offered; Enter starts a program (a marker file proves it) and closes the palette; a window of another activity is found and brought back with its activity; a command runs; the pin button reaches Java. <code>python3 docs/check_making.py --test --stage 4</code></p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>The palette finds and starts a program, switches to a window, runs a command.</li>
+<li>You can explain why the results are kept in Java and QML only holds an index.</li>
+<li>You can explain why the keyboard problem could not be fixed in Java.</li>
+</ul>

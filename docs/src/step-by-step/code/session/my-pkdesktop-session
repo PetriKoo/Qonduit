@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# my-pkdesktop-session - started by the display manager after you log in.
+# This script IS your session: when it ends, you are logged out.
+
+# --- 1. Where PKDesktop lives (edit this) -------------------------------------------------
+PKD_DIR="${PKD_DIR:-$HOME/PKDesktop}"            # your checkout, built with `ant jar`
+JAR="$PKD_DIR/dist/PKDesktop.jar"
+
+# --- 2. A D-Bus session bus ---------------------------------------------------------------
+# Notifications, the system tray, portals and many applications talk over it. Modern distributions already give every login a bus
+# (dbus-user-session); if there is none, start one around this very script and run it again inside.
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null 2>&1; then
+    exec dbus-run-session -- "$0" "$@"
+fi
+
+# --- 3. Logging ---------------------------------------------------------------------------
+# Nobody sees a session's terminal, so everything it prints must go to a file, or errors disappear.
+LOGDIR="${XDG_CACHE_HOME:-$HOME/.cache}/pkdesktop"
+mkdir -p "$LOGDIR"
+LOG="$LOGDIR/session.log"
+[ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 1048576 ] && mv -f "$LOG" "$LOG.1"
+exec >>"$LOG" 2>&1
+echo "=== $(date '+%F %T') session starts (user $USER, display $DISPLAY) ==="
+
+# --- 4. Tell programs which desktop they run in --------------------------------------------
+export XDG_CURRENT_DESKTOP=PKDesktop      # applications pick menus, autostart entries (OnlyShowIn) and settings by this name
+export XDG_SESSION_DESKTOP=PKDesktop
+export XDG_SESSION_TYPE=x11
+export QT_QPA_PLATFORM=xcb                # PKHost is a Qt program that must use X11, also when a Wayland variable leaks in
+export _JAVA_AWT_WM_NONREPARENTING=1      # Java Swing programs (NetBeans, IntelliJ) misplace their windows under non-reparenting window managers otherwise
+export PKHOST_BIN="${PKHOST_BIN:-$PKD_DIR/host/build/pkhost}"
+
+# --- 5. Settings of the X server itself ----------------------------------------------------
+[ -f "$HOME/.Xresources" ] && xrdb -merge "$HOME/.Xresources"   # X resources: Xft.dpi, cursor theme, xterm colours...
+xsetroot -cursor_name left_ptr -solid black                      # without this the pointer is the ugly X cross until a program sets one
+
+# --- 6. Your own additions ----------------------------------------------------------------
+# Keyboard layout, key repeat, screen blanking, monitors (xrandr), wallpapers daemons... anything you want to run once per login.
+[ -f "$HOME/.config/pkdesktop/session-start.sh" ] && . "$HOME/.config/pkdesktop/session-start.sh"
+
+# --- 7. Keyring (optional) ----------------------------------------------------------------
+# Stores passwords for Wi-Fi, mail, browsers. The login manager usually starts it; starting it again just returns the running one.
+if command -v gnome-keyring-daemon >/dev/null 2>&1; then
+    eval "$(gnome-keyring-daemon --start --components=secrets,ssh,pkcs11 2>/dev/null)"
+    export SSH_AUTH_SOCK
+fi
+
+# --- 8. Compositor (optional) -------------------------------------------------------------
+# picom gives shadows, rounded corners and fading. The desktop works without it, so a failure here is not a failure of the session.
+PICOM_PID=""
+if [ -z "$PKDESKTOP_NO_COMPOSITOR" ] && command -v picom >/dev/null 2>&1; then
+    CONF="$HOME/.config/pkdesktop/picom.conf"
+    [ -f "$CONF" ] && { picom --config "$CONF" & PICOM_PID=$!; } || { picom & PICOM_PID=$!; }
+fi
+
+# --- 9. The desktop: runs until you choose "End session" ---------------------------------
+java -jar "$JAR" --session
+CODE=$?
+
+# --- 10. Cleanup ---------------------------------------------------------------------------
+[ -n "$PICOM_PID" ] && kill "$PICOM_PID" 2>/dev/null
+echo "=== $(date '+%F %T') PKDesktop ended with exit code $CODE ==="
+exit $CODE

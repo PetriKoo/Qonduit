@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QML-ulkoasu – PKDesktop-opas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Valikko">Valikko</button>
+<a class="brand" href="index.html">PKDesktop-opas</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Alku</a><a class="item" href="arkkitehtuuri.html"><span>1</span>Arkkitehtuuri</a><a class="item" href="ymparisto.html"><span>2</span>Ympäristö</a><a class="item" href="ensimmainen-moduuli.html"><span>3</span>Ensimmäinen moduuli</a><a class="item" href="olio-tyopoyta.html"><span>4</span>Oliotyöpöytä</a><a class="item" href="types-xml.html"><span>5</span>types.xml</a><a class="item cur" href="qml.html"><span>6</span>QML</a><a class="item" href="valikot-teema.html"><span>7</span>Valikot &amp; teema</a><a class="item" href="ikkunat.html"><span>8</span>Ikkunat</a><a class="item" href="tehtavapalkki.html"><span>9</span>Tehtäväpalkin valikko</a><a class="item" href="testaus.html"><span>10</span>Testaus</a><a class="item" href="reseptit.html"><span>11</span>Reseptit</a></div>
+</nav>
+<main>
+<h1>QML-ulkoasu</h1>
+<p class="lead">Ulkoasu ja animaatiot QML:ää, logiikka Javaa – ja yhteys kulkee yhden <code>host</code>-olion kautta.</p>
+<p>Komponentti <code>qml</code> piirtää QML-näkymän ikkunan sisällä. Lähde kulkee <strong>Javalta</strong>, ei C++:sta. Sama tekniikka on käytössä
+kirjautumisessa, lomakkeissa, dialogeissa, tehtäväpalkissa, Käynnistä-valikossa, ikonipaneelissa ja ikkunakehyksissä – kaikki ovat tiedostoja kansiossa
+<code>spec/qml/</code>, joita voi muokata ilman C++:aa.</p>
+
+<h2>Kokonainen esimerkki</h2>
+<p>Pohjana <code>pkhost.demo.QmlDemo</code>:</p>
+<pre><code class="java">static final String QML = &quot;&quot;&quot;
+        import QtQuick
+        import QtQuick.Controls
+
+        Rectangle {
+            id: root
+            property int count: host.data.count        // sidonta: päivittyy kun Java muuttaa dataa
+            color: &quot;#1f2937&quot;
+
+            MouseArea { anchors.fill: parent; onClicked: host.send(&quot;lisaa&quot;) }
+
+            Text { anchors.centerIn: parent; text: root.count; color: &quot;white&quot;; font.pixelSize: 64 }
+            Button { text: &quot;Nollaa&quot;; onClicked: host.send(&quot;nollaa&quot;, { syy: &quot;käyttäjä&quot; }) }
+        }
+        &quot;&quot;&quot;;
+
+HostWindow w = host.window( &quot;main&quot;, &quot;QML-esimerkki&quot; ).size( 360, 300 )
+        .add( Ui.qml( &quot;ui&quot;, QML ).data( Map.of( &quot;count&quot;, 0 ) ) );
+
+w.onQmlEvent( &quot;ui&quot;, (nimi, arvo) -&gt; {
+    switch (nimi) {
+        case &quot;lisaa&quot;  -&gt; w.setQmlData( &quot;ui&quot;, &quot;count&quot;, count.incrementAndGet() );
+        case &quot;nollaa&quot; -&gt; { count.set( 0 ); w.setQmlData( &quot;ui&quot;, &quot;count&quot;, 0 ); }
+        default -&gt; { }
+    }
+} );
+w.onQmlError( &quot;ui&quot;, msg -&gt; System.err.println( &quot;QML-virhe: &quot; + msg ) );</code></pre>
+<h2><code>host</code>-olio: ainoa silta</h2>
+<table>
+<tr><th>QML:ssä</th><th>Javassa</th></tr>
+<tr><td><code>host.data.avain</code> (sidonta)</td><td><code>w.setQmlData(id, Map)</code> yhdistää avaimia, <code>setQmlData(id, "avain", arvo)</code> yksi arvo, <code>null</code> poistaa</td></tr>
+<tr><td><code>host.send("nimi", arvo)</code></td><td><code>w.onQmlEvent(id, (nimi, arvo) -> …)</code>; arvo on JSON (kartta, lista, merkkijono, luku, totuusarvo, null; enintään 64 kt)</td></tr>
+<tr><td>ajonaikainen virhe</td><td><code>w.onQmlError(id, msg -> …)</code> (enintään 20 kertaa komponenttia kohden)</td></tr>
+<tr><td>—</td><td><code>w.setQml(id, uusiLähde)</code> korvaa koko näkymän; virheellinen lähde jättää vanhan voimaan</td></tr>
+</table>
+
+<h2>Hiekkalaatikon rajat</h2>
+<ul>
+<li>Sallitut importit: <code>QtQuick</code>, <code>QtQuick.Controls</code>, <code>QtQuick.Layouts</code>, <code>QtQuick.Shapes</code>, <code>QtQml</code>, <code>QtQml.Models</code>. Muut importit, tiedostoimportit ja <code>pragma</code> hylätään.</li>
+<li>Kielletty: <code>XMLHttpRequest</code>, <code>createQmlObject</code>, <code>createComponent</code>, <code>Qt.include</code>, <code>openUrlExternally</code>, <code>WorkerScript</code>, <code>LocalStorage</code>, <code>eval(</code>, <code>Function(</code>.</li>
+<li>Verkko on estetty. Kuvat vain <code>data:</code>- tai <code>qrc:</code>-osoitteista – <code>file:</code> ei toimi. Siksi esim. logo välitetään datana (<code>data:</code>-URL).</li>
+<li>Lähde enintään 256 kt. Piirto on oletuksena ohjelmistopiirtoa (toimii Xephyrissä); <code>PKHOST_QML_GL=1</code> käyttää GPU:ta.</li>
+</ul>
+
+<h2>Uusi näkymä PKDesktopiin: työnkulku</h2>
+<ol>
+<li>Kirjoita <code>spec/qml/oma.qml</code>. Käytä vain <code>host.data</code> ja <code>host.send</code>.</li>
+<li>Lue tiedosto Javassa (kuten <code>ShellUi.read("taskbar.qml")</code>, joka käyttää <code>SpecFiles</code>-luokkaa) ja anna <code>Ui.qml(...)</code>iin.</li>
+<li>Käsittele <code>onQmlEvent</code> Javassa ja päivitä <code>setQmlData</code>.</li>
+<li>Lisää testi (<a href="testaus.html">sivu 10</a>): <code>debug_qml_invoke</code> napsauttaa, <code>debug_qml_type</code> kirjoittaa, <code>debug_qml</code> lukee ominaisuuden.</li>
+</ol>
+<div class="note warn"><strong>Sudenkuoppia.</strong> (1) QML-latausvirhe putoaa hiljaa varavaihtoehtoon – seuraa <code>onQmlError</code>ia ja stderriä. (2) <code>objectName</code>t Repeaterin delegaateissa on tehtävä yksilöllisiksi, muuten testien <code>findObject</code> sekoaa. (3) Popup-QML:t (<code>startmenu</code>, <code>contextmenu</code>) eivät saa Qt Quickin näppäinfokusta, kun isäntä on ikkunanhallinta; käytä <code>handleKey</code>ta, jota <code>host.keyPressed</code> ajaa.</div>
+
+<h2>Tehtäväpalkki, Käynnistä-valikko ja muut kuoren osat</h2>
+<p>Tehtäväpalkin, valikoiden, tooltipin, taustakuvan, raahauskuvan, tilarivin ja ikkunakehyksen QML:ät asetetaan
+<code>host.ui().setShellQml(kohde, lähde, data)</code>-kutsulla. Kohteet: <code>taskbar</code>, <code>startmenu</code>, <code>shutdown</code>, <code>rename</code>,
+<code>newname</code>, <code>contextmenu</code>, <code>windowframe</code>, <code>iconpane</code>, <code>statusbar</code>, <code>dragghost</code>, <code>tooltip</code>,
+<code>wallpaper</code>, <code>dialog</code>. Virheet tulevat <code>host.ui().onShellQmlError((kohde, viesti) -> …)</code>.
+Haluatko erilaisen tehtäväpalkin? Muokkaa <code>spec/qml/taskbar.qml</code>:ää ja käynnistä uudelleen.</p>
+<div class="pager"><a href="types-xml.html">← types.xml</a><a href="valikot-teema.html">Valikot &amp; teema →</a></div>
+</main>
+</div>
+</body>
+</html>

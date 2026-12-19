@@ -1,0 +1,24 @@
+{
+  "languages": {
+    "en": {
+      "dir": "make-a-desktop",
+      "html_lang": "en",
+      "brand": "Make your own desktop",
+      "menu": "Menu",
+      "files": {
+        "index": "index.html",
+        "design": "design.html",
+        "hello": "hello.html",
+        "bar": "bar.html",
+        "activities": "activities.html",
+        "palette": "palette.html",
+        "cards": "cards.html",
+        "character": "character.html",
+        "session": "session.html",
+        "next": "next.html",
+        "reference": "reference.html"
+      }
+    }
+  },
+  "pages": ["index", "design", "hello", "bar", "activities", "palette", "cards", "character", "session", "next", "reference"]
+}

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Object desktop in Java – PKDesktop guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">PKDesktop guide</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start</a><a class="item" href="architecture.html"><span>1</span>Architecture</a><a class="item" href="environment.html"><span>2</span>Environment</a><a class="item" href="first-module.html"><span>3</span>First module</a><a class="item cur" href="object-desktop.html"><span>4</span>Object desktop</a><a class="item" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item" href="menus-theme.html"><span>7</span>Menus &amp; theme</a><a class="item" href="windows.html"><span>8</span>Windows</a><a class="item" href="taskbar-menu.html"><span>9</span>Taskbar menu</a><a class="item" href="testing.html"><span>10</span>Testing</a><a class="item" href="recipes.html"><span>11</span>Recipes</a></div>
+</nav>
+<main>
+<h1>Object desktop in Java</h1>
+<p class="lead">Icons, containers, drag and drop: <code>DesktopApi</code>.</p>
+<p>On the object desktop <strong>objects are icons</strong> and <strong>containers open into windows like folders</strong>. The host draws the icons and
+handles dragging and selection; you own the data. The model is <code>ObjectDesktopDemo</code>. The interface is <code>host.desktop()</code>.</p>
+
+<h2>1. Define a type, add objects</h2>
+<pre><code class="java">DesktopApi desk = host.desktop();
+
+desk.type( &quot;note&quot; ).label( &quot;Note&quot; ).icon( &quot;user.png&quot; ).creatable().define();
+desk.type( &quot;folder&quot; ).label( &quot;Folder&quot; ).icon( &quot;group.png&quot; )
+    .container().accepts( &quot;note&quot; ).creatable().define();
+
+desk.add( &quot;f1&quot;, &quot;folder&quot;, &quot;Work stuff&quot; );                        // on the desktop, automatic position
+desk.add( &quot;n1&quot;, &quot;f1&quot;, &quot;note&quot;, &quot;Shopping list&quot;, null, null );     // inside a container</code></pre>
+<ul>
+<li><code>icon</code> is a file name in the folder <code>spec/icons/</code>, or your own image with <code>desk.defineIcon(name, bytes)</code> – see the table in section 5.</li>
+<li><code>container()</code> makes the type a container; <code>accepts(...)</code> limits the accepted types (empty = all).</li>
+<li><code>creatable()</code> adds <em>New …</em> to the menu. The creation comes back as a request (<code>onCreateRequest</code>) – <strong>the host creates nothing by itself</strong>.</li>
+</ul>
+
+<h2>2. The host asks, the module decides</h2>
+<p>Deleting, creating, renaming and dropping are <em>requests</em>. If you do nothing, nothing changes. This keeps the rules in Java.</p>
+<pre><code class="java">desk.onOpen( id -&gt; openNote( id ) );                    // double click/Enter (non-container)
+
+desk.onDeleteRequests( ids -&gt; {                         // one request, everything selected
+    for (String id : ids) { delete( id ); desk.remove( id ); }
+} );
+
+desk.onRenameRequest( (id, name) -&gt; {                   // F2 / menu
+    if (!name.isBlank()) { model.get( id ).name = name; desk.rename( id, name ); }
+} );
+
+desk.onCreateRequest( r -&gt; {                            // &quot;New note…&quot; + name given
+    String id = &quot;n&quot; + (++counter);
+    model.put( id, new Node( r.type(), r.name() ) );
+    desk.add( id, r.parentId(), r.type(), r.name(), r.x(), r.y() );
+} );</code></pre>
+
+<h2>3. Drag and drop</h2>
+<p>When an icon is dropped into a container, the module must answer <strong>exactly once</strong> – <code>accept()</code> or <code>reject()</code>.
+When accepting, send the state changes (<code>move</code>/<code>add</code>) <em>before</em> <code>accept()</code>. Without an answer the host rejects the drop after 10 seconds.</p>
+<pre><code class="java">desk.onDrop( drop -&gt; {
+    String target = drop.targetId();                    // container id or DesktopApi.DESKTOP
+    for (DesktopApi.DropItem it : drop.items()) {       // multi-selection: accept or reject everything together
+        if (!mayAdd( target, it.itemId() )) { drop.reject(); return; }
+    }
+    for (DesktopApi.DropItem it : drop.items()) {
+        if (drop.copy()) {                              // Ctrl held = copy
+            desk.add( newId(), target, typeOf( it.itemId() ), nameOf( it.itemId() ), it.x(), it.y() );
+        } else {
+            desk.move( it.itemId(), target, it.x(), it.y() );
+        }
+    }
+    desk.status( target, summary( target ) );           // status line of the container window
+    drop.accept();
+} );</code></pre><div class="note rule">The host enforces only the local rules itself (<code>accepts</code>, no container into itself, only objects of the same module). Everything else – roles, quantities, restrictions – is your code.</div>
+
+<h2>4. Menus</h2>
+<pre><code class="java">desk.type( &quot;note&quot; ).label( &quot;Note&quot; ).icon( &quot;user.png&quot; )
+    .menu( List.of(
+        Menu.item( &quot;open&quot;, &quot;Open&quot; ),                    // &quot;open&quot;, &quot;rename&quot;, &quot;delete&quot; are handled by the host
+        Menu.item( &quot;rename&quot;, &quot;Rename…&quot; ),
+        Menu.item( &quot;export&quot;, &quot;Export as text…&quot; ),       // your own item -&gt; onItemMenu
+        Menu.separator(),
+        Menu.item( &quot;delete&quot;, &quot;Delete…&quot; ) ) )
+    .define();
+
+desk.onItemMenu( (id, choice) -&gt; {
+    if (choice.equals( &quot;export&quot; )) export( id );
+} );
+
+desk.setDesktopMenu( List.of( Menu.item( &quot;stats&quot;, &quot;Show statistics&quot; ) ) );   // menu of an empty spot on the desktop
+desk.onBackgroundMenu( a -&gt; { if (a.id().equals( &quot;stats&quot; )) showStats(); } );</code></pre>
+
+<h2>5. Other useful things</h2>
+<table>
+<tr><th>Need</th><th>API</th></tr>
+<tr><td>Own icon for an object</td><td><code>desk.defineIcon("name", Path)</code> + <code>desk.add(…, "name")</code> / <code>desk.setIcon(id, "name")</code></td></tr>
+<tr><td>Tooltip</td><td><code>desk.setTooltip(id, text)</code></td></tr>
+<tr><td>Dropping files from a file manager</td><td><code>type(..).acceptsFiles()</code> + <code>onFilesDropped</code>; desktop background: <code>acceptFilesOnDesktop(true)</code> + <code>onBackgroundFilesDropped</code></td></tr>
+<tr><td>Lazy content filling</td><td><code>desk.onContainerOpen(id -> …)</code> – fill only when the user opens the container</td></tr>
+<tr><td>Order, icon size</td><td><code>desk.arrange(parentId, ids, auto)</code>, <code>desk.onIconZoom(…)</code></td></tr>
+<tr><td>Clipboard</td><td><code>desk.setClipboard(…)</code>, <code>getClipboard(…)</code>, <code>onClipboardRequest</code></td></tr>
+<tr><td>Several monitors</td><td><code>desk.onMonitors(…)</code>, <code>setPrimaryMonitor</code>, <code>setMonitorDesktop</code></td></tr>
+<tr><td>Thousands of icons</td><td>The host virtualizes icons (tested with 50,000 objects), so add freely</td></tr>
+</table>
+<div class="note tip"><strong>Saving is always the module's job.</strong> The host remembers nothing. PKDesktopModule saves every change to <code>~/.pkdesktop/users/&lt;user&gt;/desktop.xml</code>; do the same or use the <code>DesktopStorage</code> class.</div>
+<div class="pager"><a href="first-module.html">← First module</a><a href="types-xml.html">types.xml →</a></div>
+</main>
+</div>
+</body>
+</html>

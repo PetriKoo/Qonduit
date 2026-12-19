@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage 3 – Activities and the keyboard – Make your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Make your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="design.html"><span>1</span>Design first</a><a class="item" href="hello.html"><span>2</span>1 Hello</a><a class="item" href="bar.html"><span>3</span>2 The bar</a><a class="item cur" href="activities.html"><span>4</span>3 Activities</a><a class="item" href="palette.html"><span>5</span>4 Palette</a><a class="item" href="cards.html"><span>6</span>5 Cards</a><a class="item" href="character.html"><span>7</span>6 Character</a><a class="item" href="session.html"><span>8</span>7 Session</a><a class="item" href="next.html"><span>9</span>Next: your idea</a><a class="item" href="reference.html"><span>10</span>Reference</a></div>
+</nav>
+<main>
+<h1>Stage 3 – Activities and the keyboard</h1>
+<p class="lead">The heart of Studio: windows grouped by what you are doing. Window management as policy – the host provides workspaces and key grabs, you decide what they mean.</p>
+<p><strong>Goal.</strong> The bar shows three pills – <em>Work</em>, <em>Home</em>, <em>Play</em> – with the number of windows in each. Click a pill or press <kbd>Super</kbd>+<kbd>1</kbd>…<kbd>9</kbd> and only that activity's windows are visible. <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>2</kbd> sends the active window to activity 2. A new activity is a "+" away, and everything is remembered.</p>
+
+<h2>The idea in terms of what the host already has</h2>
+<p>Before you write code, look at what already exists, because the cheapest feature is the one you get by <em>naming</em> something. The host's window manager has <strong>workspaces</strong>: numbered sets of windows of which exactly one is visible. That is almost an activity. What it lacks is meaning: a workspace has a number, not a name, a color, a window count or a place in your workflow.</p>
+<table>
+<tr><th>The host provides (mechanism)</th><th>Studio adds (policy and meaning)</th></tr>
+<tr><td>N workspaces; hide the windows of the others; switch</td><td>names, colors, window counts; how many there are; adding and renaming them</td></tr>
+<tr><td>move a window to a workspace</td><td>"Super+Shift+2 sends the active window to activity 2"</td></tr>
+<tr><td>grab key combinations for the whole screen</td><td>which keys, and what each one does</td></tr>
+<tr><td>a list of windows and events when they change</td><td>the per-activity count, the choice of which window is "active"</td></tr>
+</table>
+<div class="why"><strong>Why not implement hiding windows yourself?</strong> You could: iterate over windows and minimize those of other activities. It would be a bug farm: windows opened while you are away, programs that restore themselves, taskbar buttons for hidden windows, focus. The host's workspaces do all of that correctly, once. Reuse the mechanism, own the meaning. This is how most desktop features are made: <em>find the nearest mechanism and give it a purpose</em>.</div>
+
+<h2>Step 1 – Where Studio keeps its files: <code>Settings.java</code></h2>
+<pre><code class="java">package pkhost.studio;
+
+import java.nio.file.Path;
+
+/** Where Studio keeps its files. Note: HOME is read from the environment, because Java&#x27;s user.home does not follow it. */
+final class Settings {
+
+    private Settings() { }
+
+    static Path dir() {
+        String cfg = System.getenv( &quot;XDG_CONFIG_HOME&quot; );
+        if (cfg != null &amp;&amp; !cfg.isBlank()) return Path.of( cfg, &quot;studio&quot; );
+        String home = System.getenv( &quot;HOME&quot; );
+        return Path.of( home != null &amp;&amp; !home.isBlank() ? home : System.getProperty( &quot;user.home&quot; ), &quot;.config&quot;, &quot;studio&quot; );
+    }
+}</code></pre>
+<p>Studio will save activities and (in stage 5) cards. By the freedesktop.org convention a program's configuration lives in <code>$XDG_CONFIG_HOME</code>, or <code>~/.config</code> when that is not set. A detail that costs hours if you miss it: <strong>read <code>HOME</code> from the environment, not from Java's <code>user.home</code></strong>. <code>user.home</code> comes from the password database and ignores <code>$HOME</code>, so a test (or a nested desktop) with a temporary <code>HOME</code> would silently write into your real home folder.</p>
+
+<h2>Step 2 – The idea as a class: <code>Activities.java</code></h2>
+<pre><code class="java">package pkhost.studio;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import pkhost.client.HostClient;
+import pkhost.client.HostWm;
+
+/**
+ * Activities: the idea of Studio. An activity is a named group of windows (&quot;Work&quot;, &quot;Home&quot;, &quot;Play&quot;); only the windows of the current
+ * activity are visible. The host already has workspaces, so an activity &lt;em&gt;is&lt;/em&gt; a workspace with a name and a color - Java adds the meaning.
+ */
+final class Activities {
+
+    static final int MAX = 9;                           // Super+1 ... Super+9
+
+    private final HostClient host;
+    private final HostWm wm;
+    private final Path file;                            // ~/.config/studio/activities.properties
+    private final List&lt;String&gt; names = new ArrayList&lt;&gt;();
+    private int current;
+    private Runnable onChange = () -&gt; { };
+
+    Activities(HostClient host) {
+        this.host = host;
+        this.wm = host.wm();
+        this.file = Settings.dir().resolve( &quot;activities.properties&quot; );
+        load();
+    }
+
+    // --- state ---
+
+    int count() { return names.size(); }
+
+    int current() { return current; }
+
+    String name(int i) { return names.get( i ); }
+
+    /** Called whenever anything about the activities changes (the bar redraws). */
+    void onChange(Runnable r) { this.onChange = r; }
+
+    private void load() {
+        Properties p = new Properties();
+        if (Files.isRegularFile( file )) {
+            try (InputStream in = Files.newInputStream( file )) {
+                p.load( new java.io.InputStreamReader( in, java.nio.charset.StandardCharsets.UTF_8 ) );
+            } catch (IOException ex) {
+                System.err.println( &quot;could not read &quot; + file + &quot;: &quot; + ex.getMessage() );
+            }
+        }
+        for (String n : p.getProperty( &quot;names&quot;, &quot;Work;Home;Play&quot; ).split( &quot;;&quot; )) if (!n.isBlank() &amp;&amp; names.size() &lt; MAX) names.add( n.strip() );
+        if (names.isEmpty()) names.add( &quot;Main&quot; );
+        try {
+            current = Math.max( 0, Math.min( names.size() - 1, Integer.parseInt( p.getProperty( &quot;current&quot;, &quot;0&quot; ) ) ) );
+        } catch (NumberFormatException ex) {
+            current = 0;
+        }
+    }
+
+    private void save() {
+        Properties p = new Properties();
+        p.setProperty( &quot;names&quot;, String.join( &quot;;&quot;, names ) );
+        p.setProperty( &quot;current&quot;, String.valueOf( current ) );
+        try {
+            Files.createDirectories( file.getParent() );
+            try (OutputStream out = Files.newOutputStream( file )) {
+                p.store( new java.io.OutputStreamWriter( out, java.nio.charset.StandardCharsets.UTF_8 ), &quot;Studio: activities&quot; );
+            }
+        } catch (IOException ex) {
+            System.err.println( &quot;could not save &quot; + file + &quot;: &quot; + ex.getMessage() );
+        }
+    }
+
+    // --- the window manager side ---
+
+    /** Tells the window manager how many workspaces exist and what they are called, and starts following it. */
+    void start() {
+        wm.onWindowAdded( w -&gt; onChange.run() );
+        wm.onWindowRemoved( xid -&gt; onChange.run() );
+        wm.onWindowChanged( w -&gt; onChange.run() );                     // title, state, activity, which workspace it is on
+        wm.onWorkspaceChanged( ws -&gt; {                                 // the user (or a hotkey) switched
+            if (ws.index() != current &amp;&amp; ws.index() &lt; names.size()) {
+                current = ws.index();
+                save();
+            }
+            onChange.run();
+        } );
+        wm.setWorkspaces( names.size(), names );
+        wm.subscribe();                                                // from now on we hear about every window
+        if (current != 0) wm.switchWorkspace( current );
+    }
+
+    void switchTo(int index) {
+        if (index &gt;= 0 &amp;&amp; index &lt; names.size()) wm.switchWorkspace( index );
+    }
+
+    /** Moves the active window to another activity (it disappears from this one). */
+    void sendActiveTo(int index) {
+        HostWm.Window w = activeWindow();
+        if (w != null &amp;&amp; index &gt;= 0 &amp;&amp; index &lt; names.size()) wm.moveToWorkspace( w.xid(), index );
+    }
+
+    HostWm.Window activeWindow() {
+        for (HostWm.Window w : wm.windows()) if (w.active() &amp;&amp; w.visible()) return w;
+        return null;
+    }
+
+    /** How many program windows live in an activity. */
+    int windowsIn(int index) {
+        int n = 0;
+        for (HostWm.Window w : wm.windows()) if (w.workspace() == index &amp;&amp; w.type().equals( &quot;normal&quot; )) n++;
+        return n;
+    }
+
+    // --- changing the set of activities ---
+
+    void add(String name) {
+        if (name == null || name.isBlank() || names.size() &gt;= MAX) return;
+        names.add( name.strip() );
+        wm.setWorkspaces( names.size(), names );
+        save();
+        onChange.run();
+    }
+
+    void rename(int index, String name) {
+        if (name == null || name.isBlank() || index &lt; 0 || index &gt;= names.size()) return;
+        names.set( index, name.strip() );
+        wm.setWorkspaces( names.size(), names );
+        save();
+        onChange.run();
+    }
+
+    /** Only the last activity can go, and only when it has no windows: removing one from the middle would renumber the workspaces of running programs. */
+    boolean removeLast() {
+        int last = names.size() - 1;
+        if (last &lt; 1 || windowsIn( last ) &gt; 0) return false;
+        if (current == last) wm.switchWorkspace( last - 1 );
+        names.remove( last );
+        wm.setWorkspaces( names.size(), names );
+        save();
+        onChange.run();
+        return true;
+    }
+
+    /** What the bar shows: [{name, color, count, current}]. */
+    List&lt;Map&lt;String, Object&gt;&gt; forBar() {
+        List&lt;Map&lt;String, Object&gt;&gt; list = new ArrayList&lt;&gt;();
+        for (int i = 0; i &lt; names.size(); i++) {
+            Map&lt;String, Object&gt; m = new LinkedHashMap&lt;&gt;();
+            m.put( &quot;name&quot;, names.get( i ) );
+            m.put( &quot;color&quot;, Look.color( i ) );
+            m.put( &quot;count&quot;, windowsIn( i ) );
+            m.put( &quot;current&quot;, i == current );
+            list.add( m );
+        }
+        return list;
+    }
+}</code></pre>
+<p>Go through it in four parts.</p>
+<ol class="steps">
+<li><strong>State.</strong> A list of names and the index of the current one, loaded from and saved to a small properties file. The default is <em>Work;Home;Play</em>. Nothing here knows about the host.</li>
+<li><strong><code>start()</code>: telling the window manager.</strong> <code>wm.setWorkspaces(count, names)</code> says "there are three workspaces and these are their names" – from now on the host's own pager, <code>wmctrl</code> and every EWMH tool see the same names. <code>wm.subscribe()</code> asks for window events; the handlers just call <code>onChange</code>, which makes the bar redraw. <code>onWorkspaceChanged</code> hears a switch no matter who caused it (a click, a hotkey, another tool) and keeps <code>current</code> in step.</li>
+<li><strong>Commands.</strong> <code>switchTo</code> and <code>sendActiveTo</code> are one-liners over the host's commands. Note that <code>switchTo</code> does <em>not</em> set <code>current</code>: it asks the host, and the host's <code>wm_workspace</code> event comes back and sets it. There is one source of truth: the window manager.</li>
+<li><strong>Changing the set.</strong> <code>add</code>, <code>rename</code> and <code>removeLast</code> change the list and tell the window manager. Only the <em>last</em> activity can be removed, and only when it is empty: removing one from the middle would renumber the workspaces of running programs, which is a hard problem you can solve later if you need to.</li>
+</ol>
+<div class="why"><strong>One source of truth.</strong> If <code>switchTo</code> set <code>current = index</code> itself, there would be two places that believe they know the current activity: your field and the window manager. They disagree the moment something else switches (a hotkey you did not write, <code>wmctrl -s 1</code>). Commands only <em>ask</em>; events <em>tell</em>; state is updated from events. You will use this rule again in the palette and the cards.</div>
+
+<h2>Step 3 – The keyboard: <code>Shortcuts.java</code></h2>
+<pre><code class="java">package pkhost.studio;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import pkhost.client.HostClient;
+import pkhost.client.HostWm;
+
+/**
+ * The keyboard. The host grabs the key combinations we give it (a window manager is the only program that can, because keyboard focus belongs to
+ * the other programs) and tells us which one was pressed. What each one MEANS is decided here.
+ */
+final class Shortcuts {
+
+    private final HostWm wm;
+    private final Activities activities;
+    private final Map&lt;String, Runnable&gt; actions = new LinkedHashMap&lt;&gt;();    // key id -&gt; what to do
+    private final Map&lt;String, String&gt; combos = new LinkedHashMap&lt;&gt;();       // key id -&gt; &quot;Super+1&quot;
+
+    Shortcuts(HostClient host, Activities activities) {
+        this.wm = host.wm();
+        this.activities = activities;
+    }
+
+    private void bind(String id, String combo, Runnable action) {
+        combos.put( id, combo );
+        actions.put( id, action );
+    }
+
+    void start() {
+        for (int i = 0; i &lt; Activities.MAX; i++) {
+            int index = i;
+            bind( &quot;go&quot; + (i + 1), &quot;Super+&quot; + (i + 1), () -&gt; activities.switchTo( index ) );                 // Super+1 ... switch activity
+            bind( &quot;send&quot; + (i + 1), &quot;Super+Shift+&quot; + (i + 1), () -&gt; activities.sendActiveTo( index ) );     // Super+Shift+1 ... send the window there
+        }
+        bind( &quot;next&quot;, &quot;Super+Right&quot;, () -&gt; activities.switchTo( (activities.current() + 1) % activities.count() ) );
+        bind( &quot;prev&quot;, &quot;Super+Left&quot;, () -&gt; activities.switchTo( (activities.current() + activities.count() - 1) % activities.count() ) );
+        bind( &quot;close&quot;, &quot;Super+q&quot;, () -&gt; { HostWm.Window w = activities.activeWindow(); if (w != null) wm.close( w.xid() ); } );   // asks politely: the program may ask to save
+        bind( &quot;maximize&quot;, &quot;Super+f&quot;, () -&gt; {
+            HostWm.Window w = activities.activeWindow();
+            if (w != null) wm.setState( w.xid(), w.state().equals( &quot;maximized&quot; ) ? &quot;normal&quot; : &quot;maximized&quot; );
+        } );
+        wm.onKey( id -&gt; {
+            Runnable r = actions.get( id );
+            if (r != null) r.run();
+        } );
+        wm.onKeyFailed( ids -&gt; System.err.println( &quot;keys already taken by another program: &quot; + ids ) );
+        wm.setKeys( combos );
+    }
+}</code></pre>
+<p>A hotkey in X11 is a <em>key grab</em>: a program asks the X server to deliver a key combination to it whatever window has the keyboard focus. Only a window manager can sensibly do it, because the keyboard otherwise belongs to the focused program. <code>wm.setKeys(map)</code> hands the host a map from your own ids (<code>"go1"</code>) to combinations (<code>"Super+1"</code>); the host grabs them (also with Caps Lock and Num Lock on) and sends <code>onKey("go1")</code> when one is pressed.</p>
+<table>
+<tr><th>Design choice</th><th>Reason</th></tr>
+<tr><td>a table of <code>bind(id, combo, action)</code></td><td>combos and meanings sit side by side, so the keyboard layout of the whole desktop is readable in one screen; you can later load the table from a file</td></tr>
+<tr><td><kbd>Super</kbd> as the modifier</td><td>programs rarely use it, and a grabbed combination cannot be used by any program</td></tr>
+<tr><td><code>close</code> uses <code>wm.close(xid)</code></td><td>this asks the program to close (it may offer to save); it is not a kill</td></tr>
+<tr><td>the id is not the combo</td><td>you can change a combination without touching what it does</td></tr>
+<tr><td><code>onKeyFailed</code></td><td>if another program already owns a combination the host cannot grab it, and tells you; printing it is the only way you will ever know</td></tr>
+</table>
+
+<h2>Step 4 – Show it in the bar</h2>
+<p>The bar needs a list of pills. Java sends the data (<code>Activities.forBar()</code>); QML draws it:</p>
+<pre><code class="diff"><span class="hunk">@@ -6,8 +6,10 @@</span>
+ //   data from the host   host.data.tasks      [{id, title, active, urgent}]  the windows (the host keeps tasksNonce up to date)
+ //   data from Java       host.data.bar        {bg, text, muted, accent}      colors
+<span class="add">+//                        host.data.activities [{name, color, count, current}] the activities (stage 3)</span>
+ //                        host.data.locale, timeFormat, dateFormat            how the clock is written
+ //   events to the host   task {id}            a window button was clicked (the host activates / minimizes / restores it)
+ //                        taskMenu {id,x,y}    right click on a window button (the host shows its window menu)
+ //   events to Java       palette              the launcher button was clicked  (the host does not know it, so it forwards it)
+<span class="add">+//                        activity {index}, addActivity, renameActivity {index}, removeActivity   (stage 3)</span>
+ Item {
+     id: root
+<span class="hunk">@@ -47,5 +49,60 @@</span>
+         }
+ 
+<span class="del">-        // One button per window</span>
+<span class="add">+        // The activities: a colored dot, the name, how many windows it holds. The current one is highlighted.</span>
+<span class="add">+        Repeater {</span>
+<span class="add">+            model: d.activities ? d.activities : []</span>
+<span class="add">+            delegate: Rectangle {</span>
+<span class="add">+                required property var modelData</span>
+<span class="add">+                required property int index</span>
+<span class="add">+                objectName: &quot;act:&quot; + index</span>
+<span class="add">+                property string text: modelData.name</span>
+<span class="add">+                property int count: modelData.count</span>
+<span class="add">+                property bool current: modelData.current</span>
+<span class="add">+                Layout.preferredHeight: 28</span>
+<span class="add">+                Layout.preferredWidth: actLabel.implicitWidth + 40</span>
+<span class="add">+                radius: 14</span>
+<span class="add">+                color: modelData.current ? Qt.rgba(1, 1, 1, 0.14) : &quot;transparent&quot;</span>
+<span class="add">+                border.width: modelData.current ? 1 : 0</span>
+<span class="add">+                border.color: modelData.color</span>
+<span class="add">+                function click() { host.send(&quot;activity&quot;, { index: index }) }</span>
+<span class="add">+                function rightClick() { host.send(&quot;renameActivity&quot;, { index: index }) }</span>
+<span class="add">+                Rectangle { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: modelData.color }</span>
+<span class="add">+                Text {</span>
+<span class="add">+                    id: actLabel</span>
+<span class="add">+                    x: 24</span>
+<span class="add">+                    anchors.verticalCenter: parent.verticalCenter</span>
+<span class="add">+                    text: modelData.name + (modelData.count &gt; 0 ? &quot;  &quot; + modelData.count : &quot;&quot;)</span>
+<span class="add">+                    color: modelData.current ? root.bar.text : root.bar.muted</span>
+<span class="add">+                    font.pixelSize: 13</span>
+<span class="add">+                    font.bold: modelData.current</span>
+<span class="add">+                }</span>
+<span class="add">+                MouseArea {</span>
+<span class="add">+                    anchors.fill: parent</span>
+<span class="add">+                    acceptedButtons: Qt.LeftButton | Qt.RightButton</span>
+<span class="add">+                    onClicked: function (m) { if (m.button === Qt.RightButton) parent.rightClick(); else parent.click() }</span>
+<span class="add">+                }</span>
+<span class="add">+            }</span>
+<span class="add">+        }</span>
+<span class="add">+        Rectangle {    // &quot;+&quot;: a new activity (a right click removes the last one when it is empty)</span>
+<span class="add">+            objectName: &quot;addact&quot;</span>
+<span class="add">+            Layout.preferredHeight: 28</span>
+<span class="add">+            Layout.preferredWidth: 28</span>
+<span class="add">+            radius: 14</span>
+<span class="add">+            color: &quot;transparent&quot;</span>
+<span class="add">+            border.width: 1</span>
+<span class="add">+            border.color: root.bar.muted</span>
+<span class="add">+            function click() { host.send(&quot;addActivity&quot;) }</span>
+<span class="add">+            function rightClick() { host.send(&quot;removeActivity&quot;) }</span>
+<span class="add">+            Text { anchors.centerIn: parent; text: &quot;+&quot;; color: root.bar.muted; font.pixelSize: 16 }</span>
+<span class="add">+            MouseArea {</span>
+<span class="add">+                anchors.fill: parent</span>
+<span class="add">+                acceptedButtons: Qt.LeftButton | Qt.RightButton</span>
+<span class="add">+                onClicked: function (m) { if (m.button === Qt.RightButton) parent.rightClick(); else parent.click() }</span>
+<span class="add">+            }</span>
+<span class="add">+        }</span>
+<span class="add">+</span>
+<span class="add">+        Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: root.bar.muted; opacity: 0.4 }</span>
+<span class="add">+</span>
+<span class="add">+        // One button per window (only the windows of the current activity: the host hides the others)</span>
+         Repeater {
+             model: root.tasks</code></pre>
+<p><code>Bar.java</code> now takes the activities, pushes them whenever they change and handles the pills' events. <code>host.prompt</code> shows a question that the <em>host</em> draws; the answer arrives later in a callback (never block waiting for it):</p>
+<pre><code class="diff"><span class="hunk">@@ -15,7 +15,9 @@</span>
+ 
+     private final HostClient host;
+<span class="add">+    private final Activities activities;</span>
+ 
+<span class="del">-    Bar(HostClient host) {</span>
+<span class="add">+    Bar(HostClient host, Activities activities) {</span>
+         this.host = host;
+<span class="add">+        this.activities = activities;</span>
+     }
+ 
+<span class="hunk">@@ -26,4 +28,5 @@</span>
+         data.put( &quot;timeFormat&quot;, &quot;HH:mm&quot; );             // Qt date/time format strings
+         data.put( &quot;dateFormat&quot;, &quot;ddd d MMM&quot; );
+<span class="add">+        data.put( &quot;activities&quot;, activities.forBar() );</span>
+         host.ui().setShellQml( &quot;taskbar&quot;, resource( &quot;bar.qml&quot; ), data );     // &quot;taskbar&quot; is the host&#x27;s name for the panel
+         host.ui().onShellQmlEvent( this::onEvent );                          // events the host does not handle itself arrive here
+<span class="hunk">@@ -32,6 +35,22 @@</span>
+     }
+ 
+<span class="add">+    /** Sends the current activities to the QML (data is merged: nothing else changes). */</span>
+<span class="add">+    void push() {</span>
+<span class="add">+        host.ui().setShellQml( &quot;taskbar&quot;, null, Map.of( &quot;activities&quot;, activities.forBar() ) );</span>
+<span class="add">+    }</span>
+<span class="add">+</span>
+<span class="add">+    @SuppressWarnings(&quot;unchecked&quot;)</span>
+     private void onEvent(String name, Object value) {
+<span class="add">+        Map&lt;String, Object&gt; v = value instanceof Map ? (Map&lt;String, Object&gt;) value : Map.of();</span>
+<span class="add">+        int index = v.get( &quot;index&quot; ) instanceof Number n ? n.intValue() : -1;</span>
+         switch (name) {
+<span class="add">+            case &quot;activity&quot; -&gt; activities.switchTo( index );</span>
+<span class="add">+            case &quot;addActivity&quot; -&gt; host.prompt( &quot;New activity&quot;, &quot;Name:&quot;, &quot;&quot;, activities::add );              // the host draws the question, the answer comes back here</span>
+<span class="add">+            case &quot;renameActivity&quot; -&gt; {</span>
+<span class="add">+                if (index &gt;= 0 &amp;&amp; index &lt; activities.count()) host.prompt( &quot;Rename activity&quot;, &quot;New name:&quot;, activities.name( index ), answer -&gt; activities.rename( index, answer ) );</span>
+<span class="add">+            }</span>
+<span class="add">+            case &quot;removeActivity&quot; -&gt; {</span>
+<span class="add">+                if (!activities.removeLast()) System.err.println( &quot;the last activity can only be removed when it has no windows&quot; );</span>
+<span class="add">+            }</span>
+             case &quot;palette&quot; -&gt; System.err.println( &quot;palette requested (stage 4 opens it)&quot; );
+             default -&gt; { }</code></pre>
+<p>And <code>Studio.java</code> connects the new parts. Note the order: the bar first (so the QML exists), then the activities (which start sending data), then the keyboard:</p>
+<pre><code class="diff"><span class="hunk">@@ -4,9 +4,8 @@</span>
+ import java.util.Map;
+ import pkhost.client.HostClient;
+<span class="del">-import pkhost.client.Ui;</span>
+ 
+ /**
+<span class="del">- * Studio: a desktop built around activities. This is its entry point.</span>
+<span class="del">- * Stage 1 proved the loop; stage 2 gives the desktop its own bar.</span>
+<span class="add">+ * Studio: a desktop built around activities. This is its entry point and the place where the parts are connected.</span>
+<span class="add">+ * Stage 3 adds activities and the keyboard.</span>
+  */
+ public final class Studio {
+<span class="hunk">@@ -20,18 +19,18 @@</span>
+     /** Runs the desktop until the host ends. */
+     public static void run(String[] args) throws IOException {
+<span class="del">-        try (HostClient host = HostClient.connectWithRetry( &quot;Studio&quot;, 10_000 )) {      // 1. connect (retry: the host may still be starting)</span>
+<span class="add">+        try (HostClient host = HostClient.connectWithRetry( &quot;Studio&quot;, 10_000 )) {      // connect (retry: the host may still be starting)</span>
+             host.onError( message -&gt; System.err.println( &quot;host: &quot; + message ) );        // the host reports every mistake of ours here
+ 
+<span class="del">-            host.ui().setTheme( Look.theme() );                                         // 2. how the host draws: colors, wallpaper</span>
+<span class="del">-            host.ui().setStrings( Map.of( &quot;taskbar.start&quot;, &quot;Studio&quot; ) );               //    the few words the host draws itself</span>
+<span class="add">+            host.ui().setTheme( Look.theme() );                                         // how the host draws: colors, wallpaper</span>
+<span class="add">+            host.ui().setStrings( Map.of( &quot;taskbar.start&quot;, &quot;Studio&quot; ) );               // the few words the host draws itself</span>
+ 
+<span class="del">-            new Bar( host ).start();                                                    // 3. our own bar replaces the host&#x27;s taskbar</span>
+<span class="add">+            Activities activities = new Activities( host );                             // the idea of the desktop</span>
+<span class="add">+            Bar bar = new Bar( host, activities );                                      // its bar</span>
+<span class="add">+            activities.onChange( bar::push );                                           // whenever activities change, the bar redraws</span>
+<span class="add">+            bar.start();</span>
+<span class="add">+            activities.start();                                                         // tell the window manager about the workspaces</span>
+<span class="add">+            new Shortcuts( host, activities ).start();                                  // the keyboard</span>
+ 
+<span class="del">-            host.window( &quot;hello&quot;, &quot;Hello, Studio&quot; )                                     // 4. one window, described in Java</span>
+<span class="del">-                    .size( 380, 140 ).center( true )</span>
+<span class="del">-                    .add( Ui.label( &quot;greeting&quot;, &quot;This window was described by Java.&quot; ) )</span>
+<span class="del">-                    .show();</span>
+<span class="del">-</span>
+<span class="del">-            host.run();                                                                 // 5. serve events until the host ends</span>
+<span class="add">+            host.run();                                                                 // serve events until the host ends</span>
+         }
+     }</code></pre>
+<p>Finally <code>Look</code> gets a color per activity (the first of nine; they repeat after that):</p>
+<pre><code class="diff"><span class="hunk">@@ -12,4 +12,9 @@</span>
+         return Map.of( &quot;bg&quot;, &quot;#14121C&quot;, &quot;text&quot;, &quot;#F3F0FF&quot;, &quot;muted&quot;, &quot;#9A94B8&quot;, &quot;accent&quot;, &quot;#8B5CF6&quot; );
+     }
+<span class="add">+</span>
+<span class="add">+    private static final String[] COLORS = { &quot;#8B5CF6&quot;, &quot;#22D3EE&quot;, &quot;#F472B6&quot;, &quot;#FBBF24&quot;, &quot;#34D399&quot;, &quot;#FB7185&quot;, &quot;#60A5FA&quot;, &quot;#A3E635&quot;, &quot;#F97316&quot; };</span>
+<span class="add">+</span>
+<span class="add">+    /** The color of activity i (it repeats after nine). */</span>
+<span class="add">+    static String color(int i) { return COLORS[i % COLORS.length]; }</span>
+ 
+     /** A dark theme with a violet accent. Colors are #RRGGBBAA. Missing keys keep the host&#x27;s defaults. */</code></pre>
+<div class="why"><strong>Why does the bar only list the windows of the current activity?</strong> It does not filter anything. The host's <code>tasks</code> list already omits windows that are hidden because they are on another workspace. By building the activity on workspaces you got that behaviour for free, and the activity pills' counts are the only thing you computed.</div>
+
+<h2>Run it</h2>
+<p>Build and start, open <code>xterm</code> a few times, and try:</p>
+<table>
+<tr><th>Do</th><th>You should see</th></tr>
+<tr><td>open an xterm</td><td>"Work 1" – the count in the first pill</td></tr>
+<tr><td>click "Home"</td><td>the terminal disappears, the pill is highlighted, the taskbar has no window buttons</td></tr>
+<tr><td>open another xterm here</td><td>it belongs to Home (new windows join the current workspace)</td></tr>
+<tr><td><kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd></td><td>that window moves to Work and vanishes from Home</td></tr>
+<tr><td><kbd>Super</kbd>+<kbd>3</kbd>, <kbd>Super</kbd>+<kbd>Left</kbd></td><td>activity 3, then back one</td></tr>
+<tr><td>click "+" and type a name</td><td>a fourth pill appears; a right click on "+" removes the last one if it is empty</td></tr>
+<tr><td>right-click a pill</td><td>a question to rename it</td></tr>
+<tr><td>restart Studio</td><td>your activities (and the current one) are back: see <code>~/.config/studio/activities.properties</code> in the temporary home</td></tr>
+</table>
+
+<figure class="shot"><img src="img/stage3-work.png" alt="Stage 3: the Work activity with two windows. The pill shows the count (Work 2); the bar lists these two windows." loading="lazy"><figcaption>Stage 3: the Work activity with two windows. The pill shows the count (Work 2); the bar lists these two windows.</figcaption></figure>
+<figure class="shot"><img src="img/stage3-home.png" alt="After a click on Home: the Work windows are hidden, Home is highlighted, and a window opened here belongs to Home." loading="lazy"><figcaption>After a click on Home: the Work windows are hidden, Home is highlighted, and a window opened here belongs to Home.</figcaption></figure>
+<h2>Experiments</h2>
+<ol class="steps">
+<li><strong>Your own keys.</strong> Change <code>Super+q</code> to <code>Super+w</code>, or add <code>bind("cycle", "Alt+Tab", ...)</code> that calls <code>wm.activate(xid)</code> on the next window of the current activity (<code>wm.windows()</code> lists them, <code>w.workspace()</code> says where each lives).</li>
+<li><strong>Follow the window.</strong> Make <code>sendActiveTo</code> also switch to the target activity (add <code>switchTo(index)</code> after the move). Which behavior do you prefer, and why? This is a design decision, not a technical one.</li>
+<li><strong>Auto-assign by program.</strong> Windows can be placed by <em>rules</em> when they open: <code>host.wm().setRules(List.of(WmRule.match().windowClass("firefox").workspace(1).toMap()))</code> (see <code>WmRule</code> and chapter 12.3 of the protocol). A rule "browsers open in Home" turns activities from a manual habit into automation.</li>
+<li><strong>Per-activity wallpaper images</strong> are stage 6; think now about whether activity colors or pictures suit your idea better.</li>
+</ol>
+
+<h2>The test of this stage</h2>
+<p>24 checks: the default pills and counts; <code>_NET_NUMBER_OF_DESKTOPS</code> equals 3 (Java really told the window manager); clicking a pill switches the workspace and hides the windows of the other; a new window joins the current activity; <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> sends it away (the test presses the keys with <code>xdotool</code>, so the grabs are real); <kbd>Super</kbd>+<kbd>f</kbd> maximizes; "+" asks for a name (a question the test answers through the host's debug command); rename; remove; the file; the state after a restart. <code>python3 docs/check_making.py --test --stage 3</code></p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>Activities work from the bar and from the keyboard, and survive a restart.</li>
+<li>You can explain what the host provided (workspaces, key grabs, window events) and what you added (names, colors, counts, meaning).</li>
+<li>You can say why <code>switchTo</code> does not set <code>current</code>.</li>
+</ul>
+<div class="pager"><a href="bar.html">← 2 The bar</a><a href="palette.html">4 Palette →</a></div>
+</main>
+</div>
+</body>
+</html>

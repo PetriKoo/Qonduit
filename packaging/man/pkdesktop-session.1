@@ -1,0 +1,26 @@
+.TH PKDESKTOP-SESSION 1 "lokakuu 2026" "PKDesktop" "Käyttäjän komennot"
+.SH NIMI
+pkdesktop\-session \- PKDesktop X\-istuntona
+.SH YLEISKUVAUS
+.B pkdesktop\-session
+[\fIVALINNAT\fR]
+.SH KUVAUS
+Käynnistää PKDesktopin omana työpöytäympäristönä ilman ikkunointiohjelmaa. Kirjautumisnäkymä (esimerkiksi GDM tai
+LightDM) käynnistää tämän, kun istunnoksi valitaan "PKDesktop". Istunto päättyy, kun PKDesktop sulkeutuu
+(Käynnistä \(-> Sammuta). Loki kirjoitetaan tiedostoon
+.IR ~/.cache/pkdesktop/session.log .
+.SH KOOSTAJA
+Jos
+.BR picom (1)
+on asennettu, istunto käynnistää sen ohjelmien ikkunoille (varjot, pyöristetyt kulmat, häivytys, sumennus). Asetukset luetaan tiedostosta
+.I ~/.config/pkdesktop/picom.conf
+tai oletuksena tiedostosta
+.IR /usr/share/pkdesktop/picom.conf .
+Koostajan saa pois päältä tiedostolla
+.I ~/.config/pkdesktop/no-compositor
+tai ympäristömuuttujalla
+.BR PKDESKTOP_NO_COMPOSITOR=1 .
+Koostajan loki on
+.IR ~/.cache/pkdesktop/picom.log .
+.SH KATSO MYÖS
+.BR pkdesktop (1)

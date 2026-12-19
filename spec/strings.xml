@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  PKHost-työpöydän tekstit (kielipaketti). Avain -> teksti; {nimi} korvataan ajon aikana. Muoto: spec/host-protocol.md luku 9.
+  PKDesktop-moduuli lähettää tämän isännälle käynnistyessään (set_strings). Arvot ovat samat kuin isännän sisäänrakennetut
+  oletukset: uusi kieli = kopioi tiedosto ja käännä tekstit.
+-->
+<pkdesktop-strings language="fi" version="1">
+  <string key="button.cancel">Peruuta</string>
+  <string key="button.no">Ei</string>
+  <string key="button.ok">OK</string>
+  <string key="button.yes">Kyllä</string>
+  <string key="clock.date_format">d.M.yyyy</string>
+  <string key="clock.time_format">HH:mm</string>
+  <string key="item.delete">Poista…</string>
+  <string key="item.name_label">Nimi:</string>
+  <string key="item.new">Uusi {type}…</string>
+  <string key="item.new_title">Uusi {type}</string>
+  <string key="item.open">Avaa</string>
+  <string key="item.rename">Nimeä uudelleen…</string>
+  <string key="locale">fi</string>
+  <string key="menu.host_name">PKHost</string>
+  <string key="menu.no_modules">(ei moduuleja)</string>
+  <string key="menu.shutdown">Sammuta</string>
+  <string key="notice.drop_invalid">Pudotus ei kelpaa</string>
+  <string key="notice.drop_rejected">«{name}» ei hyväksy tätä tyyppiä</string>
+  <string key="notice.drop_timeout">Moduuli ei vastannut pudotukseen</string>
+  <string key="notice.module_ended">{app} päättyi</string>
+  <string key="notice.module_start_failed">Moduulin käynnistys epäonnistui: {name}</string>
+  <string key="shutdown.question">Sammutetaanko PKHost?</string>
+  <string key="shutdown.title">Sammuta</string>
+  <string key="taskbar.start">Käynnistä</string>
+  <string key="window.above">Pidä päällimmäisenä</string>
+  <string key="window.close">Sulje</string>
+  <string key="window.maximize">Suurenna</string>
+  <string key="window.minimize">Pienennä</string>
+  <string key="window.restore">Palauta</string>
+</pkdesktop-strings>

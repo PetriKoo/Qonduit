@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write the window menu – Build your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Build your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="anatomy.html"><span>1</span>Anatomy</a><a class="item" href="setup.html"><span>2</span>Workshop</a><a class="item" href="session.html"><span>3</span>Session</a><a class="item" href="customizing.html"><span>4</span>Customizing</a><a class="item" href="window-manager.html"><span>5</span>Window manager</a><a class="item" href="window-operations.html"><span>6</span>Window operations</a><a class="item cur" href="window-menu.html"><span>7</span>Window menu</a><a class="item" href="panel.html"><span>8</span>Panel</a><a class="item" href="desktop.html"><span>9</span>Desktop</a><a class="item" href="applications.html"><span>10</span>Applications</a><a class="item" href="services.html"><span>11</span>Services</a><a class="item" href="appearance.html"><span>12</span>Appearance</a><a class="item" href="power.html"><span>13</span>Power</a><a class="item" href="parity.html"><span>14</span>Parity checklist</a><a class="item" href="testing.html"><span>15</span>Testing</a></div>
+</nav>
+<main>
+<h1>Write the window menu</h1>
+<p class="lead">Right-click a taskbar button or a title bar and get Restore, Minimize, Maximize, Move, Resize, Always on top, On all workspaces, Close and Force close. The host provides the mechanism; you write the menu in Java.</p>
+<p>This is the main programming chapter. When you finish it, right-clicking any window's taskbar button <em>or</em> its title bar opens the same menu, and every item works. It is Java only (plus one text file); the C++ host already contains the mechanisms.</p>
+
+<h2>How it works</h2>
+<p>The window menu is a conversation between the host and your Java code, in which each side does only what it is good at:</p>
+<pre><code class="">  right click on a taskbar button or a title bar
+        │
+        ▼
+  host ───── task_menu_request ─────▶ Java      &quot;window 7 &#x27;Terminal&#x27; was right-clicked; it is not maximized, not on top, belongs to another program…&quot;
+                                       │  builds the menu (what to offer, in which words)
+  host ◀──────── popup_menu ───────── Java      &quot;show these items&quot;
+        │  draws the menu (contextmenu.qml)
+        ▼  you choose &quot;Always on top&quot;
+  host ───── menu_action ───────────▶ Java      &quot;item &#x27;above&#x27; of the menu of window 7&quot;
+                                       │  decides what that means
+  host ◀──────── task_command ─────── Java      &quot;window 7: above, on = true&quot;
+        │  does it
+        ▼
+  the window is on top; the host publishes the new state</code></pre>
+<div class="why"><strong>Why is the menu content in Java and not in the host?</strong> Because "which items, in which order, in which language, with which confirmations" is a decision, and decisions belong to Java in this architecture. The host contributes exactly what only it can do: draw a menu at the mouse position, know which frames exist, move and close windows. Adding a menu entry like "Always on bottom" later is a Java line, not a C++ change.<br><br>
+<strong>Why does Java have to <em>subscribe</em>?</strong> Until a module sends <code>task_menu_subscribe</code>, the host shows its own minimal menu, so the right button works from the first minute. Subscribing says "from now on I decide", and the host's menu is switched off. If your module ends, the host's menu returns.</div>
+
+<h2>Step 1 – See the minimal menu first</h2>
+<p>Start the nested desktop (chapter 2), open a program (<code>xterm</code>), and right-click its taskbar button and its title bar. You get <em>Minimize</em>, <em>Maximize</em>, <em>Always on top</em> (with a check mark) and <em>Close</em> from the host. Try Always on top: the check mark appears next time. That is the host's fallback; now replace it with yours.</p>
+
+<h2>Step 2 – The texts</h2>
+<p>Every word in the menu comes from a text file, so a translation never touches code. If you have not done it yet, run chapter 4's <code>--init-user-spec</code> and install the English <code>screens.xml</code>. Then add these entries to <code>~/.config/pkdesktop/spec/screens.xml</code>, just before the last line <code>&lt;/pkdesktop-screens&gt;</code>:</p>
+<pre><code class="xml">  &lt;!-- window menu (right click on a taskbar button or title bar) --&gt;
+  &lt;string key=&quot;task.restore&quot;&gt;Restore&lt;/string&gt;
+  &lt;string key=&quot;task.minimize&quot;&gt;Minimize&lt;/string&gt;
+  &lt;string key=&quot;task.maximize&quot;&gt;Maximize&lt;/string&gt;
+  &lt;string key=&quot;task.move&quot;&gt;Move&lt;/string&gt;
+  &lt;string key=&quot;task.resize&quot;&gt;Resize&lt;/string&gt;
+  &lt;string key=&quot;task.snap&quot;&gt;Snap to side&lt;/string&gt;
+  &lt;string key=&quot;task.snap_left&quot;&gt;Left half&lt;/string&gt;
+  &lt;string key=&quot;task.snap_right&quot;&gt;Right half&lt;/string&gt;
+  &lt;string key=&quot;task.above&quot;&gt;Always on top&lt;/string&gt;
+  &lt;string key=&quot;task.sticky&quot;&gt;On all workspaces&lt;/string&gt;
+  &lt;string key=&quot;task.workspace&quot;&gt;Move to workspace&lt;/string&gt;
+  &lt;string key=&quot;task.close&quot;&gt;Close&lt;/string&gt;
+  &lt;string key=&quot;task.kill&quot;&gt;Force close&lt;/string&gt;
+  &lt;string key=&quot;task.kill_title&quot;&gt;Force close&lt;/string&gt;
+  &lt;string key=&quot;task.kill_confirm&quot;&gt;Force close &quot;{name}&quot;? The program is stopped at once and unsaved work in it is lost.&lt;/string&gt;</code></pre>
+<p>The <code>{name}</code> in <code>task.kill_confirm</code> is replaced by the window's title when the question is shown.</p>
+
+<h2>Step 3 – A menu item with a check mark</h2>
+<p>"Always on top" and "On all workspaces" are switches, so their menu items need a check mark that shows the current state. The host's menu parser accepts the fields <code>check</code> and <code>checked</code>; the Java menu helper class needs a small method to set them:</p>
+<p class="file">File <code>src/pkhost/client/Menu.java</code></p><p class="file">Insert this just before the line <code>/** Kopio kohdasta, joka näkyy mutta on harmaana (ei valittavissa). */</code>:</p><pre><code class="java">    /** A copy of the item with a check mark; {@code checked} is the current state (re-send the menu to change it). */
+    public static Map&lt;String, Object&gt; check(Map&lt;String, Object&gt; entry, boolean checked) {
+        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;&gt;( entry );
+        m.put( &quot;check&quot;, &quot;check&quot; );
+        m.put( &quot;checked&quot;, checked );
+        return m;
+    }</code></pre>
+<div class="why">The state lives in Java's menu, not in the host: each time you open the menu Java builds it again from the window's <em>current</em> state, so the check mark is always right. There is nothing to keep in sync.</div>
+
+<h2>Step 4 – Teach <code>HostUi</code> the window menu conversation</h2>
+<p><code>HostUi</code> is the part of the Java library that talks about the host's own user interface (Start menu, theme, QML of the shell). It needs methods for the four messages of the diagram. Three edits.</p>
+<p>(Some comments in the existing code are in Finnish. The patches below quote the lines exactly as they are in the file, so that you can find them with your editor's search.)</p>
+<p><strong>4a. An import</strong> for the two-argument callbacks:</p>
+<p class="file">File <code>src/pkhost/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>import java.util.function.Consumer;</code>:</p><pre><code class="java">import java.util.function.BiConsumer;</code></pre>
+<p><strong>4b. The methods.</strong> <code>TaskInfo</code> carries what the host tells about the window; <code>onTaskMenu</code> subscribes; <code>popupTaskMenu</code> shows your menu; <code>taskCommand</code> commands the window:</p>
+<p class="file">File <code>src/pkhost/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>/** Käynnistä-valikon kohta valittu (kohdan {@code id}). */</code>:</p><pre><code class="java">    // --- window menu (protocol chapter 14) ---
+
+    /** What the host tells about a window when the user right-clicks its taskbar button or title bar. {@code xid} and {@code workspace} exist only for other programs&#x27; windows. */
+    public record TaskInfo(int taskId, String title, boolean minimized, boolean maximized, boolean active, boolean above, boolean sticky,
+                           String owner, Long xid, Integer workspace, int x, int y) { }
+
+    private Consumer&lt;TaskInfo&gt; onTaskMenu;
+    private BiConsumer&lt;Integer, String&gt; onTaskMenuAction = (taskId, id) -&gt; { };
+    private BiConsumer&lt;String, Object&gt; onShellQmlEventHandler = (name, value) -&gt; { };
+
+    /** Subscribes to window menu requests: from now on this module decides the menu (the host stops showing its own). */
+    public void onTaskMenu(Consumer&lt;TaskInfo&gt; handler) {
+        this.onTaskMenu = handler;
+        host.send( Map.of( &quot;action&quot;, &quot;task_menu_subscribe&quot; ) );
+    }
+
+    /** A choice in this module&#x27;s window menu: the window&#x27;s task id and the chosen item&#x27;s id. */
+    public void onTaskMenuAction(BiConsumer&lt;Integer, String&gt; handler) { this.onTaskMenuAction = handler; }
+
+    /** Shows a menu for the window (build the items with {@link Menu}). */
+    public void popupTaskMenu(TaskInfo t, List&lt;Map&lt;String, Object&gt;&gt; items) {
+        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;&gt;();
+        m.put( &quot;action&quot;, &quot;popup_menu&quot; );
+        m.put( &quot;menu&quot;, &quot;task&quot; );
+        m.put( &quot;ref&quot;, t.taskId() );
+        m.put( &quot;items&quot;, items );
+        m.put( &quot;x&quot;, t.x() );
+        m.put( &quot;y&quot;, t.y() );
+        host.send( m );
+    }
+
+    /** Commands a window: close, kill, minimize, restore, maximize, snap_left, snap_right, activate. */
+    public void taskCommand(int taskId, String command) { taskCommand( taskId, command, Map.of() ); }
+
+    /** With arguments: above/sticky {@code on}, to_workspace {@code workspace}, move_by {@code dx, dy}, resize_by {@code dw, dh}. */
+    public void taskCommand(int taskId, String command, Map&lt;String, Object&gt; args) {
+        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;&gt;();
+        m.put( &quot;action&quot;, &quot;task_command&quot; );
+        m.put( &quot;task_id&quot;, taskId );
+        m.put( &quot;command&quot;, command );
+        m.putAll( args );
+        host.send( m );
+    }
+
+    /** Events from the taskbar QML that the host does not handle itself, e.g. {@code host.send(&quot;launch&quot;, {id: &quot;xterm&quot;})} (name and value). */
+    public void onShellQmlEvent(BiConsumer&lt;String, Object&gt; handler) { this.onShellQmlEventHandler = handler; }</code></pre>
+<p><strong>4c. The events.</strong> Replies from the host arrive in <code>HostUi.dispatch</code>. Replace the end of that method with this:</p>
+<p class="file">File <code>src/pkhost/client/HostUi.java</code></p><p class="file">Find:</p><pre><code class="java">        if (!event.equals( &quot;menu_action&quot; )) return false;
+        onMenuAction.accept( String.valueOf( m.get( &quot;id&quot; ) ) );
+        return true;
+    }</code></pre><p class="file">Replace with:</p><pre><code class="java">        if (event.equals( &quot;shell_qml_event&quot; )) {
+            onShellQmlEventHandler.accept( String.valueOf( m.get( &quot;name&quot; ) ), m.get( &quot;value&quot; ) );
+            return true;
+        }
+        if (event.equals( &quot;task_menu_request&quot; )) {
+            if (onTaskMenu != null) {
+                onTaskMenu.accept( new TaskInfo( num( m, &quot;task_id&quot; ), String.valueOf( m.get( &quot;title&quot; ) ),
+                        Boolean.TRUE.equals( m.get( &quot;minimized&quot; ) ), Boolean.TRUE.equals( m.get( &quot;maximized&quot; ) ), Boolean.TRUE.equals( m.get( &quot;active&quot; ) ),
+                        Boolean.TRUE.equals( m.get( &quot;above&quot; ) ), Boolean.TRUE.equals( m.get( &quot;sticky&quot; ) ), String.valueOf( m.get( &quot;owner&quot; ) ),
+                        m.get( &quot;xid&quot; ) instanceof Number x ? x.longValue() : null, m.get( &quot;workspace&quot; ) instanceof Number w ? w.intValue() : null,
+                        num( m, &quot;x&quot; ), num( m, &quot;y&quot; ) ) );
+            }
+            return true;
+        }
+        if (!event.equals( &quot;menu_action&quot; )) return false;
+        String id = String.valueOf( m.get( &quot;id&quot; ) );
+        if (&quot;task&quot;.equals( m.get( &quot;menu&quot; ) )) onTaskMenuAction.accept( num( m, &quot;ref&quot; ), id );   // the window menu shares the event with the Start menu
+        else onMenuAction.accept( id );
+        return true;
+    }
+
+    private static int num(Map&lt;String, Object&gt; m, String key) { return m.get( key ) instanceof Number n ? n.intValue() : 0; }</code></pre>
+<div class="note warn"><strong>The pitfall in 4c.</strong> The host reports a choice in the window menu with the <em>same</em> <code>menu_action</code> event that it uses for the Start menu; only the field <code>menu</code> (<code>"task"</code>) tells them apart. If you forget to branch, choosing "Close" in the window menu would be handled as a Start menu choice, nothing would happen, and nothing would tell you why. JSON numbers arrive as <code>Long</code> or <code>Double</code>, so the helper reads them through <code>Number</code>.</div>
+
+<h2>Step 5 – A key mode for Move and Resize</h2>
+<p>Move and Resize from a menu work like in Openbox: after you choose Move, the arrow keys move the window until you press Return (done) or Escape (cancel). While the mode is on, the arrow keys must reach the window manager and not the program in the window - so the mode temporarily <em>replaces all hotkeys</em> with the arrow keys, Return and Escape, and restores the normal ones afterwards. That belongs in <code>WmPolicy</code>, which owns the hotkeys. Four edits:</p>
+<p><strong>5a.</strong> <code>start</code> returns the policy object (so other code can use it). First the short form:</p>
+<p class="file">File <code>src/pkhost/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">    static void start(HostClient host) {
+        start( host, null, Map.of() );
+    }</code></pre><p class="file">Replace with:</p><pre><code class="java">    static WmPolicy start(HostClient host) {
+        return start( host, null, Map.of() );
+    }</code></pre>
+<p><strong>5b.</strong> The full form, which also gets the mode methods:</p>
+<p class="file">File <code>src/pkhost/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">    static void start(HostClient host, String extraKeys, Map&lt;String, java.util.function.Consumer&lt;String&gt;&gt; custom) {
+        try {
+            WmPolicy p = new WmPolicy( host, custom );
+            boolean base = p.load( &quot;keys.xml&quot; );
+            boolean extra = extraKeys != null &amp;&amp; p.load( extraKeys );
+            if (base || extra) p.run();
+        } catch (Exception ex) {
+            System.err.println( &quot;Ikkunanhallinnan asetusten luku epäonnistui (spec/keys.xml): &quot; + ex );
+        }
+    }</code></pre><p class="file">Replace with:</p><pre><code class="java">    static WmPolicy start(HostClient host, String extraKeys, Map&lt;String, java.util.function.Consumer&lt;String&gt;&gt; custom) {
+        try {
+            WmPolicy p = new WmPolicy( host, custom );
+            boolean base = p.load( &quot;keys.xml&quot; );
+            boolean extra = extraKeys != null &amp;&amp; p.load( extraKeys );
+            if (base || extra) {
+                p.run();
+                return p;
+            }
+        } catch (Exception ex) {
+            System.err.println( &quot;Ikkunanhallinnan asetusten luku epäonnistui (spec/keys.xml): &quot; + ex );
+        }
+        return null;
+    }
+
+    // --- modal key modes (used by the window menu&#x27;s Move and Resize) ---
+
+    private volatile java.util.function.Consumer&lt;String&gt; modalHandler;
+
+    /** Replaces all hotkeys with {@code keys} until {@link #leaveMode()}; presses go to {@code handler} instead of the normal bindings. */
+    synchronized void enterMode(Map&lt;String, String&gt; keys, java.util.function.Consumer&lt;String&gt; handler) {
+        modalHandler = handler;
+        wm.setKeys( keys );
+    }
+
+    /** Restores the normal hotkeys. */
+    synchronized void leaveMode() {
+        if (modalHandler == null) return;
+        modalHandler = null;
+        wm.setKeys( normalKeys() );
+    }
+
+    private Map&lt;String, String&gt; normalKeys() {
+        Map&lt;String, String&gt; keys = new LinkedHashMap&lt;&gt;();
+        bindings.forEach( (id, b) -&gt; keys.put( id, b.combo() ) );
+        return keys;
+    }</code></pre>
+<p><strong>5c.</strong> The normal key map is now built in one place, so the start-up code uses it:</p>
+<p class="file">File <code>src/pkhost/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">        Map&lt;String, String&gt; keys = new LinkedHashMap&lt;&gt;();
+        bindings.forEach( (id, b) -&gt; keys.put( id, b.combo() ) );
+        wm.setWorkspaces( count, names );
+        wm.setKeys( keys );</code></pre><p class="file">Replace with:</p><pre><code class="java">        wm.setWorkspaces( count, names );
+        wm.setKeys( normalKeys() );</code></pre>
+<p><strong>5d.</strong> While a mode is active every key press goes to the mode's handler:</p>
+<p class="file">File <code>src/pkhost/app/WmPolicy.java</code></p><p class="file">Find:</p><pre><code class="java">    private void onKey(String id) {
+        Binding b = bindings.get( id );</code></pre><p class="file">Replace with:</p><pre><code class="java">    private void onKey(String id) {
+        java.util.function.Consumer&lt;String&gt; modal = modalHandler;
+        if (modal != null) {                      // a mode (move/resize) is active: it gets every key
+            modal.accept( id );
+            return;
+        }
+        Binding b = bindings.get( id );</code></pre>
+<div class="why">Why replace <em>all</em> keys instead of adding some? <code>wm_set_keys</code> replaces the whole set of the module, and that is exactly what you want: during the mode <kbd>Super</kbd>+<kbd>1</kbd> must not switch workspace in the middle of a move, and Escape must not reach the program. Why not catch the arrow keys all the time? A global grab of a plain arrow key would break every text field in every program. The grab exists only for the seconds the mode lasts. Why must the host not implement the mode? It is a user-interface policy (which keys, what step, what Escape does), and policies are Java's.</div>
+
+<h2>Step 6 – The menu itself: <code>TaskMenu.java</code></h2>
+<p>Create the file <code>src/pkhost/app/TaskMenu.java</code>. Read it in the order: <code>install</code> (subscribe), <code>items</code> (the menu), <code>act</code> (the choices), then the mode.</p>
+<pre><code class="java">package pkhost.app;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import pkhost.client.HostClient;
+import pkhost.client.HostUi.TaskInfo;
+import pkhost.client.Menu;
+
+/**
+ * The window menu: what appears when you right-click a window&#x27;s taskbar button or title bar.
+ * The host only reports the click and draws the menu; this class decides what the menu contains and what each choice does.
+ */
+final class TaskMenu {
+
+    private static final int STEP = 10;       // pixels per arrow key press in move/resize mode
+    private static final int BIG_STEP = 50;   // ... with Shift held
+
+    private final HostClient host;
+    private final Dialogs dialogs;
+    private final ScreenSettings texts;
+    private final WmPolicy policy;                       // may be null (no keys.xml): then Move/Resize are left out
+    private final Map&lt;Integer, TaskInfo&gt; shown = new HashMap&lt;&gt;();
+
+    // state of the keyboard move/resize mode
+    private int modeTask = -1;
+    private boolean resizing;
+    private int sumX, sumY;                              // total change so far, so that Esc can undo it
+
+    private TaskMenu(HostClient host, Dialogs dialogs, ScreenSettings texts, WmPolicy policy) {
+        this.host = host;
+        this.dialogs = dialogs;
+        this.texts = texts;
+        this.policy = policy;
+    }
+
+    /** Subscribes to the host&#x27;s menu requests. After this call the host no longer shows its own minimal menu. */
+    static TaskMenu install(HostClient host, Dialogs dialogs, ScreenSettings texts, WmPolicy policy) {
+        TaskMenu menu = new TaskMenu( host, dialogs, texts, policy );
+        host.ui().onTaskMenuAction( menu::act );
+        host.ui().onTaskMenu( t -&gt; {
+            menu.shown.put( t.taskId(), t );
+            host.ui().popupTaskMenu( t, menu.items( t ) );
+        } );
+        return menu;
+    }
+
+    // --- what the menu contains ---
+
+    private List&lt;Map&lt;String, Object&gt;&gt; items(TaskInfo t) {
+        boolean free = !t.minimized() &amp;&amp; !t.maximized();    // only a normal window can be moved or resized
+        boolean x11 = &quot;x11&quot;.equals( t.owner() );             // another program&#x27;s window (not one of PKDesktop&#x27;s own)
+        List&lt;Map&lt;String, Object&gt;&gt; m = new ArrayList&lt;&gt;();
+        if (t.minimized() || t.maximized()) m.add( Menu.item( &quot;restore&quot;, texts.text( &quot;task.restore&quot; ) ) );
+        if (!t.minimized()) m.add( Menu.item( &quot;minimize&quot;, texts.text( &quot;task.minimize&quot; ) ) );
+        if (!t.maximized()) m.add( Menu.item( &quot;maximize&quot;, texts.text( &quot;task.maximize&quot; ) ) );
+        if (policy != null) {
+            m.add( enabledIf( free, Menu.item( &quot;move&quot;, texts.text( &quot;task.move&quot; ) ) ) );
+            m.add( enabledIf( free, Menu.item( &quot;resize&quot;, texts.text( &quot;task.resize&quot; ) ) ) );
+        }
+        m.add( Menu.submenu( texts.text( &quot;task.snap&quot; ), List.of(
+                Menu.item( &quot;snap_left&quot;, texts.text( &quot;task.snap_left&quot; ) ),
+                Menu.item( &quot;snap_right&quot;, texts.text( &quot;task.snap_right&quot; ) ) ) ) );
+        m.add( Menu.separator() );
+        m.add( Menu.check( Menu.item( &quot;above&quot;, texts.text( &quot;task.above&quot; ) ), t.above() ) );
+        if (x11) {
+            m.add( Menu.check( Menu.item( &quot;sticky&quot;, texts.text( &quot;task.sticky&quot; ) ), t.sticky() ) );
+            List&lt;Map&lt;String, Object&gt;&gt; spaces = new ArrayList&lt;&gt;();
+            var ws = host.wm().workspaces();
+            for (int i = 0; i &lt; ws.count(); i++) {
+                String name = i &lt; ws.names().size() &amp;&amp; !ws.names().get( i ).isBlank() ? ws.names().get( i ) : String.valueOf( i + 1 );
+                spaces.add( enabledIf( !t.sticky() &amp;&amp; i != t.workspace(), Menu.item( &quot;ws:&quot; + i, name ) ) );
+            }
+            if (spaces.size() &gt; 1) m.add( Menu.submenu( texts.text( &quot;task.workspace&quot; ), spaces ) );
+        }
+        m.add( Menu.separator() );
+        m.add( Menu.item( &quot;close&quot;, texts.text( &quot;task.close&quot; ) ) );
+        if (x11) m.add( Menu.item( &quot;kill&quot;, texts.text( &quot;task.kill&quot; ) ) );
+        return m;
+    }
+
+    private static Map&lt;String, Object&gt; enabledIf(boolean enabled, Map&lt;String, Object&gt; item) {
+        return enabled ? item : Menu.disabled( item );
+    }
+
+    // --- what the choices do ---
+
+    private void act(int taskId, String id) {
+        TaskInfo t = shown.get( taskId );
+        switch (id) {
+            case &quot;move&quot; -&gt; startMode( taskId, false );
+            case &quot;resize&quot; -&gt; startMode( taskId, true );
+            case &quot;above&quot; -&gt; host.ui().taskCommand( taskId, &quot;above&quot;, Map.of( &quot;on&quot;, t == null || !t.above() ) );
+            case &quot;sticky&quot; -&gt; host.ui().taskCommand( taskId, &quot;sticky&quot;, Map.of( &quot;on&quot;, t == null || !t.sticky() ) );
+            case &quot;kill&quot; -&gt; confirmKill( taskId, t );
+            default -&gt; {
+                if (id.startsWith( &quot;ws:&quot; )) host.ui().taskCommand( taskId, &quot;to_workspace&quot;, Map.of( &quot;workspace&quot;, Integer.parseInt( id.substring( 3 ) ) ) );
+                else host.ui().taskCommand( taskId, id );    // close, minimize, maximize, restore, snap_left, snap_right: same names as the host&#x27;s commands
+            }
+        }
+    }
+
+    /** Force close loses unsaved work, so ask first. */
+    private void confirmKill(int taskId, TaskInfo t) {
+        String title = t == null ? &quot;?&quot; : t.title();
+        dialogs.message( texts.text( &quot;task.kill_title&quot; ), texts.text( &quot;task.kill_confirm&quot;, &quot;name&quot;, title ), &quot;question&quot;, List.of( &quot;yes&quot;, &quot;no&quot; ), answer -&gt; {
+            if (&quot;yes&quot;.equals( answer )) host.ui().taskCommand( taskId, &quot;kill&quot; );
+        } );
+    }
+
+    // --- keyboard move and resize mode ---
+
+    /**
+     * While the mode is on, the arrow keys, Return and Escape are grabbed for the whole screen (the window manager must see them, because keyboard focus
+     * belongs to the other program). Arrow = {@value #STEP} px, Shift+arrow = {@value #BIG_STEP} px, Return = done, Escape = undo and leave.
+     */
+    private synchronized void startMode(int taskId, boolean resize) {
+        if (policy == null || modeTask &gt;= 0) return;
+        modeTask = taskId;
+        resizing = resize;
+        sumX = 0;
+        sumY = 0;
+        Map&lt;String, String&gt; keys = new java.util.LinkedHashMap&lt;&gt;();
+        keys.put( &quot;l&quot;, &quot;Left&quot; );
+        keys.put( &quot;r&quot;, &quot;Right&quot; );
+        keys.put( &quot;u&quot;, &quot;Up&quot; );
+        keys.put( &quot;d&quot;, &quot;Down&quot; );
+        keys.put( &quot;L&quot;, &quot;Shift+Left&quot; );
+        keys.put( &quot;R&quot;, &quot;Shift+Right&quot; );
+        keys.put( &quot;U&quot;, &quot;Shift+Up&quot; );
+        keys.put( &quot;D&quot;, &quot;Shift+Down&quot; );
+        keys.put( &quot;ok&quot;, &quot;Return&quot; );
+        keys.put( &quot;esc&quot;, &quot;Escape&quot; );
+        policy.enterMode( keys, this::modeKey );
+    }
+
+    private synchronized void modeKey(String key) {
+        if (modeTask &lt; 0) return;
+        switch (key) {
+            case &quot;ok&quot; -&gt; endMode();
+            case &quot;esc&quot; -&gt; {
+                if (sumX != 0 || sumY != 0) step( -sumX, -sumY );
+                endMode();
+            }
+            default -&gt; {
+                int size = Character.isUpperCase( key.charAt( 0 ) ) ? BIG_STEP : STEP;
+                switch (Character.toLowerCase( key.charAt( 0 ) )) {
+                    case &#x27;l&#x27; -&gt; step( -size, 0 );
+                    case &#x27;r&#x27; -&gt; step( size, 0 );
+                    case &#x27;u&#x27; -&gt; step( 0, -size );
+                    default -&gt; step( 0, size );
+                }
+            }
+        }
+    }
+
+    private void step(int dx, int dy) {
+        sumX += dx;
+        sumY += dy;
+        if (resizing) host.ui().taskCommand( modeTask, &quot;resize_by&quot;, Map.of( &quot;dw&quot;, dx, &quot;dh&quot;, dy ) );
+        else host.ui().taskCommand( modeTask, &quot;move_by&quot;, Map.of( &quot;dx&quot;, dx, &quot;dy&quot;, dy ) );
+    }
+
+    private void endMode() {
+        modeTask = -1;
+        policy.leaveMode();
+    }
+}</code></pre>
+
+<h3>Walkthrough: the decisions in this file</h3>
+<table>
+<tr><th>Code</th><th>Decision and reason</th></tr>
+<tr><td><code>shown.put(t.taskId(), t)</code></td><td>The host tells you the window's state when the menu opens. When a choice comes back, only the task id and item id are sent, so the class remembers what it showed. "Always on top" then knows whether to switch on or off.</td></tr>
+<tr><td><code>free = !minimized &amp;&amp; !maximized</code></td><td>Move and Resize are greyed out (<code>Menu.disabled</code>) for a maximized or minimized window: the host refuses to move them, and showing a disabled item is clearer than hiding it.</td></tr>
+<tr><td><code>x11 = "x11".equals(t.owner())</code></td><td>"On all workspaces", "Move to workspace" and "Force close" are offered only for <em>other programs'</em> windows (<code>owner</code> is <code>x11</code>). PKDesktop's own windows have no workspace and are not a separate process to kill.</td></tr>
+<tr><td><code>host.wm().workspaces()</code></td><td>The list of workspaces for the submenu comes from the window manager, so changing <code>count</code> in <code>keys.xml</code> changes the menu. The current workspace of the window is greyed out.</td></tr>
+<tr><td><code>case "above" -&gt; … Map.of("on", …)</code></td><td>The command carries the <em>wanted state</em> (<code>on</code>) instead of "toggle", so a double click cannot flip it twice by accident and the intent is explicit in the log.</td></tr>
+<tr><td><code>default -&gt; taskCommand(taskId, id)</code></td><td>The item ids <code>close</code>, <code>minimize</code>, <code>maximize</code>, <code>restore</code>, <code>snap_left</code> and <code>snap_right</code> are chosen to be exactly the host's command names, so one line passes them through.</td></tr>
+<tr><td><code>confirmKill</code></td><td>Force close loses unsaved work, so it asks first, using the same dialog system as the power menu. The kill happens only on <em>Yes</em>.</td></tr>
+<tr><td><code>STEP</code> and <code>BIG_STEP</code></td><td>10 pixels per arrow press, 50 with Shift. Change them to taste.</td></tr>
+<tr><td><code>sumX</code>, <code>sumY</code></td><td>The total change of the current mode, so that <kbd>Escape</kbd> can undo it by commanding the opposite movement.</td></tr>
+<tr><td><code>synchronized</code> on the mode methods</td><td>Key events and the end of a mode can come from different moments of the event loop; one lock keeps the mode state consistent.</td></tr>
+<tr><td>the host clamps <code>move_by</code></td><td>A window can never be pushed completely off the work area; its title bar stays reachable. <code>resize_by</code> respects the minimum, maximum and step size that the program declared; a terminal grows in whole character cells, so a 10-pixel step may do nothing until you press Shift+arrow.</td></tr>
+</table>
+
+<h2>Step 7 – Wire it in</h2>
+<p>The session module creates the window manager policy at start-up; keep the returned object and install the menu right after:</p>
+<p class="file">File <code>src/pkhost/app/SessionModule.java</code></p><p class="file">Find:</p><pre><code class="java">        WmPolicy.start( host, &quot;keys-session.xml&quot;, Map.of( &quot;session&quot;, this::sessionAction ) );</code></pre><p class="file">Replace with:</p><pre><code class="java">        WmPolicy policy = WmPolicy.start( host, &quot;keys-session.xml&quot;, Map.of( &quot;session&quot;, this::sessionAction ) );
+        TaskMenu.install( host, dialogs, texts, policy );</code></pre>
+<div class="note tip">The same file also needs the panel wiring of chapter 8 (<code>session-panel</code>, <code>session-field</code>, <code>session-stop</code> patches). You can add them now or later; the window menu does not depend on them. Whenever you are unsure which edits are applied, <code>python3 docs/check_guide_code.py</code> tells you whether the patch set still fits the project.</div>
+
+<h2>Step 8 – Build and try it</h2>
+<pre><code class="bash">ant jar
+PKDESKTOP_USER_SPEC=$HOME/.config/pkdesktop/spec PKD_DIR=$PWD nested-desktop</code></pre>
+<p>Inside the nested desktop open <code>xterm</code> twice and try each of these. The expected result is in the right column.</p>
+<table>
+<tr><th>Do</th><th>You should see</th></tr>
+<tr><td>Right-click the terminal's taskbar button</td><td>a menu: Minimize, Maximize, Move, Resize, Snap to side ▸, Always on top, On all workspaces, Move to workspace ▸, Close, Force close</td></tr>
+<tr><td>Right-click the terminal's <em>title bar</em></td><td>the same menu</td></tr>
+<tr><td>Choose <em>Always on top</em>, then click the other terminal</td><td>the first stays in front; the menu now shows a check mark next to it</td></tr>
+<tr><td>Choose <em>Move</em>, press <kbd>→</kbd> three times and <kbd>Shift</kbd>+<kbd>↓</kbd></td><td>the window moves 30 px right and 50 px down; <kbd>Return</kbd> ends the mode, after which the arrow keys work normally again</td></tr>
+<tr><td>Choose <em>Move</em>, press a few arrows, then <kbd>Escape</kbd></td><td>the window returns to where it was</td></tr>
+<tr><td>Choose <em>Resize</em> and press <kbd>→</kbd> and <kbd>Shift</kbd>+<kbd>↓</kbd></td><td>the window grows (a terminal in character steps)</td></tr>
+<tr><td>Choose <em>Maximize</em>, then open the menu again</td><td>the first item is now <em>Restore</em>; Move and Resize are greyed out</td></tr>
+<tr><td>Choose <em>Move to workspace</em> ▸ <em>2</em></td><td>the window disappears; switch with <kbd>Super</kbd>+<kbd>2</kbd> to find it</td></tr>
+<tr><td>Choose <em>Force close</em></td><td>a confirmation dialog; <em>No</em> leaves the program alone, <em>Yes</em> removes the window and ends the process</td></tr>
+</table>
+<div class="note tip">If the host's minimal menu still shows after your change, the module did not subscribe: check that <code>TaskMenu.install</code> is called (step 7) and read the session log for Java exceptions. If a menu opens but choices do nothing, look for the pitfall in step 4c.</div>
+
+<h2>Step 9 – Let a script prove it</h2>
+<p>Clicking through nine cases after every change does not scale. The guide contains an end-to-end test that does exactly the steps above - with real key presses in a nested X server - and also checks the panel widgets of chapter 8:</p>
+<pre><code class="bash">ant jar
+python3 docs/check_guide_code.py --e2e</code></pre>
+<p>The script first applies the guide's edits to a temporary copy of the project and compiles it (so it checks that the <em>guide</em> still matches the project), then starts the host in the persistent test display <code>:77</code> and the guide's Java module against it with a temporary home folder and a fake D-Bus address. The 30 checks include: the menu contents for a program window, the check mark, Always on top reaching the host, On all workspaces, three arrow presses moving the window exactly 30 px, Shift+arrow 50 px, Return ending the mode, Escape undoing it, Resize, Maximize/Restore, Minimize, the title bar menu, the Force close confirmation with No and Yes, and the process really ending.</p>
+<p>To run it against <em>your own</em> working copy instead of the guide's patched copy, compile your sources into a folder <code>WORK/out</code> and run <code>PKHOST_BIN=$PWD/host/build/pkhost python3 docs/src/step-by-step/code/e2e_window_menu.py WORK</code> (the script finds the test tools of <code>host/tests/</code> by itself).</p>
+
+<h2>Ideas to make it yours</h2>
+<ul>
+<li><strong>Icons:</strong> <code>Menu.withIcon(item, "theme:window-close")</code> puts an icon from the icon theme in front of an item.</li>
+<li><strong>"Always on bottom":</strong> not implemented by the host; adding it means a new window state in C++. Think twice - "Send to workspace" and "Minimize" solve most of the same problems.</li>
+<li><strong>Shortcut hints:</strong> add the hotkey to the label (<code>Maximize   Super+Up</code>).</li>
+<li><strong>Only for your own windows:</strong> to hide Force close for a particular program, check <code>t.title()</code> or the window class (ask <code>host.wm().window(t.xid())</code> for <code>wmClass()</code>).</li>
+<li><strong>A different mode step:</strong> make <code>STEP</code> a value in <code>settings.properties</code>.</li>
+</ul>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>Right-click on the taskbar button and on the title bar both open your menu.</li>
+<li>Every item works, including Move with real arrow keys and Force close with confirmation.</li>
+<li><code>python3 docs/check_guide_code.py --e2e</code> reports <code>30 läpi, 0 epäonnistui</code> (the test tools print Finnish: "passed, failed").</li>
+<li>You can explain why the arrow keys are grabbed only during the mode, and why the same <code>menu_action</code> event needs a branch.</li>
+</ul>
+<div class="pager"><a href="window-operations.html">← Window operations</a><a href="panel.html">Panel →</a></div>
+</main>
+</div>
+</body>
+</html>

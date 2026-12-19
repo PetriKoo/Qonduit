@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=My PKDesktop
+Comment=Desktop environment built with PKDesktop
+Exec=/usr/local/bin/my-pkdesktop-session
+TryExec=/usr/local/bin/my-pkdesktop-session
+DesktopNames=PKDesktop

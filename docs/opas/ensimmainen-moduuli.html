@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ensimmäinen moduuli – PKDesktop-opas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Valikko">Valikko</button>
+<a class="brand" href="index.html">PKDesktop-opas</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Alku</a><a class="item" href="arkkitehtuuri.html"><span>1</span>Arkkitehtuuri</a><a class="item" href="ymparisto.html"><span>2</span>Ympäristö</a><a class="item cur" href="ensimmainen-moduuli.html"><span>3</span>Ensimmäinen moduuli</a><a class="item" href="olio-tyopoyta.html"><span>4</span>Oliotyöpöytä</a><a class="item" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item" href="valikot-teema.html"><span>7</span>Valikot &amp; teema</a><a class="item" href="ikkunat.html"><span>8</span>Ikkunat</a><a class="item" href="tehtavapalkki.html"><span>9</span>Tehtäväpalkin valikko</a><a class="item" href="testaus.html"><span>10</span>Testaus</a><a class="item" href="reseptit.html"><span>11</span>Reseptit</a></div>
+</nav>
+<main>
+<h1>Ensimmäinen moduuli</h1>
+<p class="lead">Ikkuna, painike ja tapahtumat – viisi vaihetta.</p>
+<p>Pienin mahdollinen moduuli on <code>pkhost.demo.HelloWorld</code>. Se näyttää koko kuvion:</p>
+<pre><code class="java">package pkhost.demo;
+
+import java.io.IOException;
+import java.util.concurrent.atomic.AtomicInteger;
+import pkhost.client.HostClient;
+import pkhost.client.HostWindow;
+import pkhost.client.Ui;
+
+public class HelloWorld {
+    public static void main(String[] args) throws IOException {
+        try (HostClient host = HostClient.connect( &quot;HelloWorld&quot; )) {    // 1. yhdistä isäntään
+            AtomicInteger clicks = new AtomicInteger();
+
+            HostWindow window = host.window( &quot;main&quot;, &quot;Hei maailma&quot; )    // 2. kuvaa ikkuna
+                    .size( 320, 160 )
+                    .add( Ui.label( &quot;greeting&quot;, &quot;Hei maailma!&quot; ) )
+                    .add( Ui.button( &quot;hello&quot;, &quot;Paina minua&quot; ) );
+
+            window.onClick( &quot;hello&quot;, e -&gt;                               // 3. reagoi käyttäjään
+                    window.setText( &quot;greeting&quot;, &quot;Painettu &quot; + clicks.incrementAndGet() + &quot; kertaa&quot; ) );
+            window.onClose( host::stop );                               // ikkunan sulkeminen päättää moduulin
+
+            window.show();                                              // 4. näytä
+            host.run();                                                 // 5. käsittele tapahtumat
+        }
+    }
+}</code></pre>
+<h2>Rakennuspalikat</h2>
+<table>
+<tr><th>Luokka</th><th>Tehtävä</th></tr>
+<tr><td><code>HostClient</code></td><td>Yhteys isäntään. <code>connect(nimi)</code>, <code>window(id, otsikko)</code>, <code>run()</code> (tapahtumasilmukka), <code>stop()</code>, <code>messageBox(…)</code>, <code>prompt(…)</code>. Osa-APIt: <code>desktop()</code>, <code>ui()</code>, <code>wm()</code></td></tr>
+<tr><td><code>HostWindow</code></td><td>Ikkuna: <code>size</code>, <code>add</code>, <code>show</code>, <code>close</code>; tapahtumat <code>onClick</code>, <code>onSubmit</code>, <code>onChange</code>, <code>onToggle</code>, <code>onSelect</code>, <code>onRowActivated</code>, <code>onRowSelected</code>, <code>onClose</code>; päivitykset <code>setText</code>, <code>setEnabled</code>, <code>focus</code>, <code>setTable</code></td></tr>
+<tr><td><code>Ui</code></td><td>Komponenttien tehdas: <code>label</code>, <code>button</code>, <code>textInput</code>, <code>textArea</code>, <code>checkbox</code>, <code>comboBox</code>, <code>table</code>, <code>image</code>, <code>clock</code>, asettelut <code>vbox</code>/<code>hbox</code>/<code>group</code>, <code>qml(id, lähde)</code> …</td></tr>
+</table>
+<div class="note tip">Komponentit tunnistetaan <strong>id:llä</strong>. Id:n pitää olla yksilöllinen ikkunan sisällä; sillä sekä kuuntelet tapahtumia (<code>onClick("hello", …)</code>) että päivität sisältöä (<code>setText("greeting", …)</code>).</div>
+
+<h2>Lomake: syöte ja taulukko</h2>
+<pre><code class="java">HostWindow w = host.window( &quot;haku&quot;, &quot;Tuotehaku&quot; ).size( 480, 360 )
+        .add( Ui.label( &quot;Hae:&quot; ) )
+        .add( Ui.textInput( &quot;q&quot; ).placeholder( &quot;nimi&quot; ) )
+        .add( Ui.button( &quot;go&quot;, &quot;Hae&quot; ) );
+
+w.onSubmit( &quot;q&quot;, e -&gt; haku( w ) );          // Enter syöttökentässä
+w.onClick( &quot;go&quot;, e -&gt; haku( w ) );
+w.show();</code></pre>
+<p>Taulukon sisältö annetaan <code>w.setTable(id, sarakkeet, rivit)</code>-kutsulla, tai isoille aineistoille suoraan SQLitestä
+<code>w.setSqliteTable(id, tiedosto, kysely)</code> (<code>cache_dir</code> on kansio suurille tiedostoille). Isäntä lukee SQLiten itse, joten miljoona riviä ei kulje socketin läpi.</p>
+
+<h2>Virheet ja elinkaari</h2>
+<ul>
+<li><code>host.onError(msg -> …)</code> – isännän virheilmoitukset (esim. virheellinen komponentti).</li>
+<li>Jos moduulisi kaatuu, vain sen ikkunat sulkeutuvat. Isäntä ei kaadu eikä muut moduulit häiriinny.</li>
+<li>Yhteydenotto isäntään voi epäonnistua heti käynnistyksessä: <code>HostClient.connectWithRetry(nimi, ms)</code> yrittää uudelleen aikarajaan asti.</li>
+</ul>
+<div class="pager"><a href="ymparisto.html">← Ympäristö</a><a href="olio-tyopoyta.html">Oliotyöpöytä →</a></div>
+</main>
+</div>
+</body>
+</html>

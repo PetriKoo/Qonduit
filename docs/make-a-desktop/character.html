@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage 6 – Character – Make your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Make your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="design.html"><span>1</span>Design first</a><a class="item" href="hello.html"><span>2</span>1 Hello</a><a class="item" href="bar.html"><span>3</span>2 The bar</a><a class="item" href="activities.html"><span>4</span>3 Activities</a><a class="item" href="palette.html"><span>5</span>4 Palette</a><a class="item" href="cards.html"><span>6</span>5 Cards</a><a class="item cur" href="character.html"><span>7</span>6 Character</a><a class="item" href="session.html"><span>8</span>7 Session</a><a class="item" href="next.html"><span>9</span>Next: your idea</a><a class="item" href="reference.html"><span>10</span>Reference</a></div>
+</nav>
+<main>
+<h1>Stage 6 – Character</h1>
+<p class="lead">A theme that follows the activity, window frames drawn by your own QML, and your own words – the difference between a desktop that works and a desktop that means something.</p>
+<p><strong>Goal.</strong> Switch activity and the whole desktop changes color: wallpaper, bar, title bars. Every window gets Studio's own frame: a slim title bar with a colored strip when active, the title in the middle and three small square buttons on the right. The words the host draws itself are English and ours.</p>
+
+<h2>Why this is design, not decoration</h2>
+<p>Activities are an abstract idea; people forget which one they are in. A desktop that <em>looks different</em> in every activity makes the idea visible without a word: "I am in the pink one, so this is Home." The color is information. Every pixel the user sees in Studio is derived from one fact – the current activity – and that is what a coherent character is: <strong>one source of style, many surfaces</strong>.</p>
+<table>
+<tr><th>Surface</th><th>Drawn by</th><th>Takes its color from</th></tr>
+<tr><td>wallpaper, title bar colors, selection</td><td>the host</td><td>the theme (<code>setTheme</code>)</td></tr>
+<tr><td>the bar and the palette</td><td>your QML</td><td>the data Java sends (<code>bar</code> colors)</td></tr>
+<tr><td>window frames</td><td>your QML (<code>frame.qml</code>)</td><td>the host's theme colors (<code>frame_active</code>…) and <code>accent</code></td></tr>
+</table>
+<p>All three are fed by one function: <code>Look.color(activity)</code>.</p>
+
+<h2>Step 1 – Compute the look: <code>Look.java</code></h2>
+<pre><code class="java">package pkhost.studio;
+
+import java.util.Map;
+
+/**
+ * The look of the desktop: everything the host draws on its own is colored by a theme map that Java sends.
+ * Studio&#x27;s character: the whole desktop is tinted by the color of the current activity, so you always know where you are.
+ */
+final class Look {
+
+    private Look() { }
+
+    private static final String[] COLORS = { &quot;#8B5CF6&quot;, &quot;#22D3EE&quot;, &quot;#F472B6&quot;, &quot;#FBBF24&quot;, &quot;#34D399&quot;, &quot;#FB7185&quot;, &quot;#60A5FA&quot;, &quot;#A3E635&quot;, &quot;#F97316&quot; };
+
+    /** The color of activity i (it repeats after nine). */
+    static String color(int i) { return COLORS[i % COLORS.length]; }
+
+    /** Mixes two #RRGGBB colors: t = 0 gives a, t = 1 gives b. */
+    static String mix(String a, String b, double t) {
+        int ca = Integer.parseInt( a.substring( 1 ), 16 ), cb = Integer.parseInt( b.substring( 1 ), 16 );
+        int r = (int) Math.round( ((ca &gt;&gt; 16) &amp; 255) * (1 - t) + ((cb &gt;&gt; 16) &amp; 255) * t );
+        int g = (int) Math.round( ((ca &gt;&gt; 8) &amp; 255) * (1 - t) + ((cb &gt;&gt; 8) &amp; 255) * t );
+        int bl = (int) Math.round( (ca &amp; 255) * (1 - t) + (cb &amp; 255) * t );
+        return String.format( &quot;#%02X%02X%02X&quot;, r, g, bl );
+    }
+
+    /** Colors of the bar and the palette (a plain map: QML reads them from host.data). */
+    static Map&lt;String, Object&gt; bar(int activity) {
+        String tint = color( activity );
+        return Map.of( &quot;bg&quot;, mix( &quot;#14121C&quot;, tint, 0.10 ), &quot;text&quot;, &quot;#F3F0FF&quot;, &quot;muted&quot;, &quot;#9A94B8&quot;, &quot;accent&quot;, tint );
+    }
+
+    /** The theme for an activity: dark surfaces with a little of the activity&#x27;s color in them, and the color itself as the accent. Colors are #RRGGBBAA. */
+    static Map&lt;String, Object&gt; theme(int activity) {
+        String tint = color( activity );
+        String base = &quot;#14121C&quot;;
+        return Map.of(
+                &quot;colors&quot;, Map.of(
+                        &quot;accent&quot;, tint + &quot;FF&quot;,
+                        &quot;taskbar_bg&quot;, mix( base, tint, 0.10 ) + &quot;F2&quot;,
+                        &quot;taskbar_text&quot;, &quot;#F3F0FFFF&quot;,
+                        &quot;frame_active&quot;, mix( base, tint, 0.28 ) + &quot;FF&quot;,
+                        &quot;frame_active_text&quot;, &quot;#FFFFFFFF&quot;,
+                        &quot;frame_inactive&quot;, mix( base, tint, 0.08 ) + &quot;FF&quot;,
+                        &quot;frame_inactive_text&quot;, &quot;#9A94B8FF&quot; ),
+                &quot;wallpaper&quot;, Map.of(
+                        &quot;type&quot;, &quot;gradient&quot;, &quot;mode&quot;, &quot;fill&quot;,
+                        &quot;from&quot;, mix( &quot;#0C0B12&quot;, tint, 0.06 ) + &quot;FF&quot;, &quot;to&quot;, mix( &quot;#1A1530&quot;, tint, 0.30 ) + &quot;FF&quot; ) );
+    }
+
+    /** The words the host draws itself (everything else is drawn from our own texts). */
+    static Map&lt;String, String&gt; strings() {
+        return Map.ofEntries(
+                Map.entry( &quot;taskbar.start&quot;, &quot;Studio&quot; ), Map.entry( &quot;window.minimize&quot;, &quot;Minimize&quot; ), Map.entry( &quot;window.maximize&quot;, &quot;Maximize&quot; ),
+                Map.entry( &quot;window.restore&quot;, &quot;Restore&quot; ), Map.entry( &quot;window.close&quot;, &quot;Close&quot; ), Map.entry( &quot;window.above&quot;, &quot;Always on top&quot; ),
+                Map.entry( &quot;shutdown.title&quot;, &quot;Log out&quot; ), Map.entry( &quot;shutdown.question&quot;, &quot;Log out of Studio?&quot; ),
+                Map.entry( &quot;button.yes&quot;, &quot;Yes&quot; ), Map.entry( &quot;button.no&quot;, &quot;No&quot; ), Map.entry( &quot;button.ok&quot;, &quot;OK&quot; ), Map.entry( &quot;button.cancel&quot;, &quot;Cancel&quot; ) );
+    }
+}</code></pre>
+<p>The new idea is <code>mix(a, b, t)</code>: a color between two others. Studio's surfaces are not the activity's color (a screen of pure pink would be unbearable) but <em>dark surfaces with a little of it mixed in</em> – 10 % in the bar, 28 % in the active title bar, 30 % at the far end of the wallpaper gradient – and the pure color only for small things (the accent line, the pills' dots). A palette of ratios, not of colors, is what makes nine different activity colors all feel like the same desktop.</p>
+<div class="why"><strong>Why compute colors instead of listing them?</strong> A hand-picked list of nine themes is nine files to keep consistent. With <code>mix</code>, adding a tenth activity color is one entry in an array, and changing how strong the tint is, is changing one number. Whenever you find yourself copying a block of settings and editing one value in it, look for the function that produces both.</div>
+
+<h2>Step 2 – Apply it when the activity changes: <code>Skin.java</code></h2>
+<pre><code class="java">package pkhost.studio;
+
+import java.util.Map;
+import pkhost.client.HostClient;
+
+/** Gives the desktop its character: the words, the window frames and a theme that follows the current activity. */
+final class Skin {
+
+    private final HostClient host;
+    private int applied = -1;                       // the activity whose theme is on the screen
+
+    Skin(HostClient host) {
+        this.host = host;
+    }
+
+    void start(int activity) {
+        host.ui().setStrings( Look.strings() );
+        // The title bar of every window is QML that Java sends. The numbers are the bar&#x27;s height and the border width in pixels.
+        host.ui().setShellQml( &quot;windowframe&quot;, Bar.resource( &quot;frame.qml&quot; ), Map.of( &quot;titleHeight&quot;, 28, &quot;border&quot;, 3 ) );
+        follow( activity );
+    }
+
+    /** Called whenever the current activity may have changed; the theme is only sent when it did. Theme updates are merged by the host. */
+    void follow(int activity) {
+        if (activity == applied) return;
+        applied = activity;
+        host.ui().setTheme( Look.theme( activity ) );
+    }
+}</code></pre>
+<ul>
+<li><strong><code>setTheme</code> is merged.</strong> You do not have to send the whole theme each time; the host layers partial updates. Here each call sends every color it needs, so the result never depends on history.</li>
+<li><strong>Only when it changed.</strong> <code>follow</code> compares with the last applied activity: <code>onChange</code> fires for every window event, and re-sending the theme on each would repaint the host constantly.</li>
+<li><strong><code>setShellQml("windowframe", source, data)</code></strong> replaces the title bar of every window, existing ones included. The data is the module's contribution to <code>host.data</code> (the host adds the title, active state and colors): <code>titleHeight</code> and <code>border</code> are pixels.</li>
+</ul>
+
+<h2>Step 3 – The window frame: <code>frame.qml</code></h2>
+<pre><code class="qml">import QtQuick
+
+// Studio&#x27;s window frame: a slim title bar in the activity&#x27;s color, the title in the middle, three small square buttons on the right.
+// The host does the hard parts (resizing from the border, snapping, the window menu); this file only draws and reports what the user did.
+//
+//   data from the host   host.data.title, active, maximized, titleHeight, border, colors {frame_active, frame_active_text, frame_inactive, frame_inactive_text, accent}
+//   events to the host   activate        a press on the bar
+//                        move {dx, dy}   dragging the bar (the pointer stays on the bar while the window follows, so these are plain differences)
+//                        moveEnd {x, y}  the drag ended (at a screen edge the window snaps: left/right half, top = maximize)
+//                        minimize, maximize, close, menu {x, y}
+Rectangle {
+    id: root
+    readonly property var d: host.data
+    readonly property var c: d.colors
+    readonly property color fg: d.active ? c.frame_active_text : c.frame_inactive_text
+    color: d.active ? c.frame_active : c.frame_inactive
+
+    // A colored strip along the top edge: you can see at a glance which window is in front
+    Rectangle { x: 0; y: 0; width: parent.width; height: 3; color: d.active ? c.accent : &quot;transparent&quot; }
+
+    Item {
+        id: bar
+        x: d.border
+        y: d.border
+        width: root.width - 2 * d.border
+        height: d.titleHeight
+
+        MouseArea {
+            id: drag
+            objectName: &quot;titlebar&quot;
+            anchors.fill: parent
+            property real px: 0
+            property real py: 0
+            property bool moved: false
+            onPressed: function (m) { px = m.x; py = m.y; moved = false; host.send(&quot;activate&quot;) }
+            onPositionChanged: function (m) { if (pressed) { moved = true; host.send(&quot;move&quot;, { dx: Math.round(m.x - px), dy: Math.round(m.y - py) }) } }
+            onReleased: function (m) { if (moved) { const p = drag.mapToItem(root, m.x, m.y); host.send(&quot;moveEnd&quot;, { x: Math.round(p.x), y: Math.round(p.y) }) } }
+            onDoubleClicked: host.send(&quot;maximize&quot;)
+        }
+        MouseArea {                               // right button: the host asks Java for the window menu
+            objectName: &quot;titlebar-menu&quot;
+            anchors.fill: parent
+            acceptedButtons: Qt.RightButton
+            function rightClick() { host.send(&quot;menu&quot;, { x: 10, y: height }) }
+            onClicked: function (m) { host.send(&quot;activate&quot;); const p = mapToItem(root, m.x, m.y); host.send(&quot;menu&quot;, { x: Math.round(p.x), y: Math.round(p.y) }) }
+        }
+
+        Text {
+            objectName: &quot;title&quot;
+            anchors.centerIn: parent
+            width: parent.width - 150
+            horizontalAlignment: Text.AlignHCenter
+            text: d.title
+            color: root.fg
+            font.pixelSize: 13
+            font.bold: d.active
+            elide: Text.ElideRight
+        }
+
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+            Repeater {
+                model: [ { name: &quot;minimize&quot;, glyph: &quot;–&quot; }, { name: &quot;maximize&quot;, glyph: d.maximized ? &quot;❐&quot; : &quot;□&quot; }, { name: &quot;close&quot;, glyph: &quot;✕&quot; } ]
+                delegate: Rectangle {
+                    required property var modelData
+                    objectName: &quot;btn:&quot; + modelData.name
+                    width: 26; height: 20; radius: 4
+                    color: area.containsMouse ? (modelData.name === &quot;close&quot; ? &quot;#E5484D&quot; : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.2)) : &quot;transparent&quot;
+                    function click() { host.send(modelData.name) }
+                    Text { anchors.centerIn: parent; text: modelData.glyph; color: root.fg; font.pixelSize: 12 }
+                    MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; onClicked: parent.click() }
+                }
+            }
+        }
+    }
+}</code></pre>
+<p>The frame is a good example of how much the host does for you. You draw a rectangle with a title and three buttons. You do <strong>not</strong> handle: resizing from the edges (the host does it, in the border you reserved with <code>border</code>), the shape of the cursor, snapping to screen edges (the host decides from your <code>moveEnd</code> event), the window menu (you only report <code>menu {x, y}</code>), or keeping the window on the screen. Study the drag code: the pointer stays on the title bar while the window moves under it, so each mouse move is already the <em>difference</em> to send (<code>move {dx, dy}</code>) – no coordinate arithmetic.</p>
+<p>The events <code>activate</code>, <code>move</code>, <code>moveEnd</code>, <code>minimize</code>, <code>maximize</code>, <code>close</code> and <code>menu</code> are the contract: if you keep them, you can draw anything.</p>
+
+<h2>Step 4 – Use it</h2>
+<p>Studio replaces the two lines of stage 1 (theme, strings) with the skin and calls <code>skin.follow</code> whenever activities change:</p>
+<pre><code class="diff"><span class="hunk">@@ -2,10 +2,9 @@</span>
+ 
+ import java.io.IOException;
+<span class="del">-import java.util.Map;</span>
+ import pkhost.client.HostClient;
+ 
+ /**
+  * Studio: a desktop built around activities. This is its entry point and the place where the parts are connected.
+<span class="del">- * Stage 5 adds the desktop surface: cards.</span>
+<span class="add">+ * Stage 6 gives it a character: a theme that follows the activity, and its own window frames.</span>
+  */
+ public final class Studio {
+<span class="hunk">@@ -22,8 +21,7 @@</span>
+             host.onError( message -&gt; System.err.println( &quot;host: &quot; + message ) );        // the host reports every mistake of ours here
+ 
+<span class="del">-            host.ui().setTheme( Look.theme() );                                         // how the host draws: colors, wallpaper</span>
+<span class="del">-            host.ui().setStrings( Map.of( &quot;taskbar.start&quot;, &quot;Studio&quot; ) );               // the few words the host draws itself</span>
+<span class="del">-</span>
+             Activities activities = new Activities( host );                             // the idea of the desktop
+<span class="add">+            Skin skin = new Skin( host );                                               // its character: colors, words, window frames</span>
+<span class="add">+            skin.start( activities.current() );</span>
+             Apps apps = new Apps();                                                     // the installed programs
+             Palette palette = new Palette( host, activities, apps );                    // its launcher
+<span class="hunk">@@ -32,4 +30,5 @@</span>
+             Bar bar = new Bar( host, activities, palette::toggle );                     // its bar
+             activities.onChange( () -&gt; {                                                // whenever activities change ...
+<span class="add">+                skin.follow( activities.current() );                                    //   the colors follow</span>
+                 bar.push();                                                             //   the bar redraws
+                 cards.refresh();                                                        //   and the desktop shows the cards of the current activity</code></pre>
+<p>The bar and the palette pick the colors of the current activity:</p>
+<pre><code class="diff"><span class="hunk">@@ -26,5 +26,5 @@</span>
+     void start() {
+         Map&lt;String, Object&gt; data = new LinkedHashMap&lt;&gt;();
+<span class="del">-        data.put( &quot;bar&quot;, Look.bar() );</span>
+<span class="add">+        data.put( &quot;bar&quot;, Look.bar( activities.current() ) );</span>
+         data.put( &quot;locale&quot;, &quot;en&quot; );                    // the language of day and month names
+         data.put( &quot;timeFormat&quot;, &quot;HH:mm&quot; );             // Qt date/time format strings
+<span class="hunk">@@ -39,5 +39,5 @@</span>
+     /** Sends the current activities to the QML (data is merged: nothing else changes). */
+     void push() {
+<span class="del">-        host.ui().setShellQml( &quot;taskbar&quot;, null, Map.of( &quot;activities&quot;, activities.forBar() ) );</span>
+<span class="add">+        host.ui().setShellQml( &quot;taskbar&quot;, null, Map.of( &quot;activities&quot;, activities.forBar(), &quot;bar&quot;, Look.bar( activities.current() ) ) );</span>
+     }
+ </code></pre>
+<pre><code class="diff"><span class="hunk">@@ -48,5 +48,5 @@</span>
+                 .background( &quot;#D0100E18&quot; )                       // the screen&#x27;s own background: a dark, see-through veil (this one is Qt&#x27;s #AARRGGBB: alpha first)
+                 .add( Ui.qml( &quot;ui&quot;, qml ).background( &quot;#00000000&quot; )   // the QML view itself must be transparent too, or it would cover the veil
+<span class="del">-                        .data( Map.of( &quot;colors&quot;, Look.bar(), &quot;results&quot;, List.of(), &quot;nonce&quot;, 0 ) ) );</span>
+<span class="add">+                        .data( Map.of( &quot;colors&quot;, Look.bar( activities.current() ), &quot;results&quot;, List.of(), &quot;nonce&quot;, 0 ) ) );</span>
+         w.onQmlEvent( &quot;ui&quot;, this::onEvent );
+         w.onQmlError( &quot;ui&quot;, message -&gt; System.err.println( &quot;QML error in palette: &quot; + message ) );</code></pre>
+
+<figure class="shot"><img src="img/stage6-work.png" alt="Stage 6: the Work activity in violet. The active window has a colored strip on its title bar." loading="lazy"><figcaption>Stage 6: the Work activity in violet. The active window has a colored strip on its title bar.</figcaption></figure>
+<figure class="shot"><img src="img/stage6-home.png" alt="Home in cyan: wallpaper, bar and title bars follow the activity." loading="lazy"><figcaption>Home in cyan: wallpaper, bar and title bars follow the activity.</figcaption></figure>
+<figure class="shot"><img src="img/stage6-play.png" alt="Play in pink." loading="lazy"><figcaption>Play in pink.</figcaption></figure>
+<h2>Run it and experiment</h2>
+<ol class="steps">
+<li>Build and start. Click through the activities: wallpaper, bar and title bars change together.</li>
+<li>Open a few windows: active and inactive title bars differ (the strip along the top edge marks the active one). Double-click a title bar: it maximizes; drag one to the left edge: it snaps to a half.</li>
+<li><strong>Change the character.</strong> Make the title bar taller (<code>titleHeight</code> 36 in <code>Skin.start</code>), move the buttons to the left side, or turn them into colored dots. Only <code>frame.qml</code> changes.</li>
+<li><strong>Change the ratios.</strong> Set the bar's tint to 0.25 in <code>Look.bar</code>: the desktop gets louder. Which is better for a long working day?</li>
+<li><strong>Use pictures.</strong> The wallpaper can be an image: <code>"type", "image", "file", "name.png"</code>; the host looks the file up by name in the <code>wallpapers</code> folder inside its cache folder (<code>host.cacheDir()</code>), so copy the picture there first. Different pictures per activity is a few lines in <code>Skin.follow</code>.</li>
+<li><strong>Animate.</strong> QML can animate: add <code>Behavior on color { ColorAnimation { duration: 200 } }</code> to the bar's background rectangle and the colors glide between activities.</li>
+</ol>
+
+<h2>The test of this stage</h2>
+<p>12 checks: the host's theme really changes when you switch activity and returns when you switch back; the bar shows the new activity; the host's Start button carries your text; a program window gets your frame (its title is read from <em>your</em> QML); the frame's maximize button maximizes and restores; its close button closes the program. <code>python3 docs/check_making.py --test --stage 6</code></p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>The desktop's colors follow the activity everywhere, and the window frames are yours.</li>
+<li>You can explain why the colors are computed, and which events a frame must send.</li>
+<li>You can say what the host does for the frame that you did not have to write.</li>
+</ul>
+<div class="pager"><a href="cards.html">← 5 Cards</a><a href="session.html">7 Session →</a></div>
+</main>
+</div>
+</body>
+</html>
