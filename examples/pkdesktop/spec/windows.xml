@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Muiden ohjelmien (X11) ikkunoiden säännöt. PKDesktop-moduuli lähettää nämä isännälle käynnistyessään (wm_set_rules,
+  ../../protocol.md luku 12.3); isäntä soveltaa niitä heti, kun ikkuna avautuu. Säännöt luetaan ylhäältä alas, ja
+  jokaisen ominaisuuden (place, x/y, width/height, state, decorated, taskbar) määrää ensimmäinen sitä asettava osuva sääntö.
+
+  Ehdot: class (WM_CLASS, esim. XTerm tai firefox), title_contains (otsikko sisältää), type (normal | dialog | splash | notification).
+  Toimet: place = cascade | center | client | top_left | top_right | bottom_left | bottom_right;
+          x + y (kiinteä paikka), width + height (koko, vähintään 50), state = normal | maximized | minimized | fullscreen,
+          decorated (kehys), taskbar (painike tehtäväpalkissa).
+
+  Esimerkkejä (poista kommentit käyttääksesi):
+    <rule class="xterm" place="top_left" width="800" height="500"/>
+    <rule class="firefox" state="maximized"/>
+    <rule title_contains="Vahvista" place="center" taskbar="false"/>
+-->
+<pkdesktop-windows version="1">
+  <!-- ohjelmien oma valintaikkuna (transient) keskelle -->
+  <rule type="dialog" place="center"/>
+  <!-- aloituskuvat (splash): keskelle, ilman kehystä ja tehtäväpalkin painiketta -->
+  <rule type="splash" place="center" decorated="false" taskbar="false"/>
+</pkdesktop-windows>

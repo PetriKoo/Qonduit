@@ -1,0 +1,40 @@
+<!--meta
+title: Arkkitehtuuri
+nav: Arkkitehtuuri
+lead: Missä mikäkin asuu – ja minne uusi ominaisuus kuuluu.
+-->
+<pre class="diagram">  Java-moduuli ──┐                     ┌── ikkunat, ikonit, tehtäväpalkki, kello
+  Java-moduuli ──┼── Unix-socket ──────┤   QML-näkymät, X11-ikkunanhallinta, tray
+  (muu kieli)  ──┘   JSON-rivit        └── qonduit-host (C++ / Qt 6)</pre>
+<p>Yhteys on Unix-socket ja viestit ovat rivi kerrallaan kulkevaa JSONia (NDJSON). Protokollan täysi kuvaus on tiedostossa
+<code>../../protocol.md</code>; Java-kirjasto <code>qonduit.client</code> piilottaa JSONin, joten harvoin joudut kirjoittamaan sitä käsin.</p>
+
+<h2>Hakemistot</h2>
+<table>
+<tr><th>Polku</th><th>Rooli</th><th>Koskeeko uusi ominaisuus?</th></tr>
+<tr><td><code>spec/</code></td><td>Kieliriippumaton "idea": <code>types.xml</code>, <code>menus.xml</code>, <code>theme.xml</code>, <code>strings.xml</code>, <code>screens.xml</code>, <code>windows.xml</code>, <code>keys*.xml</code>, <code>qml/</code>, ikonit, protokolla</td><td><strong>Usein.</strong> Aloita täältä</td></tr>
+<tr><td><code>src/pkdesktop/</code></td><td>UI-vapaa Java-moottori: tyypit, tietomalli, yhteenvedot, tallennus, käyttäjät</td><td>Kun muutat sääntöjä tai tietomallia</td></tr>
+<tr><td><code>src/pkdesktop/app/</code></td><td>Moduulit: <code>PKDesktopModule</code> (oliotyöpöytä + kirjautuminen) ja <code>SessionModule</code> (tavallinen istunto: <code>--session</code>)</td><td><strong>Usein.</strong> Käyttöliittymälogiikka</td></tr>
+<tr><td><code>../../java/src/qonduit/client/</code></td><td>Java-kirjasto protokollalle: <code>HostClient</code>, <code>HostWindow</code>, <code>Ui</code>, <code>DesktopApi</code>, <code>HostUi</code>, <code>HostWm</code>, <code>Menu</code></td><td>Vain kun protokolla laajenee</td></tr>
+<tr><td><code>../../java/src/qonduit/demo/</code></td><td>Pienet esimerkkimoduulit (HelloWorld, QmlDemo, ObjectDesktopDemo, TilingDemo…)</td><td>Kopioi pohjaksi</td></tr>
+<tr><td><code>host/</code></td><td>C++-isäntä ja sen testit (<code>../../host/tests/</code>; PKDesktopin omat testit ovat kansiossa <code>tests/</code>)</td><td>Ei – paitsi uusi protokollakomento</td></tr>
+</table>
+
+<h2>Periaate: isäntä on tyhmä</h2>
+<div class="note rule"><strong>Sääntö.</strong> Logiikka, sisältö ja päätökset kuuluvat Javaan. Älä lisää isäntään valikkojen sisältöä, tekstejä, tiedostojen lukua tai päätöksentekoa. QML-lähteet tulevat Javalta socketin yli; isännän omat oletukset ovat vain varavaihtoehto.</div>
+<p>Käytännössä tämä tarkoittaa, että melkein jokainen toive ratkeaa jollakin näistä (vaikeusjärjestyksessä):</p>
+<ol>
+<li><strong>Muokkaa määrittelytiedostoa</strong> (<code>spec/*.xml</code>) – ei koodia, ei käännöstä.</li>
+<li><strong>Muokkaa QML-tiedostoa</strong> (<code>spec/qml/*.qml</code>) – ulkoasu ja animaatiot.</li>
+<li><strong>Kirjoita Javaa</strong> moduuliin (<code>src/pkdesktop/app/</code>) – uusi toiminto, ikkuna, sääntö.</li>
+<li><strong>Laajenna protokollaa</strong> – vain jos isäntä ei osaa jotain (esim. uusi piirtotapa). Tämä on harvinaista ja vaatii C++:aa; kirjaa muutos ensin <code>../../protocol.md</code>:hen.</li>
+</ol>
+
+<h2>Elinkaari lyhyesti</h2>
+<ol>
+<li>Käynnistin <code>PKDesktop</code> käynnistää isännän ja ajaa moduulin samassa JVM:ssä.</li>
+<li>Moduuli yhdistää: <code>HostClient.connect("nimi")</code> → kättely (<code>hello</code>/<code>welcome</code>).</li>
+<li>Moduuli lähettää teeman, tekstit, valikot ja QML-näkymät, määrittelee tyypit ja lisää oliot.</li>
+<li>Käyttäjän toiminnat tulevat takaisin tapahtumina; moduuli vastaa komennoilla.</li>
+<li>Yhden moduulin kaatuminen sulkee vain sen ikkunat – työpöytä ja muut moduulit jatkavat.</li>
+</ol>

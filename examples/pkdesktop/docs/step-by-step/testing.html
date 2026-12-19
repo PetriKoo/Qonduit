@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing and troubleshooting – Build your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Build your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="anatomy.html"><span>1</span>Anatomy</a><a class="item" href="setup.html"><span>2</span>Workshop</a><a class="item" href="session.html"><span>3</span>Session</a><a class="item" href="customizing.html"><span>4</span>Customizing</a><a class="item" href="window-manager.html"><span>5</span>Window manager</a><a class="item" href="window-operations.html"><span>6</span>Window operations</a><a class="item" href="window-menu.html"><span>7</span>Window menu</a><a class="item" href="panel.html"><span>8</span>Panel</a><a class="item" href="desktop.html"><span>9</span>Desktop</a><a class="item" href="applications.html"><span>10</span>Applications</a><a class="item" href="services.html"><span>11</span>Services</a><a class="item" href="appearance.html"><span>12</span>Appearance</a><a class="item" href="power.html"><span>13</span>Power</a><a class="item" href="parity.html"><span>14</span>Parity checklist</a><a class="item cur" href="testing.html"><span>15</span>Testing</a></div>
+</nav>
+<main>
+<h1>Testing and troubleshooting</h1>
+<p class="lead">The test suites, the end-to-end check of this guide, the tools for looking inside a running desktop, and a table of the problems you will meet with their causes.</p>
+<p>A desktop has too many parts to trust by eye. PKDesktop is built to be tested: the host has debug commands that let a script look inside and press things, so most behaviour can be checked without a person at the keyboard. This chapter shows what exists, how to use it, and what to do when something is wrong.</p>
+
+<h2>Three levels of testing</h2>
+<table>
+<tr><th>Level</th><th>What it checks</th><th>Command</th><th>Needs</th></tr>
+<tr><td>1. Host and engine tests</td><td>the host (window manager, drawing, tray, hotkeys, protocol) and the Java engine</td><td><code>python3 tests/run_all.py -j 4 --retries 1</code></td><td><code>ant jar</code>; Xephyr for the window-manager tests</td></tr>
+<tr><td>2. The guide's Java code</td><td>the edits of chapters 7, 8 and 13 apply, compile and work against the real host</td><td><code>python3 docs/check_guide_code.py --e2e</code></td><td>as above</td></tr>
+<tr><td>3. Acceptance on a real login</td><td>the whole desktop as a user sees it</td><td>the twenty-point list of chapter 14</td><td>a real session</td></tr>
+</table>
+
+<h2>Level 1 – The host and engine tests</h2>
+<pre><code class="bash">ant jar
+QONDUIT_BIN=$PWD/../../host/build/qonduit-host python3 tests/run_all.py -j 4 --retries 1</code></pre>
+<p>It runs about fifty test programs (the C++ host from Python, plus the Java tests) and prints a summary. Things to know:</p>
+<ul>
+<li><strong><code>QONDUIT_BIN</code>.</strong> If this variable in your shell points to an <em>installed</em> host (<code>/usr/lib/pkdesktop/qonduit-host</code>), the tests silently run that old binary and miss your changes. Always give the freshly built one as above.</li>
+<li>Tests that do not need a screen run in parallel (<code>-j 4</code>) with the host in "offscreen" mode. Tests of the window manager (<code>test_wm*</code>, <code>test_taskmenu_x11</code>, <code>test_xframe</code>) run one after another on a persistent Xephyr display <code>:77</code>, which the tests start when needed and <strong>never close</strong>.</li>
+<li><code>--retries 1</code> reruns a failed test once and reports "passed on rerun - random failure!", which separates a real bug from a timing flake.</li>
+<li>One test: <code>python3 ../../host/tests/test_taskmenu.py</code>. A few by name part: <code>run_all.py menus qml</code>.</li>
+</ul>
+<div class="note warn">The tests start their own hosts and kill only those. <strong>Never</strong> run <code>pkill qonduit-host</code> or <code>killall</code> to clean up after a test: if your real desktop is PKDesktop, that kills it. If a test hangs, kill the process ID you see in <code>ps</code> (it contains <code>../../host/build/qonduit-host</code>, never <code>/usr/lib/pkdesktop/qonduit-host</code>), or let the <code>timeout</code> do it: <code>timeout -s KILL 120 python3 ../../host/tests/test_x.py</code>.</div>
+<table>
+<tr><th>Group</th><th>Tests</th></tr>
+<tr><td>protocol and basics</td><td><code>test_protocol</code>, <code>test_objects</code>, <code>test_module</code>, <code>test_hello</code></td></tr>
+<tr><td>window manager</td><td><code>test_wm</code>, <code>test_wmhints</code>, <code>test_strut</code>, <code>test_xframe</code>, <code>test_taskmenu</code>, <code>test_taskmenu_x11</code>, <code>test_frame</code></td></tr>
+<tr><td>panel, menus, tray</td><td><code>test_taskbar</code>, <code>test_menus</code>, <code>test_contextmenu</code>, <code>test_tray</code>, <code>test_xembed</code></td></tr>
+<tr><td>desktop session</td><td><code>test_session</code>, <code>test_session_monitors</code>, <code>test_iconpane</code>, <code>test_selection</code>, <code>test_dragdrop</code>, <code>test_filedrop</code></td></tr>
+<tr><td>look and QML</td><td><code>test_qml</code>, <code>test_shellqml</code>, <code>test_fallback</code>, <code>test_wallpaper</code></td></tr>
+</table>
+
+<h2>How a test works – and how to write one</h2>
+<p>The host accepts <em>debug commands</em> only when started with <code>--allow-debug</code> (tests do; your desktop does not). They let a script (a) look: <code>debug_state</code> lists windows and their geometry, <code>debug_popup</code> lists the rows of the open menu, <code>debug_qml</code> reads a property of a QML object, <code>debug_wm</code> lists managed windows; and (b) act: <code>debug_task_menu</code> right-clicks a taskbar row, <code>debug_qml_invoke</code> calls a method of a QML object (<code>click</code>), <code>debug_click</code> presses a button of a window.</p>
+<pre><code class="">  test script (Python)  ─── JSON lines over the Unix socket ───▶  qonduit-host (real host, offscreen or in Xephyr)
+        │  sends commands, reads events                              │
+        └──── starts the Java module as a separate process ─────────┘     the module is the real code under test</code></pre>
+<p>The best way to write a test is to copy the nearest existing one: <code>../../host/tests/test_taskmenu.py</code> (a module window's menu and commands), <code>test_taskmenu_x11.py</code> (another program's windows, real key grabs, force close), and the guide's own <code>docs/src/step-by-step/code/e2e_window_menu.py</code> (the Java module of the guide against the host, with fake programs). Their skeleton is always the same:</p>
+<ol>
+<li>start the host (<code>running_host()</code> for offscreen, <code>Session()</code> for Xephyr),</li>
+<li>connect a client (<code>Client(sock)</code>, <code>hello</code>) and, if needed, start the Java module with a <em>temporary</em> <code>HOME</code>,</li>
+<li>create the situation (windows, programs, settings),</li>
+<li>act with debug commands or real key presses (<code>xdotool key Right</code>),</li>
+<li>wait (<code>wait_for(...)</code>) until the expected state appears, and <code>check(condition, "what you expect")</code>.</li>
+</ol>
+<div class="why">Why wait in a loop instead of sleeping? Everything is asynchronous: the host answers after the event loop turns, a program maps its window a moment later, Java wakes up from another thread. A fixed sleep is either too short (a flaky test) or too long (a slow suite). <code>wait_for</code> returns the moment the condition is true and gives up with a clear failure after a timeout. Notice also how the test for X11 windows finds the taskbar row by <em>title</em> instead of assuming row 0: the order of taskbar buttons depends on which program mapped its window first, and a test that assumes an order fails once in a while.</div>
+
+<h2>Level 2 – The guide's end-to-end check</h2>
+<pre><code class="bash">ant jar
+python3 docs/check_guide_code.py            # applies the guide&#x27;s edits to a copy and compiles (fast)
+python3 docs/check_guide_code.py --e2e      # also runs them against the real host in Xephyr :77 (under a minute)</code></pre>
+<p>The first form protects you when the <em>project</em> changes: if an edit of the guide no longer fits the code it says which patch failed. The second proves the behaviour: it starts the host in Xephyr, starts the module with a temporary home folder, a fake <code>wpctl</code> (so the volume widget has something to read), a fake application, a fake D-Bus address and the guide's QML and texts; right-clicks windows; presses arrow keys with <code>xdotool</code>; and checks 30 things. Because it never touches your real home or session, it is safe to run on a working desktop.</p>
+
+<h2>Looking inside a running desktop</h2>
+<table>
+<tr><th>You want to know…</th><th>Tool</th></tr>
+<tr><td>what the session printed</td><td><code>~/.cache/pkdesktop/session.log</code> (previous session: <code>session.log.1</code>); in the nested desktop <code>/tmp/pknest.*/home/.cache/pkdesktop/session.log</code></td></tr>
+<tr><td>why the window manager did something with a window</td><td>start the session with <code>QONDUIT_WM_TRACE=1</code>: the host logs its conversation with every program to <code>~/.cache/pkdesktop/wm-trace.log</code> (or the file in <code>QONDUIT_WM_TRACE_FILE</code>)</td></tr>
+<tr><td>which windows exist, geometry, class, workspace</td><td><code>wmctrl -l -G -x</code>, <code>xwininfo -root -tree</code></td></tr>
+<tr><td>a window's properties (state, PID, class, hints)</td><td><code>xprop</code> then click the window; <code>xprop -id 0x… _NET_WM_STATE _NET_WM_PID WM_CLASS WM_NORMAL_HINTS</code></td></tr>
+<tr><td>which key or mouse event arrives where</td><td><code>xev</code></td></tr>
+<tr><td>who owns a D-Bus name; messages on the bus</td><td><code>busctl --user list</code>, <code>dbus-monitor --session</code></td></tr>
+<tr><td>is the session active and local</td><td><code>loginctl show-session "$XDG_SESSION_ID"</code></td></tr>
+<tr><td>messages of services started by systemd/dbus</td><td><code>journalctl --user -e</code></td></tr>
+<tr><td>a crash of the host</td><td>the host prints a backtrace to stderr, which the session script put in <code>session.log</code>; the exit code appears at the end (<code>134</code> = abort, <code>139</code> = segmentation fault)</td></tr>
+<tr><td>memory errors in the host (developers)</td><td>build it with AddressSanitizer in a separate folder: <code>cmake -S host -B /tmp/pkasan -DCMAKE_CXX_FLAGS=-fsanitize=address</code></td></tr>
+</table>
+
+<h2>Troubleshooting table</h2>
+<table>
+<tr><th>Symptom</th><th>Likely cause</th><th>What to do</th></tr>
+<tr><td>Taskbar or menus are empty or missing</td><td>a QML module is not installed, or a QML file has an error (the host falls back silently)</td><td>install the <code>qml6-module-*</code> packages of chapter 2; read the log for lines naming a QML file</td></tr>
+<tr><td>"Qonduit-isäntää … ei löytynyt" at start</td><td>the host is not built or <code>QONDUIT_BIN</code> is wrong</td><td><code>ant jar</code>; check <code>../../host/build/qonduit-host</code></td></tr>
+<tr><td>Back at the login screen right after login</td><td>the session script failed: wrong <code>PKD_DIR</code>, missing Java, a syntax error</td><td>text console (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F3</kbd>), read <code>session.log</code>; try the script in <code>nested-desktop</code></td></tr>
+<tr><td>Everything is Finnish</td><td>the defaults are Finnish</td><td>chapter 4, step 2</td></tr>
+<tr><td>A Java program (NetBeans, IntelliJ) has a blank window</td><td>Java does not know this window manager</td><td>the session script exports <code>_JAVA_AWT_WM_NONREPARENTING=1</code>; check it is set</td></tr>
+<tr><td>A hotkey does nothing</td><td>another program already grabbed the combination; or a typo in <code>keys.xml</code></td><td>look for "already in use" in the log; choose another combination</td></tr>
+<tr><td>Right click shows only the minimal menu</td><td>the Java module did not subscribe to the window menu</td><td>chapter 7, step 7; look for exceptions in the log</td></tr>
+<tr><td>Window menu choices do nothing</td><td>the <code>menu_action</code> branch is missing in <code>HostUi.dispatch</code></td><td>chapter 7, the warning in step 4c</td></tr>
+<tr><td>Move mode does not move</td><td>the window is maximized (Move is greyed out), or a terminal's step is smaller than a character</td><td>restore first; use Shift+arrow</td></tr>
+<tr><td>Force close leaves the process</td><td>the program does not set <code>_NET_WM_PID</code>, or runs on another machine</td><td>only the connection is cut; end the process by hand</td></tr>
+<tr><td>Tray icon missing</td><td>the program is not running; or it uses the old protocol and another tray manager exists; or it needs <code>--indicator</code></td><td><code>ps</code>; make sure only one program acts as a tray (the host is one); the log</td></tr>
+<tr><td>USB stick never appears</td><td>no automounter, or it mounts outside <code>/media/USER</code> and <code>/run/media/USER</code></td><td>chapter 9, step 3</td></tr>
+<tr><td>Suspend, restart or mount fails</td><td>the session is not active/local, or there is no polkit agent</td><td><code>loginctl show-session</code>; chapter 11, step 2</td></tr>
+<tr><td>No notification pop-ups</td><td>no daemon</td><td><code>busctl --user list | grep Notifications</code>; chapter 11, step 1</td></tr>
+<tr><td>Text too small or too large</td><td>DPI and scale settings</td><td>chapter 12, step 5</td></tr>
+<tr><td>Flicker, tearing or odd shadows</td><td>the compositor</td><td>start the session with <code>PKDESKTOP_NO_COMPOSITOR=1</code> to test; tune <code>picom.conf</code></td></tr>
+<tr><td>Two desktops disturb each other</td><td>they share the socket in <code>XDG_RUNTIME_DIR</code> or the X display</td><td>always test in <code>nested-desktop</code></td></tr>
+</table>
+
+<h2>Keeping your desktop healthy</h2>
+<ul>
+<li><strong>Your files</strong> (<code>~/.config/pkdesktop</code>, the session script and entry, your autostart entries) belong in version control (chapter 4).</li>
+<li><strong>After updating the project</strong> run <code>python3 docs/check_guide_code.py</code> (do the guide's edits still apply?) and the test suite, then log in again in the nested desktop before the real one.</li>
+<li><strong>Keep a second session available</strong> (your previous desktop) until you trust this one. Switching the session at the login screen is the whole rollback.</li>
+<li><strong>Where to read more:</strong> <code>../../protocol.md</code> (the protocol, chapter 12: window manager, chapter 13: QML, chapter 14: window menu), <code>../../host/README.md</code> (the host's source layout), <code>docs/guide/</code> (how to extend PKDesktop in Java), <code>CLAUDE.md</code> (project rules).</li>
+</ul>
+
+<h2>Where you are now</h2>
+<p>You have a desktop environment you assembled and understand: a session that the login screen starts, a window manager with every operation of a modern desktop (including your own window menu), a panel with widgets you wrote, a desktop that handles files, trash and disks, a menu of every installed program, the background services that make programs behave, and tests that tell you when something breaks. From here the guide's patterns - data to QML, events to Java, mechanism in the host, policy in Java - are enough to add the next feature yourself.</p>
+<div class="pager"><a href="parity.html">← Parity checklist</a><span></span></div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage 7 – A session – Make your own desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">Make your own desktop</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start here</a><a class="item" href="design.html"><span>1</span>Design first</a><a class="item" href="hello.html"><span>2</span>1 Hello</a><a class="item" href="bar.html"><span>3</span>2 The bar</a><a class="item" href="activities.html"><span>4</span>3 Activities</a><a class="item" href="palette.html"><span>5</span>4 Palette</a><a class="item" href="cards.html"><span>6</span>5 Cards</a><a class="item" href="character.html"><span>7</span>6 Character</a><a class="item cur" href="session.html"><span>8</span>7 Session</a><a class="item" href="next.html"><span>9</span>Next: your idea</a><a class="item" href="reference.html"><span>10</span>Reference</a></div>
+</nav>
+<main>
+<h1>Stage 7 – A session</h1>
+<p class="lead">What a desktop does around its windows when somebody logs in – the environment, the invisible helpers, the programs started at login, one command that starts everything – and how it gets on the login screen.</p>
+<p><strong>Goal.</strong> One command starts the whole desktop (host and module). Programs started from Studio learn that they run in Studio. The helpers programs expect – notifications, password prompts, clipboard – start if they are missing. Programs in <code>~/.config/autostart</code> start at login, following the standard rules. And a login entry lets you choose Studio at the login screen.</p>
+
+<h2>What "a session" adds to a desktop</h2>
+<p>Until now Studio was a desktop you start by hand. A <em>session</em> is a desktop that somebody logged in to: nobody is there to start the notification daemon or the browser they use every morning. Four things have to happen, and they are a desktop's responsibility:</p>
+<table>
+<tr><th>Duty</th><th>Why it is yours</th><th>In the code</th></tr>
+<tr><td><strong>Say which desktop this is</strong></td><td>programs decide menus, autostart entries and settings by <code>XDG_CURRENT_DESKTOP</code></td><td><code>Session.ENV</code>, added to every program Studio starts</td></tr>
+<tr><td><strong>Copy the environment to D-Bus and systemd</strong></td><td>programs started on demand by the system do not inherit your shell's variables</td><td><code>exportEnvironment()</code></td></tr>
+<tr><td><strong>Start the helpers</strong></td><td>a missing notification daemon silently drops all messages; a missing password-prompt agent makes privileged actions fail</td><td><code>ensure(...)</code></td></tr>
+<tr><td><strong>Start the user's login programs</strong></td><td>that is what <em>autostart</em> means</td><td><code>autostart(...)</code></td></tr>
+</table>
+
+<h2>Step 1 – <code>Session.java</code></h2>
+<pre><code class="java">package qonduit.studio;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+/**
+ * Everything a desktop does around its own windows when a user logs in: tell the system which desktop this is, start the invisible helpers that
+ * programs expect (notifications, password prompts, clipboard), and start the programs the user asked for at login.
+ */
+final class Session {
+
+    static final String DESKTOP = &quot;Studio&quot;;                 // what XDG_CURRENT_DESKTOP says: programs and autostart entries choose by it
+
+    /** Environment added to every program Studio starts. */
+    static final Map&lt;String, String&gt; ENV = Map.of(
+            &quot;XDG_CURRENT_DESKTOP&quot;, DESKTOP,
+            &quot;XDG_SESSION_DESKTOP&quot;, DESKTOP,
+            &quot;_JAVA_AWT_WM_NONREPARENTING&quot;, &quot;1&quot; );          // Java Swing programs (NetBeans, IntelliJ) misplace their windows under other window managers otherwise
+
+    private Session() { }
+
+    /** Runs in a background thread: nothing here may delay the desktop from appearing. */
+    static void start(Map&lt;String, String&gt; env, boolean autostart) {
+        Thread t = new Thread( () -&gt; {
+            exportEnvironment();
+            ensure( &quot;notifications&quot;, List.of( &quot;dunst&quot;, &quot;xfce4-notifyd&quot;, &quot;mate-notification-daemon&quot; ), &quot;dunst|notifyd|notification-daemon&quot; );
+            ensure( &quot;password prompts&quot;, List.of( &quot;lxpolkit&quot;, &quot;polkit-gnome-authentication-agent-1&quot;, &quot;/usr/libexec/polkit-gnome-authentication-agent-1&quot;,
+                    &quot;/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1&quot;, &quot;polkit-mate-authentication-agent-1&quot;, &quot;lxqt-policykit-agent&quot; ), &quot;polkit.*agent|lxpolkit|policykit.*agent&quot; );
+            ensure( &quot;clipboard&quot;, List.of( &quot;xfce4-clipman&quot;, &quot;copyq&quot;, &quot;parcellite&quot;, &quot;clipit&quot; ), &quot;clipman|copyq|parcellite|clipit&quot; );
+            if (autostart) autostart( env );
+        }, &quot;studio-session&quot; );
+        t.setDaemon( true );
+        t.start();
+    }
+
+    /**
+     * Programs that the system starts on demand over D-Bus (desktop portals, many services) do not inherit our environment. This copies the
+     * important variables to where they look for them.
+     */
+    static void exportEnvironment() {
+        if (!exists( &quot;dbus-update-activation-environment&quot; )) return;
+        List&lt;String&gt; cmd = new ArrayList&lt;&gt;( List.of( &quot;dbus-update-activation-environment&quot;, &quot;--systemd&quot; ) );
+        cmd.addAll( List.of( &quot;DISPLAY&quot;, &quot;XAUTHORITY&quot;, &quot;XDG_CURRENT_DESKTOP&quot;, &quot;XDG_SESSION_DESKTOP&quot;, &quot;LANG&quot; ) );
+        run( cmd, Map.of() );
+    }
+
+    /**
+     * Starts the first installed program of a kind, unless one is already running. Why &quot;unless&quot;: two notification daemons cannot both own
+     * the D-Bus name, and two clipboard managers fight; if the login manager or the user already started one, ours would be the second.
+     */
+    private static void ensure(String what, List&lt;String&gt; candidates, String runningPattern) {
+        if (running( runningPattern )) return;
+        for (String c : candidates) {
+            if (exists( c )) {
+                run( List.of( c ), ENV );
+                System.err.println( &quot;started &quot; + c + &quot; for &quot; + what );
+                return;
+            }
+        }
+    }
+
+    // --- autostart: ~/.config/autostart and /etc/xdg/autostart (the freedesktop.org autostart specification) ---
+
+    private static void autostart(Map&lt;String, String&gt; env) {
+        String home = env.getOrDefault( &quot;HOME&quot;, System.getProperty( &quot;user.home&quot; ) );
+        List&lt;Path&gt; dirs = new ArrayList&lt;&gt;();
+        dirs.add( Path.of( env.getOrDefault( &quot;XDG_CONFIG_HOME&quot;, home + &quot;/.config&quot; ), &quot;autostart&quot; ) );
+        for (String d : env.getOrDefault( &quot;XDG_CONFIG_DIRS&quot;, &quot;/etc/xdg&quot; ).split( &quot;:&quot; )) if (!d.isBlank()) dirs.add( Path.of( d, &quot;autostart&quot; ) );
+        Map&lt;String, Path&gt; byName = new LinkedHashMap&lt;&gt;();                       // a file in the user&#x27;s folder hides a system file of the same name
+        for (Path dir : dirs) {
+            if (!Files.isDirectory( dir )) continue;
+            try (Stream&lt;Path&gt; files = Files.list( dir )) {
+                for (Path f : (Iterable&lt;Path&gt;) files.filter( p -&gt; p.toString().endsWith( &quot;.desktop&quot; ) )::iterator) byName.putIfAbsent( f.getFileName().toString(), f );
+            } catch (java.io.IOException ex) {
+                // unreadable folder: skipped
+            }
+        }
+        for (Path f : byName.values()) {
+            Map&lt;String, String&gt; e = Apps.read( f );
+            if (e.get( &quot;Exec&quot; ) == null || &quot;true&quot;.equals( e.get( &quot;Hidden&quot; ) )) continue;                         // Hidden=true disables an entry
+            if (e.containsKey( &quot;OnlyShowIn&quot; ) &amp;&amp; !contains( e.get( &quot;OnlyShowIn&quot; ), DESKTOP )) continue;         // OnlyShowIn=GNOME; does not start here
+            if (e.containsKey( &quot;NotShowIn&quot; ) &amp;&amp; contains( e.get( &quot;NotShowIn&quot; ), DESKTOP )) continue;
+            if (e.containsKey( &quot;TryExec&quot; ) &amp;&amp; !exists( e.get( &quot;TryExec&quot; ) )) continue;                          // the program is not installed
+            String error = Apps.launch( new Apps.App( f.getFileName().toString(), e.getOrDefault( &quot;Name&quot;, f.getFileName().toString() ), e.get( &quot;Exec&quot; ), &quot;true&quot;.equals( e.get( &quot;Terminal&quot; ) ) ) );
+            if (error != null) System.err.println( &quot;autostart failed (&quot; + f.getFileName() + &quot;): &quot; + error );
+        }
+    }
+
+    private static boolean contains(String list, String value) {
+        for (String s : list.split( &quot;;&quot; )) if (s.strip().equals( value )) return true;
+        return false;
+    }
+
+    // --- small helpers ---
+
+    /** An absolute path that is executable, or a name that is found in PATH. */
+    static boolean exists(String program) {
+        if (program.startsWith( &quot;/&quot; )) return Files.isExecutable( Path.of( program ) );
+        String path = System.getenv( &quot;PATH&quot; );
+        if (path == null) return false;
+        for (String dir : path.split( &quot;:&quot; )) if (!dir.isBlank() &amp;&amp; Files.isExecutable( Path.of( dir, program ) )) return true;
+        return false;
+    }
+
+    /** Is a process whose command line matches the pattern already running? (pgrep; if it cannot be asked, assume yes: better not to start twice.) */
+    private static boolean running(String pattern) {
+        if (!exists( &quot;pgrep&quot; )) return true;
+        try {
+            Process p = new ProcessBuilder( &quot;pgrep&quot;, &quot;-f&quot;, pattern ).redirectOutput( ProcessBuilder.Redirect.DISCARD ).start();
+            return p.waitFor() == 0;
+        } catch (java.io.IOException | InterruptedException ex) {
+            return true;
+        }
+    }
+
+    private static void run(List&lt;String&gt; cmd, Map&lt;String, String&gt; extraEnv) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder( cmd ).redirectErrorStream( true ).redirectOutput( ProcessBuilder.Redirect.DISCARD );
+            pb.environment().putAll( extraEnv );
+            pb.start();
+        } catch (java.io.IOException ex) {
+            System.err.println( &quot;could not start &quot; + cmd.get( 0 ) + &quot;: &quot; + ex.getMessage() );
+        }
+    }
+}</code></pre>
+<p>The decisions:</p>
+<ul>
+<li><strong>A background thread.</strong> Starting programs, asking <code>pgrep</code> and talking to D-Bus can take seconds. None of it may delay the desktop from appearing, so <code>Session.start</code> returns at once and works in a daemon thread. A rule for every desktop: <em>the first frame comes first</em>.</li>
+<li><strong><code>ensure(...)</code>: start unless running.</strong> Two notification daemons cannot both own the D-Bus name; two clipboard managers fight. If the login manager or the user already started one, starting ours would be wrong. The check is <code>pgrep -f</code> with a pattern; when <code>pgrep</code> cannot be asked, the code assumes "running" – the safer mistake.</li>
+<li><strong>The first installed candidate.</strong> The list is in order of preference; absolute paths are for helpers that distributions hide in libexec folders. Adding your favorite is one string.</li>
+<li><strong>Autostart is a standard.</strong> The freedesktop.org <em>Desktop Application Autostart Specification</em>: <code>.desktop</code> files in <code>~/.config/autostart</code> and <code>/etc/xdg/autostart</code>. A file of the same name in your folder hides the system's. <code>Hidden=true</code> disables an entry, <code>OnlyShowIn</code> and <code>NotShowIn</code> compare with the desktop's name, <code>TryExec</code> skips programs that are not installed. These rules are what let packages install autostart entries without knowing your desktop exists.</li>
+<li><strong><code>DESKTOP = "Studio"</code>.</strong> This is the identity: an entry that says <code>OnlyShowIn=Studio;</code> starts here and nowhere else; one that says <code>OnlyShowIn=GNOME;</code> does not start here.</li>
+</ul>
+<div class="why"><strong>Why does Studio not simply reuse PKDesktop's <code>SessionModule</code>?</strong> It could (and your next desktop might). Here the point is to see what the duties are, in 100 lines. When your own version outgrows the simple one, the full implementation (<code>SessionTools</code>, <code>AppEntries</code>) is the place to look for the corner cases.</div>
+
+<h2>Step 2 – Programs inherit the identity</h2>
+<p><code>Apps.launch</code> adds <code>Session.ENV</code> to the environment of everything it starts, and <code>Apps</code> gets a small public parser (<code>read</code>) that autostart reuses:</p>
+<pre><code class="diff"><span class="hunk">@@ -48,6 +48,6 @@</span>
+     }
+ 
+<span class="del">-    /** The [Desktop Entry] group of the file; null when it is not a program that should be shown. */</span>
+<span class="del">-    private static App parse(String id, Path file) {</span>
+<span class="add">+    /** The keys of the [Desktop Entry] group of a file (empty when it cannot be read). */</span>
+<span class="add">+    static Map&lt;String, String&gt; read(Path file) {</span>
+         Map&lt;String, String&gt; v = new LinkedHashMap&lt;&gt;();
+         boolean inEntry = false;
+<span class="hunk">@@ -59,6 +59,12 @@</span>
+             }
+         } catch (IOException | RuntimeException ex) {
+<span class="del">-            return null;</span>
+<span class="add">+            return Map.of();</span>
+         }
+<span class="add">+        return v;</span>
+<span class="add">+    }</span>
+<span class="add">+</span>
+<span class="add">+    /** A program from a file; null when it is not a program that should be shown. */</span>
+<span class="add">+    private static App parse(String id, Path file) {</span>
+<span class="add">+        Map&lt;String, String&gt; v = read( file );</span>
+         if (!&quot;Application&quot;.equals( v.get( &quot;Type&quot; ) ) || &quot;true&quot;.equals( v.get( &quot;NoDisplay&quot; ) ) || &quot;true&quot;.equals( v.get( &quot;Hidden&quot; ) )) return null;
+         if (v.get( &quot;Name&quot; ) == null || v.get( &quot;Exec&quot; ) == null) return null;
+<span class="hunk">@@ -108,5 +114,7 @@</span>
+         if (app.terminal()) line = &quot;x-terminal-emulator -e &quot; + line;
+         try {
+<span class="del">-            new ProcessBuilder( &quot;sh&quot;, &quot;-c&quot;, line ).redirectErrorStream( true ).redirectOutput( ProcessBuilder.Redirect.DISCARD ).start();</span>
+<span class="add">+            ProcessBuilder pb = new ProcessBuilder( &quot;sh&quot;, &quot;-c&quot;, line ).redirectErrorStream( true ).redirectOutput( ProcessBuilder.Redirect.DISCARD );</span>
+<span class="add">+            pb.environment().putAll( Session.ENV );                      // every program learns that it runs in Studio</span>
+<span class="add">+            pb.start();</span>
+             return null;
+         } catch (IOException ex) {</code></pre>
+
+<h2>Step 3 – Start it</h2>
+<p><code>Studio</code> starts the session duties after the interface is up; <code>--no-autostart</code> (or the environment variable <code>STUDIO_AUTOSTART=0</code>) turns off the login programs, which is what you want while developing:</p>
+<pre><code class="diff"><span class="hunk">@@ -6,5 +6,5 @@</span>
+ /**
+  * Studio: a desktop built around activities. This is its entry point and the place where the parts are connected.
+<span class="del">- * Stage 6 gives it a character: a theme that follows the activity, and its own window frames.</span>
+<span class="add">+ * Stage 7 makes it a session: the environment, the helpers and the autostart programs.</span>
+  */
+ public final class Studio {
+<span class="hunk">@@ -39,4 +39,7 @@</span>
+             new Shortcuts( host, activities, palette::toggle ).start();                                  // the keyboard
+ 
+<span class="add">+            boolean autostart = !java.util.List.of( args ).contains( &quot;--no-autostart&quot; ) &amp;&amp; !&quot;0&quot;.equals( System.getenv( &quot;STUDIO_AUTOSTART&quot; ) );</span>
+<span class="add">+            Session.start( System.getenv(), autostart );                                // helpers and login programs, in the background</span>
+<span class="add">+</span>
+             host.run();                                                                 // serve events until the host ends
+         }</code></pre>
+
+<h2>Step 4 – One command: the launcher</h2>
+<p>You already did this in stage 1: <code>java -jar dist/PKDesktop.jar --studio</code> starts the host process and runs Studio in the same Java program; when the host exits, so does the module and vice versa. That is the whole "start script" a desktop needs, and the reason why the launcher takes care of finding the host binary (<code>QONDUIT_BIN</code>, or <code>../../host/build/qonduit-host</code> next to the jar).</p>
+
+<h2>Step 5 – The session script and the login entry</h2>
+<p>A login screen does not run <code>java</code>; it runs a <em>session script</em> that it finds through an entry in <code>/usr/share/xsessions</code>. Two small files (the companion guide explains every line of the longer version, including testing a session safely in a nested display):</p>
+<pre><code class="bash">#!/usr/bin/env bash
+# studio-session - what the display manager runs when you choose &quot;Studio&quot;. When this script ends, the session ends.
+# (The same script as my-pkdesktop-session of the integration guide, with two differences: the desktop is &quot;Studio&quot; and it runs `--studio`.)
+
+PKD_DIR=&quot;${PKD_DIR:-$HOME/PKDesktop}&quot;                 # your checkout, built with `ant jar`
+JAR=&quot;$PKD_DIR/dist/PKDesktop.jar&quot;
+
+# A D-Bus session bus around the session, if the system did not provide one.
+if [ -z &quot;$DBUS_SESSION_BUS_ADDRESS&quot; ] &amp;&amp; command -v dbus-run-session &gt;/dev/null 2&gt;&amp;1; then
+    exec dbus-run-session -- &quot;$0&quot; &quot;$@&quot;
+fi
+
+# Nobody sees a session&#x27;s terminal: everything goes to a log file.
+LOGDIR=&quot;${XDG_CACHE_HOME:-$HOME/.cache}/studio&quot;
+mkdir -p &quot;$LOGDIR&quot;
+exec &gt;&gt;&quot;$LOGDIR/session.log&quot; 2&gt;&amp;1
+echo &quot;=== $(date &#x27;+%F %T&#x27;) Studio session starts (user $USER, display $DISPLAY) ===&quot;
+
+# Which desktop this is (Studio also exports it to the programs it starts; this covers everything started before it).
+export XDG_CURRENT_DESKTOP=Studio XDG_SESSION_DESKTOP=Studio XDG_SESSION_TYPE=x11
+export QT_QPA_PLATFORM=xcb _JAVA_AWT_WM_NONREPARENTING=1
+
+[ -f &quot;$HOME/.Xresources&quot; ] &amp;&amp; xrdb -merge &quot;$HOME/.Xresources&quot;
+xsetroot -cursor_name left_ptr -solid black
+[ -f &quot;$HOME/.config/studio/session-start.sh&quot; ] &amp;&amp; . &quot;$HOME/.config/studio/session-start.sh&quot;    # keyboard layout, monitors, screen blanking...
+
+# The desktop itself, in the foreground: this IS the session.
+java -jar &quot;$JAR&quot; --studio
+CODE=$?
+echo &quot;=== $(date &#x27;+%F %T&#x27;) Studio ended with exit code $CODE ===&quot;
+exit $CODE</code></pre>
+<pre><code class="ini">[Desktop Entry]
+Type=Application
+Name=Studio
+Comment=A desktop built around activities
+Exec=/usr/local/bin/studio-session
+TryExec=/usr/local/bin/studio-session
+DesktopNames=Studio</code></pre>
+<pre><code class="bash">sudo install -m 755 docs/src/making/code/stage7/session/studio-session /usr/local/bin/studio-session
+sudo install -m 644 docs/src/making/code/stage7/session/studio.desktop  /usr/share/xsessions/studio.desktop</code></pre>
+<p>Before you edit <code>PKD_DIR</code>, remember that the script runs <em>without your shell's variables</em>: write the real path of your checkout into the script. Log out, choose <strong>Studio</strong> at the login screen, log in. If you land back at the login screen, switch to a text console (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F3</kbd>) and read <code>~/.cache/studio/session.log</code>.</p>
+<div class="note warn">Test the session in the nested display first (chapter 3 of the companion guide has a ready-made script for it) and keep your previous desktop installed until you trust this one. "End session" in Studio is the palette command <em>Log out</em>.</div>
+
+<h2>What is still missing for daily use</h2>
+<p>Studio is a desktop, not yet a complete environment. These are the honest gaps, each with the way to fill it:</p>
+<table>
+<tr><th>Missing</th><th>Why it matters</th><th>How</th></tr>
+<tr><td>system tray</td><td>network, Bluetooth and power applets</td><td>copy the tray part of <code>spec/qml/taskbar.qml</code> (stage 2, experiment 3)</td></tr>
+<tr><td>a file manager and disks</td><td>there are no desktop icons for files</td><td>install a file manager; add a command to the palette; <code>udiskie</code> for USB sticks</td></tr>
+<tr><td>lock when idle, volume and brightness keys, screenshots</td><td>everyday laptop use</td><td>more <code>bind(...)</code> lines in <code>Shortcuts</code> running <code>wpctl</code>, <code>brightnessctl</code>, <code>loginctl lock-session</code>; <code>xss-lock</code> in the session script</td></tr>
+<tr><td>theme for GTK and Qt programs</td><td>programs inside windows still look default</td><td>settings files (chapter 12 of the companion guide)</td></tr>
+</table>
+<p>Each of these is "find the mechanism, give it a name in your desktop", exactly as you did for the activities.</p>
+
+<h2>The test of this stage</h2>
+<p>11 checks: autostart entries start, and only those meant for Studio (<code>OnlyShowIn</code>, <code>Hidden</code> and <code>TryExec</code> respected); started programs see <code>XDG_CURRENT_DESKTOP=Studio</code>; the three helpers start when no such process runs (the test fakes <code>pgrep</code> and the helpers); the environment is copied to D-Bus; <code>STUDIO_AUTOSTART=0</code> switches autostart off; and finally the real launcher, <code>pkdesktop.PKDesktop --studio</code>, starts host and module and the bar appears. <code>python3 docs/check_making.py --test --stage 7</code></p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>You can start Studio with one command and, optionally, from the login screen.</li>
+<li>You can name the four duties of a session and say why the work runs in a background thread.</li>
+<li>You know the autostart rules and why <code>OnlyShowIn</code> is compared with the desktop's name.</li>
+</ul>
+<div class="pager"><a href="character.html">← 6 Character</a><a href="next.html">Next: your idea →</a></div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kehitysympäristö – PKDesktop-opas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Valikko">Valikko</button>
+<a class="brand" href="index.html">PKDesktop-opas</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Alku</a><a class="item" href="arkkitehtuuri.html"><span>1</span>Arkkitehtuuri</a><a class="item cur" href="ymparisto.html"><span>2</span>Ympäristö</a><a class="item" href="ensimmainen-moduuli.html"><span>3</span>Ensimmäinen moduuli</a><a class="item" href="olio-tyopoyta.html"><span>4</span>Oliotyöpöytä</a><a class="item" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item" href="valikot-teema.html"><span>7</span>Valikot &amp; teema</a><a class="item" href="ikkunat.html"><span>8</span>Ikkunat</a><a class="item" href="tehtavapalkki.html"><span>9</span>Tehtäväpalkin valikko</a><a class="item" href="testaus.html"><span>10</span>Testaus</a><a class="item" href="reseptit.html"><span>11</span>Reseptit</a></div>
+</nav>
+<main>
+<h1>Kehitysympäristö</h1>
+<p class="lead">Rakentaminen, käynnistys ja – tärkeimpänä – turvallinen testaus.</p>
+<h2>Vaatimukset</h2>
+<p>JDK 21+, Ant, CMake, g++ (Ninja suositeltu), xcb sekä Qt 6: Widgets, Network, Sql (SQLite-ajuri), Qml/Quick/QuickWidgets
+(<code>qt6-declarative-dev</code>) ja DBus. Java-kohde on 21, eikä preview-ominaisuuksia käytetä.</p>
+
+<h2>Rakennus ja käynnistys</h2>
+<pre><code class="bash">ant jar                                       # Java + C++-isäntä (cmake) -&gt; dist/PKDesktop.jar, ../../host/build/qonduit-host
+java -jar dist/PKDesktop.jar --windowed       # työpöytä tavalliseen ikkunaan (kehitykseen)
+java -jar dist/PKDesktop.jar --session        # tavallinen työpöytäistunto (ei kirjautumista)</code></pre>
+<p>NetBeansissa <strong>Run</strong> avaa työpöydän ikkunaan ja <strong>Build</strong> rakentaa myös isännän. Isäntä löytyy jarin vierestä
+(<code>../../host/build/qonduit-host</code>) tai ympäristömuuttujalla <code>QONDUIT_BIN</code>.</p>
+
+<h2>Oma moduuli ajoon</h2>
+<p>Pienet demot ajetaan erikseen, kun isäntä on jo käynnissä:</p>
+<pre><code class="bash">java -cp dist/PKDesktop.jar qonduit.demo.HelloWorld</code></pre>
+<p>Käynnistetty moduuli saa isännän osoitteen ympäristömuuttujasta <code>QONDUIT_SOCKET</code>. Omia ohjelmia saa myös Käynnistä-valikkoon
+tiedostolla <code>~/.config/qonduit/modules/*.json</code>:</p>
+<pre><code class="json">{&quot;name&quot;:&quot;Varasto&quot;,&quot;command&quot;:[&quot;java&quot;,&quot;-jar&quot;,&quot;/polku/varasto.jar&quot;],&quot;cwd&quot;:&quot;/polku&quot;}</code></pre>
+
+<h2>Turvallinen testaus (lue tämä!)</h2>
+<div class="note warn"><strong>Oma työpöytäsi saattaa olla PKDesktop.</strong> Jos kirjaudut PKDesktop-istuntoon, kehitysshellisi ajaa sen sisällä. Väärä <code>pkill</code> lopettaa koko istuntosi – niin on jo kerran käynyt.</div>
+<ul>
+<li><strong>Älä tapa prosesseja nimellä</strong> (<code>pkill -x qonduit-host</code>, <code>pkill -f …</code>). Tapa vain itse käynnistämäsi PID (<code>$!</code>) ja tarkista ensin, että se on <code>../../host/build/qonduit-host</code> eikä <code>/usr/lib/pkdesktop/qonduit-host</code>.</li>
+<li>Käynnistä testi-isännät aikarajalla: <code>timeout -s KILL 60 …</code>.</li>
+<li>Kokeile <strong>Xephyrissä</strong> (sisäkkäinen X-palvelin), älä oikealla näytöllä. Testit käyttävät pysyvää instanssia <code>:77</code> (<code>PKTEST_DISPLAY</code>) – älä sulje sitä testien välillä.</li>
+<li>Älä kosketa oikeaa <code>~/.pkdesktop</code>-kansiota: käytä <code>--users-dir /tmp/pkxyz</code> tai <code>--file testi.xml</code> ja väliaikaisia <code>HOME</code>/<code>XDG_*</code>-kansioita.</li>
+<li>Unix-socketin polku saa olla alle 108 merkkiä, joten testien ajokansiot ovat <code>/tmp/pk*</code>. Siivoa ne.</li>
+<li>Kaatuneen isännän jälkeen socket-tiedosto voi jäädä: odota yhteyden onnistumista, älä tiedoston olemassaoloa.</li>
+</ul>
+
+<h2>Kun jokin kaatuu</h2>
+<ul>
+<li>Isäntä tulostaa kaatuessaan jäljen (backtrace) stderriin; käynnistin kirjaa ajot ja poistumiskoodit tiedostoon <code>~/.cache/pkdesktop/session.log</code> (ja <code>~/.xsession-errors.old</code>).</li>
+<li>QML-latausvirhe putoaa <em>hiljaa</em> varavaihtoehtoon – katso stderr ja <code>onQmlError</code>.</li>
+<li>Muistivirheet: rakenna isäntä AddressSanitizerilla omaan /tmp-kansioon (<code>cmake -DCMAKE_CXX_FLAGS=-fsanitize=address</code>).</li>
+</ul>
+<div class="pager"><a href="arkkitehtuuri.html">← Arkkitehtuuri</a><a href="ensimmainen-moduuli.html">Ensimmäinen moduuli →</a></div>
+</main>
+</div>
+</body>
+</html>

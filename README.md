@@ -1,84 +1,58 @@
-# PKDesktop
+# Qonduit
 
-Nopea, käyttöjärjestelmän työpöytää muistuttava **oliotyöpöytä**: oliot (henkilö, tuote, tilaus…) ovat ikoneita,
-säiliöt (ryhmä, tilaus…) avautuvat kansion tavoin ikkunoiksi, ja ikoneja raahataan säiliöstä toiseen – **siirto on
-oletus, Ctrl kopioi**. Tyypit, kentät, säännöt, yhteenvedot ja pudotuskysymykset määritellään tiedostossa
-[`spec/types.xml`](spec/types.xml), ei koodissa.
+Qonduit on "tyhmä" Qt-isäntä ja väylä sen ohjaamiseen. C++/Qt 6 -ohjelma `qonduit-host` piirtää kokoruudun, ikkunat,
+tehtäväpalkin, valikot ja QML-näkymät ja toimii X11-ikkunanhallintana. Kaikki logiikka, tekstit ja päätökset tulevat
+moduuleilta, jotka puhuvat isännälle Unix-socketin kautta (rivi JSONia per viesti, [`protocol.md`](protocol.md)).
 
-## Käynnistys
+**Moduulin voi kirjoittaa millä tahansa kielellä**, joka osaa Unix-socketin ja JSONin. Java-asiakas (`qonduit.client`) on
+yksi esimerkki; isäntätestit ohjaavat isäntää Pythonilla ([`host/tests/testlib.py`](host/tests/testlib.py)).
 
-```bash
-ant jar                         # rakentaa Java-osan ja C++/Qt-isännän (qonduit/host/build/qonduit-host)
-java -jar dist/PKDesktop.jar    # avautuu kokoruudulle: logo → kirjautuminen → työpöytä
-java -jar dist/PKDesktop.jar --windowed      # tavalliseen ikkunaan
+```
+ moduuli (Java)    ──┐                     ┌── kokoruutu, ikkunat, tehtäväpalkki, valikot
+ moduuli (Python)  ──┼── Unix-socket ──────┤   (qonduit-host, C++ / Qt 6)
+ moduuli (muu)     ──┘   JSON-rivit        └── X11-ikkunanhallinta, QML-näkymät, ilmoitusalue
 ```
 
-NetBeansissa **Run** avaa työpöydän ikkunaan (`application.args=--windowed`), ja **Build** rakentaa myös isännän.
-Kokoruudusta pääsee pois Käynnistä-valikon *Sammuta*-valinnalla tai Alt+F4:llä. Ensimmäisellä käynnistyksellä
-luodaan ensimmäinen käyttäjä; jokaisella käyttäjällä on oma työpöytä (`~/.pkdesktop/users/<tunnus>/`).
-
-Tavallinen työpöytäistunto (ilman kirjautumista ja olio-mallia: Käynnistä-valikko `.desktop`-tiedostoista, `~/Työpöytä`,
-roskakori, levyt, usean monitorin tuki): `java -jar dist/PKDesktop.jar --session`.
-
-Vaatimukset: JDK 21+, Ant, CMake, g++ (Ninja suositeltu), xcb ja Qt 6 (Widgets, Network, Sql + SQLite-ajuri, Qml/Quick/QuickWidgets
-eli `qt6-declarative-dev`, DBus).
-Isäntä etsitään jarin vierestä (`qonduit/host/build/qonduit-host`); muu sijainti: ympäristömuuttuja `QONDUIT_BIN`.
-
-## Paketit
-
-```bash
-ant package                                      # dist/pkdesktop-VERSIO-linux-amd64.tar.gz + dist/pkdesktop_VERSIO_amd64.deb
-sudo apt install ./dist/pkdesktop_VERSIO_amd64.deb   # asentaa myös Qt:n ja Javan; komento: pkdesktop
-```
-
-`.deb` asentaa myös X-istunnon **PKDesktop**, jonka voi valita kirjautumisnäkymässä (oma työpöytäympäristö ilman
-ikkunointiohjelmaa). Siirrettävä `tar.gz` puretaan minne tahansa ja käynnistetään `bin/pkdesktop`. Selvitys,
-vaihtoehdot ja rajaukset: [`packaging/PAKETOINTI.md`](packaging/PAKETOINTI.md). Versio on tiedostossa `VERSION`.
-
-## Rakenne
-
-| Osa | Mitä se on |
+| Polku | Sisältö |
 |---|---|
-| [`spec/`](spec/SPEC.md) | **Ohjelman idea** kielestä riippumatta: käyttäytyminen, `types.xml`, esimerkkityöpöytä, ikonit, logo, yhteensopivuustestit ja [isäntäprotokolla](qonduit/protocol.md) |
-| [`qonduit/`](qonduit/README.md) | **Qonduit** (oma projektinsa, jota PKDesktop käyttää): "tyhmä" C++/Qt-työpöytäisäntä – kokoruutu, ikonit, ikkunat, raahaus, tehtäväpalkki, X11-ikkunanhallinta, ilmoitusalue; ulkoasu on Javan lähettämää QML:ää |
-| `src/pkdesktop/` | Java-**moottori**: tyypit, tietomalli, yhteenvedot, tallennus, käyttäjät; käynnistin `PKDesktop` |
-| `src/pkdesktop/app/` | PKDesktop-moduuli: moottori isännän päällä (pudotukset, kysymykset, kirjautuminen) |
-| `qonduit/java/src/qonduit/client/` | Qonduitin Java-asiakas moduulien kirjoittamiseen isännälle (ks. [`qonduit/host/README.md`](qonduit/host/README.md)) |
-| `qonduit/java/src/qonduit/demo/` | Qonduitin esimerkkimoduulit (`src/pkdesktop/demo/`: PKDesktopin moottoria käyttävä esimerkki) |
-| [`packaging/`](packaging/PAKETOINTI.md) | `.deb`- ja `tar.gz`-paketointi, käynnistin, X-istunto, man-sivut, pakettitesti |
+| [`protocol.md`](protocol.md) | *Qonduit protocol*: viestit, komponentit, oliotyöpöytä, teema, valikot, ikkunanhallinta, QML |
+| [`host/`](host/README.md) | C++/Qt-isäntä `qonduit-host` ja sen testit (`host/tests/`) |
+| `java/src/qonduit/client/` | Java-asiakas (`HostClient`, `HostWindow`, `Ui`, `Menu`, `DesktopApi`, `HostWm`, …) |
+| `java/src/qonduit/demo/` | Pienet Java-esimerkit (`HelloWorld`, `InventoryDemo`, `QmlDemo`, `TilingDemo`, `IconDemo`) |
+| [`examples/pkdesktop/`](examples/pkdesktop/README.md) | **PKDesktop**: kokonainen työpöytä Qonduitin päällä (Java), esimerkki siitä, mitä Qonduitilla voi tehdä |
+| `VERSION` | Qonduitin versio |
 
-Isäntä piirtää ja siirtelee; **Java-moduuli omistaa tiedot ja säännöt**. Uuden tyypin lisäämiseen riittää rivi
-`spec/types.xml`:ään. Samaa ideaa voi toistaa millä tahansa kielellä: määrittely ja `spec/conformance.xml` ovat
-kieliriippumattomia.
-
-## Oppaat
-
-Oppaat:
-
-- Laajentamisopas (kuinka työpöytään koodataan lisää ominaisuuksia): [`docs/opas/`](docs/opas/index.html) (suomeksi) ja [`docs/guide/`](docs/guide/index.html) (English).
-- **Make your own desktop** (English): oman työpöydän suunnittelu ja koodaus tyhjästä seitsemässä ajettavassa vaiheessa (esimerkkityöpöytä *Studio*): [`docs/make-a-desktop/`](docs/make-a-desktop/index.html).
-- **Build your own Linux desktop environment** (English): PKDesktopin asentaminen kirjautumissessioksi ja LXDE-tasoiset ominaisuudet: [`docs/step-by-step/`](docs/step-by-step/index.html).
-
-Sivustot rakennetaan lähteistä kansiossa `docs/src/` (sivut kielittäin: `docs/src/fi/`, `docs/src/en/`; järjestys ja tiedostonimet: `site.json`; yhteinen `style.css`):
+## Rakennus
 
 ```bash
-python3 docs/build.py           # rakentaa docs/opas ja docs/guide
-python3 docs/build.py --check   # tarkistaa, että tulosteet vastaavat lähteitä, kielten sivut täsmäävät ja linkit ovat ehjiä
-python3 docs/check_guide_code.py [--e2e]   # Step by step -oppaan Java-muutokset: soveltuvatko ja kääntyvätkö; --e2e ajaa ne oikeaa isäntää vasten (Xephyr :77)
-python3 docs/check_making.py [--test]      # Make your own desktop -oppaan vaiheet 1–7: kääntyvätkö; --test ajaa jokaisen vaiheen testin oikeaa isäntää vasten
+ant              # Java-asiakas (java/dist/qonduit.jar) ja isäntä (host/build/qonduit-host)
+ant jar          # vain Java-asiakas
+ant host         # vain isäntä
+ant examples     # lisäksi PKDesktop-esimerkki (examples/pkdesktop/dist/PKDesktop.jar)
 ```
 
-Muokkaa vain `docs/src/`-tiedostoja – tulostekansiot ylikirjoitetaan.
+Vaatimukset: JDK 21+, Ant, CMake, g++, Qt 6 (Core Gui Widgets Network Sql Qml Quick QuickWidgets DBus), xcb.
 
 ## Testit
 
 ```bash
-ant jar                                          # moduuli-, käynnistin- ja pakettitestit vaativat jarin
-python3 tests/run_all.py -j 4 --retries 1   # kaikki testit (Qonduit, PKDesktop, Java) yhteenvedolla (X11-testit sarjassa)
-python3 qonduit/host/tests/test_menus.py   # yksittäinen Qonduit-testi
-python3 tests/test_module.py               # yksittäinen PKDesktop-testi
+python3 host/tests/run_all.py -j 4 --retries 1   # Qonduitin testit yhteenvedolla (X11-testit sarjassa, Xephyr :77)
+python3 host/tests/test_protocol.py              # yksittäinen testi
 ```
 
-X11-/ikkunanhallintatestit tarvitsevat Xephyrin (pysyvä instanssi :77), xdotoolin ja wmctrl:n; muut ajetaan ilman näyttöä.
-Java-moottorin testit (`test/pkdesktop`: ConformanceTest, UserStoreTest, SessionTest) kuuluvat samaan ajoon.
-Työohjeet ja turvallisen testauksen säännöt: [`CLAUDE.md`](CLAUDE.md). Yksityiskohdat: [`qonduit/host/README.md`](qonduit/host/README.md).
+Testit käyttävät isännän resurssikansiona PKDesktop-esimerkin `spec/`-kansiota (`QONDUIT_TEST_SPEC` vaihtaa sen).
+PKDesktopin omat testit: [`examples/pkdesktop/README.md`](examples/pkdesktop/README.md). Työohjeet ja turvallisen
+testauksen säännöt: [`CLAUDE.md`](CLAUDE.md).
+
+## Ajonaikaiset nimet
+
+| Asia | Arvo |
+|---|---|
+| Ohjelma | `qonduit-host` |
+| Socket | `$XDG_RUNTIME_DIR/qonduit/qonduit.sock`, ympäristömuuttuja `QONDUIT_SOCKET` |
+| Välimuisti | `$XDG_RUNTIME_DIR/qonduit/cache` |
+| Käynnistysvalikon moduulit | `~/.config/qonduit/modules/*.json` |
+| Ympäristömuuttujat | `QONDUIT_BIN` (isännän polku käynnistimille ja testeille), `QONDUIT_SPEC` (resurssikansio), `QONDUIT_TRAY`, `QONDUIT_QML_GL`, `QONDUIT_ICON_THEME`, `QONDUIT_WM_TRACE`, `QONDUIT_WM_TRACE_FILE` |
+
+Isäntä lukee logon, oletus-QML:t ja ikonit resurssikansiosta (`--spec-dir`, `QONDUIT_SPEC` tai lähin `spec/`-kansio
+ohjelman yläpuolella). PKDesktopin käynnistin antaa sille PKDesktopin `spec/`-kansion.

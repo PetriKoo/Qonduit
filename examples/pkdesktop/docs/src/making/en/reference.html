@@ -1,0 +1,103 @@
+<!--meta
+title: API reference
+nav: Reference
+lead: Everything a desktop module needs from the Java library, the QML sandbox and the shell targets, on two screens.
+markup: fences
+-->
+<p>This is a cheat sheet, not the full documentation. The complete protocol is <code>../../protocol.md</code>; the Javadoc comments of <code>../../java/src/qonduit/client</code> describe every method.</p>
+
+<h2>The connection: <code>HostClient</code></h2>
+<table>
+<tr><th>Call</th><th>What it does</th></tr>
+<tr><td><code>HostClient.connectWithRetry(name, ms)</code></td><td>connect and handshake; retries while the host starts. (<code>connect(name)</code> tries once.)</td></tr>
+<tr><td><code>host.run()</code></td><td>the event loop; returns when the connection ends. All handlers run on this thread.</td></tr>
+<tr><td><code>host.stop()</code></td><td>ends <code>run()</code> from inside a handler</td></tr>
+<tr><td><code>host.onError(handler)</code></td><td>messages the host sends about your mistakes. <strong>Always set it.</strong></td></tr>
+<tr><td><code>host.prompt(title, text, default, callback)</code></td><td>asks for a line of text; <code>callback</code> gets it, or <code>null</code> if cancelled</td></tr>
+<tr><td><code>host.messageBox(title, text, kind, buttons, callback)</code></td><td><code>kind</code>: <code>info</code>, <code>question</code>, <code>error</code>; buttons: <code>ok</code>, <code>yes</code>, <code>no</code>, <code>cancel</code></td></tr>
+<tr><td><code>host.requestShutdown(confirm)</code></td><td>ends the desktop (with the host's confirmation dialog when <code>true</code>)</td></tr>
+<tr><td><code>host.cacheDir()</code></td><td>the host's cache folder (images the host may read, such as wallpapers in <code>wallpapers/</code>)</td></tr>
+</table>
+
+<h2>Looks and the shell: <code>host.ui()</code> (<code>HostUi</code>)</h2>
+<table>
+<tr><th>Call</th><th>What it does</th></tr>
+<tr><td><code>setTheme(map)</code></td><td><code>colors</code>, <code>metrics</code>, <code>timing</code>, <code>flags</code>, <code>font</code>, <code>wallpaper</code>; partial updates merge; invalid values reject the whole message</td></tr>
+<tr><td><code>setStrings(map)</code></td><td>the host's own texts (<code>taskbar.start</code>, <code>window.close</code>, <code>shutdown.question</code>…)</td></tr>
+<tr><td><code>setShellQml(target, source, data)</code></td><td>replace a part of the shell with QML; <code>source == null</code> merges data only</td></tr>
+<tr><td><code>onShellQmlEvent((name, value) -&gt; …)</code></td><td>events from the taskbar QML that the host does not handle itself <em>(added in stage 2)</em></td></tr>
+<tr><td><code>onShellQmlError((target, message) -&gt; …)</code></td><td>QML load and run-time errors</td></tr>
+<tr><td><code>setStartMenu(items)</code>, <code>onMenuAction(id -&gt; …)</code></td><td>the host's own Start menu (Studio uses the palette instead)</td></tr>
+</table>
+
+<h3>Shell targets (<code>setShellQml</code>)</h3>
+<table>
+<tr><th>Target</th><th>What it draws</th><th>The data the host adds</th><th>Events it understands</th></tr>
+<tr><td><code>taskbar</code></td><td>the panel</td><td><code>tasks</code> (+<code>tasksNonce</code>), <code>workspaces</code>, <code>tray</code>, <code>colors</code>, <code>flags</code>, <code>notice</code></td><td><code>task</code>, <code>taskMenu</code>, <code>workspace</code>, <code>start</code>, <code>tray</code>; everything else is forwarded</td></tr>
+<tr><td><code>windowframe</code></td><td>the frame of every window</td><td><code>title</code>, <code>active</code>, <code>maximized</code>, <code>colors</code>, <code>texts</code>; yours: <code>titleHeight</code>, <code>border</code></td><td><code>activate</code>, <code>move</code>, <code>moveEnd</code>, <code>minimize</code>, <code>maximize</code>, <code>close</code>, <code>menu</code></td></tr>
+<tr><td><code>startmenu</code>, <code>contextmenu</code></td><td>menus</td><td><code>items</code>, <code>colors</code></td><td><code>choose</code>, <code>close</code></td></tr>
+<tr><td><code>iconpane</code>, <code>wallpaper</code>, <code>tooltip</code>, <code>statusbar</code>, <code>dragghost</code>, <code>dialog</code>, <code>rename</code>, <code>newname</code>, <code>shutdown</code></td><td>the other surfaces of the host</td><td>see chapter 13.6 of the protocol</td><td></td></tr>
+</table>
+<p>Defaults for every target are in <code>spec/qml/*.qml</code> with a comment at the top that lists data and events. Copy one and change it.</p>
+
+<h2>Windows of other programs: <code>host.wm()</code> (<code>HostWm</code>)</h2>
+<table>
+<tr><th>Call</th><th>What it does</th></tr>
+<tr><td><code>subscribe()</code>, <code>windows()</code>, <code>window(xid)</code></td><td>start receiving events; the known windows. A <code>Window</code> has <code>xid, title, wmClass, type, state, workspace, visible, active, x, y, width, height, frame</code></td></tr>
+<tr><td><code>onWindowAdded</code>, <code>onWindowRemoved</code>, <code>onWindowChanged</code></td><td>events (title, state, activity and workspace changes)</td></tr>
+<tr><td><code>setWorkspaces(count, names)</code>, <code>workspaces()</code>, <code>switchWorkspace(i)</code>, <code>onWorkspaceChanged</code></td><td>workspaces (activities)</td></tr>
+<tr><td><code>moveToWorkspace(xid, i)</code></td><td><code>-1</code> = on all workspaces</td></tr>
+<tr><td><code>activate(xid)</code>, <code>close(xid)</code>, <code>setState(xid, "normal" | "maximized" | "minimized")</code></td><td>window commands (<code>close</code> asks the program politely)</td></tr>
+<tr><td><code>moveResize(xid, x, y, w, h)</code>, <code>placeOuter(window, rect)</code></td><td>geometry; <code>placeOuter</code> counts the frame</td></tr>
+<tr><td><code>setKeys(map)</code>, <code>onKey(id -&gt; …)</code>, <code>onKeyFailed</code></td><td>global hotkeys: <code>"Super+Shift+1"</code> = modifiers (<code>Ctrl</code>, <code>Alt</code>, <code>Shift</code>, <code>Super</code>) + one key; a new <code>setKeys</code> replaces the old set</td></tr>
+<tr><td><code>setRules(list)</code> with <code>WmRule</code></td><td>rules applied when a window first appears: <code>windowClass</code>, <code>titleContains</code>, <code>windowType</code> → <code>place</code>, <code>at</code>, <code>size</code>, <code>state</code>, <code>decorated</code>, <code>taskbar</code>, <code>workspace</code></td></tr>
+</table>
+
+<h2>The desktop surface: <code>host.desktop()</code> (<code>DesktopApi</code>)</h2>
+<table>
+<tr><th>Call</th><th>What it does</th></tr>
+<tr><td><code>type(id).label(..).icon(..).container().accepts(..).creatable().menu(..).define()</code></td><td>define an object type; <code>icon</code> is a file in <code>spec/icons</code> or a name from <code>defineIcon</code></td></tr>
+<tr><td><code>add(id, DESKTOP, type, name, x, y)</code>, <code>remove(id)</code>, <code>move(id, parentOrNull, x, y)</code>, <code>rename(id, name)</code>, <code>status(containerId, text)</code>, <code>setTooltip</code></td><td>commands (<code>x</code> and <code>y</code> may be <code>null</code>: automatic place)</td></tr>
+<tr><td><code>onOpen</code>, <code>onCreateRequest</code>, <code>onRenameRequest</code>, <code>onDeleteRequests</code>, <code>onDrop</code></td><td>requests: you decide, you change state, you answer</td></tr>
+<tr><td><code>Drop</code>: <code>targetId()</code>, <code>items()</code>, <code>copy()</code>, <code>accept()</code>, <code>reject()</code></td><td>answer exactly once; state changes before <code>accept()</code></td></tr>
+<tr><td><code>onItemMenu</code>, <code>setDesktopMenu</code>, <code>onBackgroundMenu</code></td><td>menus of icons and of the empty desktop; build items with <code>Menu.item</code>, <code>separator</code>, <code>submenu</code></td></tr>
+<tr><td><code>acceptFilesOnDesktop(true)</code>, <code>onBackgroundFilesDropped</code></td><td>files dropped from a file manager</td></tr>
+<tr><td><code>onMonitors</code>, <code>setPrimaryMonitor</code>, <code>setMonitorDesktop</code></td><td>several monitors</td></tr>
+</table>
+
+<h2>Your own windows and views: <code>HostWindow</code>, <code>Ui</code></h2>
+<table>
+<tr><th>Call</th><th>What it does</th></tr>
+<tr><td><code>host.window(id, title).size(w, h).center(true).add(component).show()</code></td><td>a normal window with host-drawn components: <code>Ui.label</code>, <code>button</code>, <code>textInput</code>, <code>textArea</code>, <code>checkbox</code>, <code>comboBox</code>, <code>table</code>, <code>image</code>, <code>vbox</code>, <code>hbox</code>…</td></tr>
+<tr><td><code>host.screen(id).background(color).dismiss(mode).fade(in, hold, out)</code></td><td>a full-screen view; <code>dismiss</code>: <code>click</code>, <code>key</code>, <code>any</code>; it takes the keyboard while open</td></tr>
+<tr><td><code>Ui.qml(id, source).data(map).background("#00000000")</code></td><td>a QML component inside a window or view</td></tr>
+<tr><td><code>w.setQmlData(id, map)</code>, <code>setQmlData(id, key, value)</code>, <code>setQml(id, source)</code></td><td>merge data into the QML; replace its source</td></tr>
+<tr><td><code>w.onQmlEvent(id, (name, value) -&gt; …)</code>, <code>onQmlError(id, handler)</code></td><td>events and errors of that QML</td></tr>
+<tr><td><code>w.onClick(id, …)</code>, <code>onSubmit</code>, <code>onChange</code>, <code>onClose(...)</code>, <code>w.close()</code></td><td>events of host-drawn components; closing</td></tr>
+</table>
+
+<h2>QML in the sandbox</h2>
+<ul>
+<li>Allowed imports: <code>QtQuick</code>, <code>QtQuick.Controls</code>, <code>QtQuick.Layouts</code>, <code>QtQuick.Shapes</code>, <code>QtQml</code>, <code>QtQml.Models</code>. No files, no network, no processes, no <code>eval</code>.</li>
+<li>The <code>host</code> object: <code>host.data</code> (everything sent to this QML; changes trigger <code>Connections { target: host; function onDataChanged() }</code>), <code>host.send(name, value)</code> (an event to Java; the value is JSON up to 64 kB), and in popups <code>host.keyPressed</code>.</li>
+<li>Images only from <code>data:</code> or <code>qrc:</code> URLs: Java reads a PNG and sends <code>"data:image/png;base64,…"</code>.</li>
+<li>For tests give important items an <code>objectName</code> and, for clickable ones, a <code>click()</code> function; the host's debug commands <code>debug_qml</code>, <code>debug_qml_invoke</code>, <code>debug_qml_type</code> and <code>debug_qml_key</code> use them.</li>
+</ul>
+
+<h2>Colors, formats, keys</h2>
+<ul>
+<li>Colors in a <strong>theme</strong>: <code>#RRGGBBAA</code> (alpha last). The <strong>screen background</strong> of a full-screen view and QML colors use Qt's <code>#AARRGGBB</code> (alpha first). Both exist; check which API you are talking to.</li>
+<li>Qt date/time formats: <code>HH:mm</code>, <code>ddd d MMM</code>, <code>dddd d. MMMM</code>.</li>
+<li>Key names for combinations: letters, digits, <code>F1</code>–<code>F12</code>, <code>Return</code>, <code>Tab</code>, <code>Escape</code>, <code>space</code>, <code>Left</code>, <code>Right</code>, <code>Up</code>, <code>Down</code>, <code>Print</code>, <code>XF86AudioRaiseVolume</code> and friends.</li>
+</ul>
+
+<h2>Debugging</h2>
+<table>
+<tr><th>Problem</th><th>Tool</th></tr>
+<tr><td>"nothing happened"</td><td><code>host.onError</code> and <code>onShellQmlError</code>: print them</td></tr>
+<tr><td>what the host thinks the windows are</td><td><code>wmctrl -l -G</code>, <code>xwininfo -root -tree</code>, <code>xprop</code></td></tr>
+<tr><td>which key arrives where</td><td><code>xev</code>; the host's log line "keys already taken by another program"</td></tr>
+<tr><td>how the window manager treated a window</td><td>start with <code>QONDUIT_WM_TRACE=1</code> → <code>~/.cache/pkdesktop/wm-trace.log</code></td></tr>
+<tr><td>a crashed host</td><td>its backtrace goes to stderr (the session log)</td></tr>
+<tr><td>a whole stage</td><td><code>python3 docs/check_making.py --test --stage N</code></td></tr>
+</table>

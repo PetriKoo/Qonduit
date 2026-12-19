@@ -1,0 +1,76 @@
+<!--meta
+title: Stage 7 – A session
+nav: 7 Session
+lead: What a desktop does around its windows when somebody logs in – the environment, the invisible helpers, the programs started at login, one command that starts everything – and how it gets on the login screen.
+markup: fences
+-->
+<p><strong>Goal.</strong> One command starts the whole desktop (host and module). Programs started from Studio learn that they run in Studio. The helpers programs expect – notifications, password prompts, clipboard – start if they are missing. Programs in <code>~/.config/autostart</code> start at login, following the standard rules. And a login entry lets you choose Studio at the login screen.</p>
+
+<h2>What "a session" adds to a desktop</h2>
+<p>Until now Studio was a desktop you start by hand. A <em>session</em> is a desktop that somebody logged in to: nobody is there to start the notification daemon or the browser they use every morning. Four things have to happen, and they are a desktop's responsibility:</p>
+<table>
+<tr><th>Duty</th><th>Why it is yours</th><th>In the code</th></tr>
+<tr><td><strong>Say which desktop this is</strong></td><td>programs decide menus, autostart entries and settings by <code>XDG_CURRENT_DESKTOP</code></td><td><code>Session.ENV</code>, added to every program Studio starts</td></tr>
+<tr><td><strong>Copy the environment to D-Bus and systemd</strong></td><td>programs started on demand by the system do not inherit your shell's variables</td><td><code>exportEnvironment()</code></td></tr>
+<tr><td><strong>Start the helpers</strong></td><td>a missing notification daemon silently drops all messages; a missing password-prompt agent makes privileged actions fail</td><td><code>ensure(...)</code></td></tr>
+<tr><td><strong>Start the user's login programs</strong></td><td>that is what <em>autostart</em> means</td><td><code>autostart(...)</code></td></tr>
+</table>
+
+<h2>Step 1 – <code>Session.java</code></h2>
+{{stage 7 Session.java java}}
+<p>The decisions:</p>
+<ul>
+<li><strong>A background thread.</strong> Starting programs, asking <code>pgrep</code> and talking to D-Bus can take seconds. None of it may delay the desktop from appearing, so <code>Session.start</code> returns at once and works in a daemon thread. A rule for every desktop: <em>the first frame comes first</em>.</li>
+<li><strong><code>ensure(...)</code>: start unless running.</strong> Two notification daemons cannot both own the D-Bus name; two clipboard managers fight. If the login manager or the user already started one, starting ours would be wrong. The check is <code>pgrep -f</code> with a pattern; when <code>pgrep</code> cannot be asked, the code assumes "running" – the safer mistake.</li>
+<li><strong>The first installed candidate.</strong> The list is in order of preference; absolute paths are for helpers that distributions hide in libexec folders. Adding your favorite is one string.</li>
+<li><strong>Autostart is a standard.</strong> The freedesktop.org <em>Desktop Application Autostart Specification</em>: <code>.desktop</code> files in <code>~/.config/autostart</code> and <code>/etc/xdg/autostart</code>. A file of the same name in your folder hides the system's. <code>Hidden=true</code> disables an entry, <code>OnlyShowIn</code> and <code>NotShowIn</code> compare with the desktop's name, <code>TryExec</code> skips programs that are not installed. These rules are what let packages install autostart entries without knowing your desktop exists.</li>
+<li><strong><code>DESKTOP = "Studio"</code>.</strong> This is the identity: an entry that says <code>OnlyShowIn=Studio;</code> starts here and nowhere else; one that says <code>OnlyShowIn=GNOME;</code> does not start here.</li>
+</ul>
+::: why
+<strong>Why does Studio not simply reuse PKDesktop's <code>SessionModule</code>?</strong> It could (and your next desktop might). Here the point is to see what the duties are, in 100 lines. When your own version outgrows the simple one, the full implementation (<code>SessionTools</code>, <code>AppEntries</code>) is the place to look for the corner cases.
+:::
+
+<h2>Step 2 – Programs inherit the identity</h2>
+<p><code>Apps.launch</code> adds <code>Session.ENV</code> to the environment of everything it starts, and <code>Apps</code> gets a small public parser (<code>read</code>) that autostart reuses:</p>
+{{diff 7 Apps.java java}}
+
+<h2>Step 3 – Start it</h2>
+<p><code>Studio</code> starts the session duties after the interface is up; <code>--no-autostart</code> (or the environment variable <code>STUDIO_AUTOSTART=0</code>) turns off the login programs, which is what you want while developing:</p>
+{{diff 7 Studio.java java}}
+
+<h2>Step 4 – One command: the launcher</h2>
+<p>You already did this in stage 1: <code>java -jar dist/PKDesktop.jar --studio</code> starts the host process and runs Studio in the same Java program; when the host exits, so does the module and vice versa. That is the whole "start script" a desktop needs, and the reason why the launcher takes care of finding the host binary (<code>QONDUIT_BIN</code>, or <code>../../host/build/qonduit-host</code> next to the jar).</p>
+
+<h2>Step 5 – The session script and the login entry</h2>
+<p>A login screen does not run <code>java</code>; it runs a <em>session script</em> that it finds through an entry in <code>/usr/share/xsessions</code>. Two small files (the companion guide explains every line of the longer version, including testing a session safely in a nested display):</p>
+{{include stage7/session/studio-session bash}}
+{{include stage7/session/studio.desktop ini}}
+```bash
+sudo install -m 755 docs/src/making/code/stage7/session/studio-session /usr/local/bin/studio-session
+sudo install -m 644 docs/src/making/code/stage7/session/studio.desktop  /usr/share/xsessions/studio.desktop
+```
+<p>Before you edit <code>PKD_DIR</code>, remember that the script runs <em>without your shell's variables</em>: write the real path of your checkout into the script. Log out, choose <strong>Studio</strong> at the login screen, log in. If you land back at the login screen, switch to a text console (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F3</kbd>) and read <code>~/.cache/studio/session.log</code>.</p>
+::: warn
+Test the session in the nested display first (chapter 3 of the companion guide has a ready-made script for it) and keep your previous desktop installed until you trust this one. "End session" in Studio is the palette command <em>Log out</em>.
+:::
+
+<h2>What is still missing for daily use</h2>
+<p>Studio is a desktop, not yet a complete environment. These are the honest gaps, each with the way to fill it:</p>
+<table>
+<tr><th>Missing</th><th>Why it matters</th><th>How</th></tr>
+<tr><td>system tray</td><td>network, Bluetooth and power applets</td><td>copy the tray part of <code>spec/qml/taskbar.qml</code> (stage 2, experiment 3)</td></tr>
+<tr><td>a file manager and disks</td><td>there are no desktop icons for files</td><td>install a file manager; add a command to the palette; <code>udiskie</code> for USB sticks</td></tr>
+<tr><td>lock when idle, volume and brightness keys, screenshots</td><td>everyday laptop use</td><td>more <code>bind(...)</code> lines in <code>Shortcuts</code> running <code>wpctl</code>, <code>brightnessctl</code>, <code>loginctl lock-session</code>; <code>xss-lock</code> in the session script</td></tr>
+<tr><td>theme for GTK and Qt programs</td><td>programs inside windows still look default</td><td>settings files (chapter 12 of the companion guide)</td></tr>
+</table>
+<p>Each of these is "find the mechanism, give it a name in your desktop", exactly as you did for the activities.</p>
+
+<h2>The test of this stage</h2>
+<p>11 checks: autostart entries start, and only those meant for Studio (<code>OnlyShowIn</code>, <code>Hidden</code> and <code>TryExec</code> respected); started programs see <code>XDG_CURRENT_DESKTOP=Studio</code>; the three helpers start when no such process runs (the test fakes <code>pgrep</code> and the helpers); the environment is copied to D-Bus; <code>STUDIO_AUTOSTART=0</code> switches autostart off; and finally the real launcher, <code>pkdesktop.PKDesktop --studio</code>, starts host and module and the bar appears. <code>python3 docs/check_making.py --test --stage 7</code></p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>You can start Studio with one command and, optionally, from the login screen.</li>
+<li>You can name the four duties of a session and say why the work runs in a background thread.</li>
+<li>You know the autostart rules and why <code>OnlyShowIn</code> is compared with the desktop's name.</li>
+</ul>

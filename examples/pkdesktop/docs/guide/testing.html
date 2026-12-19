@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing – PKDesktop guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side" id="side">
+<button class="menu-btn" onclick="document.getElementById('side').classList.toggle('open')" aria-label="Menu">Menu</button>
+<a class="brand" href="index.html">PKDesktop guide</a>
+<div class="links"><a class="item" href="index.html"><span>·</span>Start</a><a class="item" href="architecture.html"><span>1</span>Architecture</a><a class="item" href="environment.html"><span>2</span>Environment</a><a class="item" href="first-module.html"><span>3</span>First module</a><a class="item" href="object-desktop.html"><span>4</span>Object desktop</a><a class="item" href="types-xml.html"><span>5</span>types.xml</a><a class="item" href="qml.html"><span>6</span>QML</a><a class="item" href="menus-theme.html"><span>7</span>Menus &amp; theme</a><a class="item" href="windows.html"><span>8</span>Windows</a><a class="item" href="taskbar-menu.html"><span>9</span>Taskbar menu</a><a class="item cur" href="testing.html"><span>10</span>Testing</a><a class="item" href="recipes.html"><span>11</span>Recipes</a></div>
+</nav>
+<main>
+<h1>Testing</h1>
+<p class="lead">A test for every feature: without a display, against the real host.</p>
+<h2>Running</h2>
+<pre><code class="bash">ant jar                                                      # module and launcher tests need the jar
+python3 tests/run_all.py -j 4 --retries 1               # all tests (Qonduit, PKDesktop, Java) with a summary
+python3 tests/run_all.py menus qml                      # only the selected ones (name parts)
+python3 ../../host/tests/test_hello.py                             # a single test</code></pre>
+<p>X11 tests are always run in series on the persistent Xephyr instance <code>:77</code>; the others run without a display. The Java engine's tests
+(<code>test/pkdesktop</code>: <code>ConformanceTest</code>, <code>UserStoreTest</code>, <code>SessionTest</code>) are part of the same run.</p>
+<div class="note warn"><strong>Use the right host binary:</strong> <code>QONDUIT_BIN=$PWD/../../host/build/qonduit-host python3 ../../host/tests/…</code> – see <a href='environment.html'>page 2</a>.</div>
+
+<h2>How a test works</h2>
+<p>The tests are Python scripts. They start the <strong>real host</strong> without a display (offscreen) with the option <code>--allow-debug</code> and talk to it over the socket.
+Debug commands peek inside (<code>debug_state</code>, <code>debug_widgets</code>) and drive user actions (<code>debug_click</code>, <code>debug_close_window</code>,
+<code>debug_qml_*</code>). The module is run as its own Java process.</p>
+<pre><code class="python">#!/usr/bin/env python3
+&quot;&quot;&quot;HelloWorld example against the real host.&quot;&quot;&quot;
+import os, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(__file__))
+from testlib import ROOT, Client, Results, running_host
+
+R = Results(); check = R.check
+JAR = os.path.join(ROOT, &quot;dist&quot;, &quot;PKDesktop.jar&quot;)
+
+def main():
+    with running_host() as (sock, cache, run):
+        mod = subprocess.Popen([&quot;java&quot;, &quot;-Djava.awt.headless=true&quot;, &quot;-cp&quot;, JAR, &quot;qonduit.demo.HelloWorld&quot;],
+                               env=dict(os.environ, QONDUIT_SOCKET=sock))
+        c = Client(sock)
+        me = c.hello(&quot;test&quot;)[&quot;client_id&quot;]
+        # ... wait for the window with the debug_state command, click with debug_click,
+        # read the texts with debug_widgets and check: check(condition, &quot;description&quot;, info)</code></pre>
+<p>Copy the closest existing test as a starting point: <code>test_hello.py</code> (window), <code>test_objects.py</code> (object API), <code>test_qml.py</code> (QML),
+<code>test_menus.py</code> (menus), <code>test_wm.py</code> (window management), <code>test_session.py</code> (session, temporary HOME).
+The helper functions are in <code>../../host/tests/testlib.py</code> (login: <code>login_do</code>; dialogs: <code>dialog_answer</code>, <code>dialog_press</code>).</p>
+
+<h2>What to test after which change</h2>
+<table>
+<tr><th>You changed</th><th>Test</th></tr>
+<tr><td><code>types.xml</code> / a rule</td><td>Add a case to <code>spec/conformance.xml</code>, run the Java tests</td></tr>
+<tr><td>A menu</td><td><code>test_menus.py</code>, <code>test_contextmenu.py</code></td></tr>
+<tr><td>A QML view</td><td><code>test_qml.py</code> and the target's own (<code>test_iconpane.py</code>, <code>test_frame.py</code>…)</td></tr>
+<tr><td>Drag / drop</td><td><code>test_dragdrop.py</code>, <code>test_selection.py</code>, <code>test_filedrop.py</code></td></tr>
+<tr><td>Window management</td><td><code>test_wm.py</code>, <code>test_wmhints.py</code>, <code>test_strut.py</code></td></tr>
+<tr><td>Taskbar window menu</td><td><code>test_taskmenu.py</code>, <code>test_taskmenu_x11.py</code></td></tr>
+<tr><td>Session mode</td><td><code>test_session.py</code>, <code>test_session_monitors.py</code>, <code>SessionTest</code> on the Java side</td></tr>
+</table>
+<div class="note warn"><strong>Safety rules for tests:</strong> do not use name-based <code>pkill</code>, do not close Xephyr <code>:77</code> and do not run on the real display or in the real <code>~/.pkdesktop</code>. Tests that run <code>pkdesktop-session</code> write <code>~/.cache/pkdesktop/session.log</code> unless <code>HOME</code>/<code>XDG_CACHE_HOME</code> are overridden.</div>
+<div class="pager"><a href="taskbar-menu.html">← Taskbar menu</a><a href="recipes.html">Recipes →</a></div>
+</main>
+</div>
+</body>
+</html>

@@ -1,9 +1,10 @@
-/build/
-/dist/
-/nbproject/private/
-/qonduit/host/build/
-/qonduit/host/build.old/
-/qonduit/java/build/
-/qonduit/java/dist/
+# Qonduit
+/host/build/
+/java/build/
+/java/dist/
+# PKDesktop-esimerkki
+/examples/pkdesktop/build/
+/examples/pkdesktop/dist/
+/examples/pkdesktop/nbproject/private/
 __pycache__/
 *.pyc

@@ -1,0 +1,82 @@
+<!--meta
+title: Stage 1 – Hello, desktop
+nav: 1 Hello
+lead: An empty Java module that connects to the host, changes how the desktop looks and puts one window on the screen – and what really happens between them.
+markup: fences
+-->
+<p><strong>Goal.</strong> After this stage a desktop starts in a nested window with a violet gradient wallpaper, a dark taskbar whose button says "Studio", and one window "Hello, Studio" that was described entirely in Java.</p>
+
+<h2>Step 1 – The look: <code>Look.java</code></h2>
+<p>Create the folder <code>src/qonduit/studio/</code> in the project and, in it, this file. It is the first of Studio's decisions: the colors.</p>
+{{stage 1 Look.java java}}
+<p>What the map means:</p>
+<ul>
+<li><code>colors</code> – named colors the <em>host</em> uses when it draws something itself: <code>accent</code> (selections, the active window's underline), <code>taskbar_*</code> (the host's own taskbar, until we replace it in stage 2), <code>frame_*</code> (title bars). Format <code>#RRGGBBAA</code>: red, green, blue, and <em>alpha</em> last (<code>FF</code> = opaque).</li>
+<li><code>wallpaper</code> – a gradient between two colors, <code>fill</code> mode.</li>
+<li>The list of all keys is in chapter 9 of <code>../../protocol.md</code> and in the shipped <code>spec/theme.xml</code>, which is the default theme written as a file.</li>
+</ul>
+::: why
+<strong>Why a map and not a file?</strong> PKDesktop's own session reads <code>theme.xml</code> and sends it. Studio sends the map straight from Java because stage 6 will <em>compute</em> a different theme for every activity; a theme that is data in code can be calculated. The host does not care where the map comes from.
+:::
+
+<h2>Step 2 – The entry point: <code>Studio.java</code></h2>
+{{stage 1 Studio.java java}}
+<p>Read it from top to bottom; each numbered comment is one idea.</p>
+<ol class="steps">
+<li><strong>Connect.</strong> <code>HostClient.connectWithRetry</code> opens a Unix socket to the host (its path is <code>$XDG_RUNTIME_DIR/qonduit/qonduit.sock</code>, or the variable <code>QONDUIT_SOCKET</code>), does the handshake (<code>hello</code> and <code>welcome</code>, with the protocol version) and returns. It <em>retries</em> for ten seconds because, when the launcher starts both programs, the host may not be listening yet. The <code>try</code> block closes the connection when <code>run()</code> returns.</li>
+<li><strong><code>host.onError</code>.</strong> The host never throws at you: it sends an <code>error</code> message, for example when a theme contains a bad color. Without a handler these would be lost, and the symptom would be "nothing happened". Printing them is the single most useful debugging line in the whole project.</li>
+<li><strong>Tell the host how to look.</strong> <code>setTheme</code> sends the map; <code>setStrings</code> replaces a few words the host draws on its own ("Studio" on the taskbar's Start button).</li>
+<li><strong>Describe a window.</strong> <code>host.window(id, title)</code> only <em>describes</em> a window; <code>.show()</code> sends it. The window is made of components (<code>Ui.label</code>) and the host creates it, frames it and shows it in the taskbar. Your module will never touch a pixel.</li>
+<li><strong>Serve events.</strong> <code>host.run()</code> reads messages from the host until the connection ends. It is the program's main loop; all your handlers (<code>onClick</code>, <code>onKey</code> and so on) run on this thread, one at a time. That is the reason you rarely need locks in a desktop module – and the reason a handler must never block (a 10-second download in a handler freezes the desktop's reactions for ten seconds).</li>
+</ol>
+
+<h2>Step 3 – Start it with <code>--studio</code></h2>
+<p>The project's launcher, <code>pkdesktop.PKDesktop</code>, starts the host process and runs a module in the same Java program. It knows two modules (<code>--session</code> and the default); give it a third. Three small edits of <code>src/pkdesktop/PKDesktop.java</code>:</p>
+{{patch launcher-studio-import}}
+{{patch launcher-studio-flag}}
+{{patch launcher-studio-run}}
+<p>Now build and run (the command from the first page):</p>
+```bash
+ant jar
+Xephyr :2 -screen 1280x800 &  XEPHYR=$!
+env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u DBUS_SESSION_BUS_ADDRESS \
+    DISPLAY=:2 HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d -p /tmp pk.XXXX) QONDUIT_BIN=$PWD/../../host/build/qonduit-host \
+    java -jar dist/PKDesktop.jar --studio
+```
+<p>(Stop it with Ctrl+C and then <code>kill $XEPHYR</code>.) You should see the violet gradient, a dark taskbar with a "Studio" button and a clock, and the window "Hello, Studio" in the middle with its taskbar button.</p>
+::: tip
+Nothing appears? Read the terminal. Errors from the host start with <code>host:</code> (that is your <code>onError</code> line). If the terminal says the host was not found, <code>QONDUIT_BIN</code> is wrong; if you see no <code>Studio</code> at all, did you run <code>ant jar</code> after the edits?
+:::
+
+<figure class="shot"><img src="img/stage1-hello.png" alt="Stage 1: the violet gradient, the taskbar whose button says "Studio", and the window that Java described." loading="lazy"><figcaption>Stage 1: the violet gradient, the taskbar whose button says "Studio", and the window that Java described.</figcaption></figure>
+<h2>What really happened</h2>
+<p>Everything you did was a JSON message on a socket. The helper classes only build them. Here are the messages of <code>Studio.run</code>, abbreviated (one per line on the wire):</p>
+```
+module → host   {"action":"hello","protocol_version":"2.14","app":"Studio","title":"Studio"}
+host → module   {"event":"welcome","protocol_version":"2.14","client_id":2,"cache_dir":"…"}
+module → host   {"action":"set_theme","theme":{"colors":{"accent":"#8B5CF6FF",…},"wallpaper":{"type":"gradient",…}}}
+module → host   {"action":"set_strings","strings":{"taskbar.start":"Studio"}}
+module → host   {"action":"create_window","window_id":"hello","title":"Hello, Studio","width":380,"height":140,"center":true,
+                 "layout":"vbox","components":[{"type":"label","id":"greeting","text":"This window was described by Java."}]}
+```
+<p>You can watch it live if you are curious: the protocol is plain text, and <code>../../protocol.md</code> describes every message. This is also the reason a module could be written in any language: Java is just the one with a nice library.</p>
+
+<h2>Experiments</h2>
+<ol class="steps">
+<li><strong>Change a color</strong> in <code>Look.theme()</code> (for example <code>accent</code> to <code>#F43F5EFF</code>), <code>ant jar</code> and run again. Everything the host draws that is "accent" changes.</li>
+<li><strong>Make a mistake on purpose:</strong> write <code>"accent", "violet"</code>. The terminal shows a <code>host:</code> line with the host's complaint, and the desktop keeps its default. The host rejects the whole theme message when a value is invalid; it never half-applies.</li>
+<li><strong>Kill the module, not the host:</strong> in another terminal find the PID of your <code>java</code> process with <code>ps</code> and <code>kill</code> it (that PID only). The "Hello" window disappears, the theme returns to the host's defaults – and the host, the taskbar and any other program's windows are still there. A module's settings are a <em>layer</em> that is removed when the module disconnects. This is why a bug in Studio can never lose your windows.</li>
+</ol>
+
+<h2>The test of this stage</h2>
+<p><code>docs/src/making/code/stage1/test_stage.py</code> starts the host and the module and checks that the window exists, that the host's Start button carries the text Java sent, that the wallpaper is the gradient, and that nothing was printed as an error. Run it with</p>
+```bash
+python3 docs/check_making.py --test --stage 1
+```
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>The nested desktop shows your colors, the "Studio" button and the "Hello, Studio" window.</li>
+<li>You can say which of the three things (theme, text, window) was a command from the module, and which events the host sent back (<code>welcome</code>).</li>
+<li>You can explain why killing the Java process does not close the other programs' windows.</li>
+</ul>

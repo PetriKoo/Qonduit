@@ -1,0 +1,75 @@
+<!--meta
+title: Stage 2 – The bar
+nav: 2 The bar
+lead: Replace the host's taskbar with your own, drawn by QML that Java sends – and learn the data-in, events-out pattern that every part of Studio uses.
+markup: fences
+-->
+<p><strong>Goal.</strong> The taskbar becomes Studio's: a violet launcher button on the left, one button per window, and a clock on the right. Clicking a window button works. The launcher button already reaches your Java code, though it does nothing visible until stage 4.</p>
+
+<h2>The idea: the bar is a QML file that you send</h2>
+<p>The host contains a default taskbar, but "the panel" is one of the places where a desktop shows its character, so the host lets you replace it entirely. You do not subclass anything: you send <strong>QML source text</strong> and <strong>data</strong>.</p>
+```
+  Java (Bar.java) ───── setShellQml("taskbar", qmlText, data) ─────▶ host: loads the QML, shows it as the taskbar
+                                                                          │ host.data = data + the windows of the host's own knowledge
+                                                                          ▼
+                                                                    bar.qml draws pills, buttons, clock
+                                                                          │ host.send("palette")
+  Java: onShellQmlEvent("palette") ◀──── host forwards events it does not know ─┘
+```
+<p>"The taskbar" is the host's name (<em>shell target</em>) for the panel. Other targets are <code>startmenu</code>, <code>contextmenu</code>, <code>windowframe</code> (stage 6), <code>iconpane</code>, <code>wallpaper</code>, <code>tooltip</code> and a few more; the reference lists them.</p>
+::: why
+<strong>Why QML?</strong> QML is a declarative language made for drawing user interfaces with animation. The host already runs Qt Quick, so sending QML costs nothing and gives you real vector graphics, layouts and animations without C++. And because the QML <em>sandbox</em> forbids files, networking and starting processes, a bar written by someone else cannot harm your session; all "doing" stays in Java, where you can see it.
+:::
+
+<h2>Step 1 – Let the module hear the QML</h2>
+<p>The host passes on every QML event it does not understand itself. The Java library needs one method to receive them. This is an edit of the library, not of Studio: three small patches of <code>../../java/src/qonduit/client/HostUi.java</code>. (If you already applied the "taskbar window menu" edits of the companion guide, which contain the same method, skip these three.)</p>
+{{patch hostui-event-import}}
+{{patch hostui-event-method}}
+{{patch hostui-event-dispatch}}
+
+<h2>Step 2 – The QML: <code>bar.qml</code></h2>
+<p>Create <code>src/qonduit/studio/bar.qml</code>. Ant packs everything under <code>src</code> that is not Java into the jar, so the file is found at run time next to the classes.</p>
+{{stage 2 bar.qml qml}}
+<p>The things to notice:</p>
+<ul>
+<li><strong><code>host.data</code></strong> is the <em>only</em> input. It holds what Java sent (<code>bar</code>, <code>locale</code>…) and what the host adds (<code>tasks</code>, the list of windows). Whenever it changes, QML bindings that read it re-evaluate.</li>
+<li><strong><code>host.send(name, value)</code></strong> is the <em>only</em> output. <code>task</code> and <code>taskMenu</code> are events the host itself understands (activate or minimize the window; show the window menu); <code>palette</code> is ours, so the host forwards it to Java.</li>
+<li><strong>The <code>tasksNonce</code> trick.</strong> The clock ticks every second. If the window buttons were rebuilt on every tick they would flicker and lose hover state. The host raises <code>tasksNonce</code> only when the list of windows really changes, and <code>sync()</code> copies the list only then.</li>
+<li><strong>QML keeps the time, Java the format.</strong> A <code>Timer</code> in QML updates <code>now</code> each second (a round trip through Java per second would be silly); Java only says how to write it (<code>HH:mm</code>) and in which language.</li>
+<li><strong>No tray.</strong> This bar has no notification area. The host's default taskbar has one; copying that part is an exercise at the end of this chapter.</li>
+</ul>
+
+<h2>Step 3 – The Java: <code>Bar.java</code></h2>
+{{stage 2 Bar.java java}}
+<ul>
+<li><code>setShellQml("taskbar", source, data)</code> – the first call sends the QML and the first data. Later calls with <code>null</code> as the source only <em>merge</em> new data (stage 3 uses this).</li>
+<li><code>resource("bar.qml")</code> reads the file from the jar. <code>getResourceAsStream</code> looks next to the class, which is why the file is in the same package folder.</li>
+<li><code>onShellQmlError</code> – <strong>read this one twice.</strong> A QML file with a mistake does not crash anything: the host quietly falls back to its own taskbar. Without this handler you would stare at the default bar and wonder why your changes are ignored. This line makes QML mistakes loud.</li>
+</ul>
+
+<h2>Step 4 – Connect it in <code>Studio.java</code></h2>
+{{diff 2 Studio.java java}}
+<p>And <code>Look</code> gets the bar's colors as a plain map (QML reads them from <code>host.data.bar</code>):</p>
+{{diff 2 Look.java java}}
+
+<h2>Run it</h2>
+<p>Build and start as in stage 1. The taskbar is now yours. Open an <code>xterm</code> in the nested display (<code>DISPLAY=:2 xterm &amp;</code>): it gets a button, and the "Hello, Studio" window already has one. Click a button: the window comes to the front, click the active window's button: it minimizes. Right-click a button: the host's window menu opens (a standard host feature that your bar merely asked for with <code>taskMenu</code>).</p>
+<p>Click the <em>Studio ⌕</em> button: nothing happens on the screen, but the terminal shows <code>palette requested (stage 4 opens it)</code>. You have just sent an event from QML through the host to Java.</p>
+
+<figure class="shot"><img src="img/stage2-bar.png" alt="Stage 2: Studio's own bar – the launcher button, one button per window and the clock." loading="lazy"><figcaption>Stage 2: Studio's own bar – the launcher button, one button per window and the clock.</figcaption></figure>
+<h2>Experiments</h2>
+<ol class="steps">
+<li><strong>Break the QML on purpose</strong> (delete a closing brace in <code>bar.qml</code>, rebuild). The terminal prints a <code>QML error in taskbar:</code> line, and the host's default taskbar appears. Fix it and the bar returns. (Alternatively: if you replace the file in the running desktop you would need to send it again; Studio reads it at start-up.)</li>
+<li><strong>Change the look</strong> – radius, colors, the clock's date format (<code>dateFormat</code> in <code>Bar.start</code>). Notice that the date format belongs to Java and the layout to QML.</li>
+<li><strong>Add a tray</strong> (exercise): open the host's <code>spec/qml/taskbar.qml</code>, find the <code>Repeater</code> over <code>root.shownTray</code>, and copy it with the helper <code>ti.send(...)</code> functions into <code>bar.qml</code>. The host sends <code>host.data.tray</code>, and your QML sends <code>tray</code> events back; the host's tray code does the rest. Compare how much you copied with how much you wrote: that is the "host provides mechanisms" rule at work.</li>
+</ol>
+
+<h2>The test of this stage</h2>
+<p>It checks that the QML loaded (the launcher button exists), the clock matches the formats Java sent, every window has a button (including a window created later), and that a click on the launcher button arrives in Java as a <code>shell_qml_event</code>. <code>python3 docs/check_making.py --test --stage 2</code></p>
+
+<h2>Checkpoint</h2>
+<ul class="check">
+<li>The bar is yours: change something in <code>bar.qml</code> and see it.</li>
+<li>You can name the two directions of the data flow (data in through <code>host.data</code>, events out through <code>host.send</code>) and which events the host handles itself.</li>
+<li>You know why <code>onShellQmlError</code> is in the code.</li>
+</ul>

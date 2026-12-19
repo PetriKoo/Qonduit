@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Työpöydän tyyppimääritykset. Katso kuvaus tiedostosta SPEC.md (luku 4).
+  Tämä tiedosto on ohjelman "idea": mikä tahansa toteutus, joka lukee tämän, käyttäytyy samoin.
+  Valikot: <menu> = ikonin oikean painikkeen valikko (id "open", "rename" ja "delete" suorittaa isäntä, muut tulevat moduulille),
+  <background-menu> = säiliön tyhjän kohdan omat kohdat. Muoto: SPEC.md luku 4 ja ../../protocol.md luku 10.
+-->
+<pkdesktop-types version="1">
+
+  <!-- Ryhmä ja henkilö: ryhmä toimii kansion tavoin, jäsenet ovat ikoneita -->
+  <!-- <icon-field name="Kuva"/>: kentän arvo (kuvatiedoston nimi tai polku) on olion oma kuvake, ks. SPEC.md 4.6 -->
+  <type id="henkilö" icon="user.png">
+    <field name="Puhelin"/>
+    <field name="Sähköposti"/>
+    <field name="Rooli"/>
+    <field name="Muistiinpano" kind="multiline"/>
+    <icon-field name="Kuva"/>
+    <menu>
+      <item id="open" label="Avaa"/>
+      <item id="rename" label="Nimeä uudelleen…"/>
+      <item id="delete" label="Poista…"/>
+    </menu>
+  </type>
+
+  <type id="ryhmä" icon="group.png" container="true" accepts="henkilö">
+    <summary template="Jäseniä: {members}">
+      <value name="members" op="count"/>
+    </summary>
+    <menu>
+      <item id="open" label="Avaa"/>
+      <item id="rename" label="Nimeä uudelleen…"/>
+      <item id="delete" label="Poista…"/>
+    </menu>
+    <on-drop>
+      <ask field="Rooli" kind="text" required="false"
+           question="Mikä on &quot;{item}&quot; rooli ryhmässä &quot;{container}&quot;?"/>
+    </on-drop>
+  </type>
+
+  <!-- Tilaus ja tuote: tilaus kysyy määrän ja laskee yhteenvedon -->
+  <type id="tuote" icon="subprogram.png">
+    <field name="Hinta" kind="number"/>
+    <field name="Määrä" kind="number"/>
+    <icon-field name="Kuva"/>
+    <menu>
+      <item id="open" label="Avaa"/>
+      <item id="rename" label="Nimeä uudelleen…"/>
+      <item id="delete" label="Poista…"/>
+    </menu>
+  </type>
+
+  <type id="tilaus" icon="group.png" container="true" accepts="tuote">
+    <field name="Asiakas"/>
+    <summary template="Tuotteita: {qty}   Yhteensä: {total} €{incomplete}"
+             incomplete=" ({n} riviltä puuttuu hinta tai määrä)" of-type="tuote">
+      <value name="qty" op="sum" of="Määrä?1" format="number"/>
+      <value name="total" op="sum" of="Hinta*Määrä?1" format="money"/>
+    </summary>
+    <menu>
+      <item id="open" label="Avaa"/>
+      <item id="rename" label="Nimeä uudelleen…"/>
+      <item id="delete" label="Poista…"/>
+    </menu>
+    <on-drop>
+      <ask field="Määrä" kind="positive-number" default="1"
+           question="Montako &quot;{item}&quot; lisätään tilaukseen &quot;{container}&quot;?"
+           error="Anna määrä positiivisena lukuna, esim. 2 tai 1,5."/>
+    </on-drop>
+  </type>
+
+  <!-- Aliohjelma: kaksoisklikkaus suorittaa valmiin toiminnon -->
+  <type id="aliohjelma" icon="subprogram.png">
+    <action kind="count-report"/>
+    <menu>
+      <item id="open" label="Suorita"/>
+      <item id="rename" label="Nimeä uudelleen…"/>
+      <item id="delete" label="Poista…"/>
+    </menu>
+  </type>
+
+</pkdesktop-types>
