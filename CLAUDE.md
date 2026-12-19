@@ -26,7 +26,7 @@ PKDesktop (`examples/pkdesktop/`, NetBeans-projekti; komennot ajetaan siinä kan
 - `docs/` – oppaat (ks. alla). `packaging/` – paketointi (ei koske ellei pyydetä).
 
 Studio (`examples/studio/`, Ant-projekti; komennot ajetaan siinä kansiossa): oppaan *Make your own desktop* valmis työpöytä
-omana esimerkkinään. `src/qonduit/studio/` (moduuli + `Launcher`, joka käynnistää isännän), `spec/` (isännän resurssit: logo, oletus-QML:t),
+omana esimerkkinään. `src/qonduit/studio/` (moduuli + `Launcher`, joka käynnistää isännän), `spec/` (isännän resurssit: logo ja oletuskehys; kysymykset ovat `dialog.qml`:ssä),
 `session/` (istuntoskripti ja .desktop), `tests/test_studio.py` (Xephyr :77). `ant` = Qonduit + `dist/Studio.jar`. Oppaan vaihekoodi
 (`examples/pkdesktop/docs/src/making/code/`) on erillinen: muutos toiseen ei siirry toiseen itsestään.
 

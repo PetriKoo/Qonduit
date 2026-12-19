@@ -49,7 +49,8 @@ Kirjautumisvalikkoon: kopioi `session/studio-session` polkuun `/usr/local/bin/` 
 | `Look.java`, `Skin.java`, `frame.qml` | värit, teema, tekstit ja ikkunakehykset |
 | `Shortcuts.java` | pikanäppäimet |
 | `Session.java` | istunnon ympäristö, apuohjelmat ja automaattinen käynnistys |
-| `spec/` | isännän resurssit: logo ja oletus-QML:t (valikot, kysymykset, työkaluvihjeet) |
+| `dialog.qml` | kysymykset ja viestiruudut Studion tyylillä (Skin lähettää; ilman sitä isäntä näyttää Qt:n omat ikkunat) |
+| `spec/` | isännän resurssit: logo ja oletuskehys (`qml/windowframe.qml`, kunnes Studio on lähettänyt omansa) |
 
 Oppaan vaihekoodi (`examples/pkdesktop/docs/src/making/code/stage1…7/`) on erillinen kopio, joka selittää rakentamisen vaihe vaiheelta;
 tämä projekti on se, jota ajetaan ja kehitetään eteenpäin.

@@ -134,7 +134,7 @@ final class Palette {
                 new Result( "command", "New activity", "a new group of windows", () -> host.prompt( "New activity", "Name:", "", activities::add ), null ),
                 new Result( "command", "Lock screen", "loginctl lock-session", () -> run( "loginctl", "lock-session" ), null ),
                 new Result( "command", "Suspend", "systemctl suspend", () -> run( "systemctl", "suspend" ), null ),
-                new Result( "command", "Log out", "end the session", () -> host.requestShutdown( true ), null ) );
+                new Result( "command", "Log out", "end the session", this::confirmLogout, null ) );
     }
 
     private static void run(String... command) {
@@ -143,5 +143,11 @@ final class Palette {
         } catch (IOException ex) {
             System.err.println( "could not run " + command[0] + ": " + ex.getMessage() );
         }
+    }
+
+    /** Asks in Studio's own message box (dialog.qml) and only then ends the session; the host's own confirmation would be a plain Qt dialog. */
+    private void confirmLogout() {
+        host.messageBox( "Log out", "Log out of Studio?", "question", java.util.List.of( "yes", "no" ),
+                button -> { if ("yes".equals( button )) host.requestShutdown( false ); } );
     }
 }

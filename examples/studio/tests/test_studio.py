@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Studio as a whole, the way a session starts it: `java -jar dist/Studio.jar` starts the host AND the module in the persistent Xephyr
 display (:77) with temporary folders. Checks the bar, the palette (an event from the bar's QML reaches Java), activities and the theme
-that follows them, Studio's own window frames and a clean shutdown (stopping the launcher stops the host).
+that follows them, questions and message boxes in Studio's own dialog.qml, Studio's own window frames and a clean shutdown (stopping the launcher stops the host).
 
 Needs `ant` in examples/studio (dist/Studio.jar) and the host (Qonduit root: ant host).
 Usage (from examples/studio):  python3 tests/test_studio.py
@@ -41,8 +41,8 @@ class Debug:
         m = self.c.expect("debug_qml", 1.5)
         return m.get("value") if m else None
 
-    def invoke(self, win, obj, **kw):
-        self.c.send(dict({"action": "debug_qml_invoke", "window_id": win, "object": obj, "method": "click"}, **kw))
+    def invoke(self, win, obj, method="click", **kw):
+        self.c.send(dict({"action": "debug_qml_invoke", "window_id": win, "object": obj, "method": method}, **kw))
 
     def by_id(self, window_id):
         self.c.send({"action": "debug_state"})
@@ -109,6 +109,42 @@ def main():
         check(d.qget("@taskbar", "act:1", "current") is True, "the bar shows the new activity")
         d.invoke("@taskbar", "act:0")
         check(wait_for(lambda: str(d.theme()) == str(t0), 6), "going back restores the first colors")
+
+        # questions in Studio's own dialog.qml, not in the host's plain Qt dialogs
+        def native_dialogs():
+            d.send(action="debug_state")
+            m = d.c.expect("debug_state") or {}
+            return (m.get("prompts") or []) + (m.get("boxes") or [])
+
+        d.invoke("@taskbar", "addact")
+        check(wait_for(lambda: d.qget("@dialog", "title", "text") == "New activity", 6), "+ asks the name in Studio's own question (dialog.qml)")
+        check(not native_dialogs(), "no plain Qt dialog appears", native_dialogs())
+        check(d.qget("@dialog", "input", "visible") is True, "the question has a text field")
+        d.send(action="debug_qml_type", window_id="@dialog", object="input", text="Focus", replace=True)
+        d.invoke("@dialog", "btn:ok")
+        check(wait_for(lambda: d.qget("@taskbar", "act:3", "text") == "Focus", 6), "OK adds the activity with the typed name")
+        check(wait_for(lambda: d.qget("@dialog", "title", "text") is None, 4), "the question closes")
+
+        d.invoke("@taskbar", "act:1", method="rightClick")
+        check(wait_for(lambda: d.qget("@dialog", "input", "text") == "Home", 6), "right click on an activity asks a new name, the old one filled in")
+        d.send(action="debug_qml_key", window_id="@dialog", object="input", key="escape")
+        check(wait_for(lambda: d.qget("@dialog", "title", "text") is None, 4), "Escape cancels the question")
+        check(d.qget("@taskbar", "act:1", "text") == "Home", "a cancelled rename changes nothing")
+
+        # Log out asks in a Studio message box too
+        d.invoke("@taskbar", "brand")
+        pal = wait_for(lambda: d.by_id("palette"), 6)
+        if pal:
+            d.send(action="debug_qml_type", client_id=pal["client_id"], window_id="palette", target_id="ui", object="query", text="log out", replace=True)
+            time.sleep(0.4)
+            d.send(action="debug_qml_key", client_id=pal["client_id"], window_id="palette", target_id="ui", object="query", key="return")
+        check(wait_for(lambda: d.qget("@dialog", "title", "text") == "Log out", 6), "Log out asks for confirmation in Studio's message box")
+        check(d.qget("@dialog", "input", "visible") is False and d.qget("@dialog", "btn:yes", "objectName") == "btn:yes",
+              "the message box has Yes and No and no text field")
+        d.invoke("@dialog", "btn:no")
+        check(wait_for(lambda: d.qget("@dialog", "title", "text") is None, 4), "No closes the message box")
+        time.sleep(1)
+        check(d.qget("@taskbar", "brand", "visible") is True and proc.poll() is None, "and Studio keeps running")
 
         # Studio's own window frames
         if shutil.which("xterm"):
