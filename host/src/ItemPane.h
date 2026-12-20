@@ -19,8 +19,8 @@ class QLineEdit;
 class QScrollBar;
 class QTimer;
 
-/// Näyttää yhden säiliön (tai työpöydän) sisällön ikoneina. Ikonit voivat olla kiinteässä paikassa
-/// tai automaattisessa asettelussa. Raahaus ja pudotus: protocol.md luku 7.4.
+/// Shows the contents of one container (or the desktop) as icons. The icons can be at a fixed position
+/// or in automatic layout. Drag and drop: protocol.md chapter 7.4.
 class ItemPane : public QWidget {
     Q_OBJECT
 public:
@@ -33,56 +33,56 @@ public:
     ObjectDesktop* objects() const { return desktop_; }
 
     void setDropState(DropState state);
-    // --- valinta (useita oliota: Ctrl/Shift+klikkaus, raahaus tyhjästä kohdasta, Ctrl+A) ---
-    void select(const QString& key);              // vain tämä
+    // --- selection (several objects: Ctrl/Shift+click, dragging from an empty spot, Ctrl+A) ---
+    void select(const QString& key);              // only this one
     void toggleSelect(const QString& key);
     void clearSelection();
     void selectAll();
     void setSelection(const QStringList& keys);
     void selectInRect(const QRect& rect, bool additive);
     bool isSelected(const QString& key) const { return selection_.contains(key); }
-    /// Valitut avaimet paneelin järjestyksessä.
+    /// The selected keys in the pane's order.
     QStringList selection() const;
-    /// Kelpaavatko kaikki valitut (ja `primary`) kohteelle.
+    /// Whether all the selected ones (and `primary`) are acceptable to the target.
     bool selectionAccepted(const QString& targetKey, const QString& primary) const;
-    /// Pudottaa valinnan (tai vain `primary`, jos se ei kuulu valintaan) kohteeseen; `pos` on ensisijaisen olion paikka kohteessa.
+    /// Drops the selection (or only `primary` if it is not in the selection) into the target; `pos` is the primary object's position in the target.
     void dropSelection(const QString& primary, const QString& targetKey, const QPoint& pos, bool copy);
     void setDragActive(bool active);
     bool dragActive() const { return dragActive_; }
     void deleteSelection(const QString& fallback);
     void openSelection(const QString& fallback);
-    /// Nimen muokkaus ikonin kohdalla: Enter ja kohdistuksen poistuminen vahvistavat, Esc peruu. Muokkain on moduulin QML (rename.qml) tai varalla QLineEdit; palauttaa muokkaimen (testaus).
+    /// Renaming at the icon: Enter and losing the focus confirm, Esc cancels. The editor is the module's QML (rename.qml) or a QLineEdit as a fallback; returns the editor (testing).
     QWidget* beginRename(const QString& key);
-    /// Testaus: nimen muokkaus QML-näkymänä (null, jos muokkain on QLineEdit tai ei ole).
+    /// Testing: the name editor as a QML view (null if the editor is a QLineEdit or there is none).
     QmlView* renameView() const;
-    /// Avain, jonka nimeä muokataan parhaillaan (tyhjä, jos ei mitään).
+    /// The key whose name is being edited right now (empty if none).
     QString renamingKey() const;
-    /// Moduulin QML (target iconpane) piirtää ikonit, valinnan, valintakehyksen ja pudotuskorostuksen; ikonien widgetit ovat silloin läpinäkyvä syötekerros.
+    /// The module's QML (target iconpane) draws the icons, the selection, the selection band and the drop highlight; the icons' widgets are then a transparent input layer.
     bool qmlActive() const { return qml_ != nullptr; }
     QmlView* paneView() const { return qml_; }
-    /// Ottaa QML:n käyttöön tai pois (ObjectDesktop kutsuu, kun moduuli lähettää tai poistaa sen).
+    /// Turns the QML on or off (ObjectDesktop calls this when the module sends or removes it).
     void applyQml();
     void scheduleQml();
-    /// Tiedosto putoamassa ikonin päälle (korostus).
+    /// A file is about to drop on an icon (highlight).
     void setFileHover(const QString& key, bool on);
-    /// Näppäimistöliikkuminen: nuolet (Shift laajentaa), Home/End ja kirjoitus (valitsee nimen alun mukaan). Vierittää kohteen näkyviin.
+    /// Keyboard navigation: arrows (Shift extends), Home/End and typing (selects by the start of the name). Scrolls the target into view.
     void moveCursor(int dx, int dy, bool extend);
     void cursorToEnd(bool last, bool extend);
     void typeSelect(const QString& text);
-    /// Testaus: vierityspalkin osoitin päällä / painettu -tila (QML piirtää korostukset niiden mukaan).
+    /// Testing: the scroll bar's hover / pressed state (the QML draws the highlights by them).
     void debugScrollbar(bool hover, bool pressed);
-    /// Testaus: ikonin widget.
+    /// Testing: the icon's widget.
     QWidget* debugIcon(const QString& key) const;
 
-    /// Sisältö muuttui: asettelu lasketaan uudelleen hetken päästä (muutokset yhdistetään, joten tuhansien olioiden lisäys on nopea).
+    /// The content changed: the layout is computed again in a moment (changes are merged, so adding thousands of objects is fast).
     void rebuild();
 
-    // --- virtualisointi: vain näkyvillä olevat ikonit ovat widgettejä; paneeli vierittyy pystysuunnassa ---
+    // --- virtualization: only the visible icons are widgets; the pane scrolls vertically ---
     int scrollY() const { return scrollY_; }
     void scrollTo(int y);
-    /// Paneelin koordinaatit (näkyvä alue) -> asettelun koordinaatit (vieritys huomioiden): pudotus- ja luontipaikat.
+    /// Pane coordinates (the visible area) -> layout coordinates (with scrolling): drop and creation positions.
     QPoint toLogical(const QPoint& p) const { return p + QPoint(0, scrollY_); }
-    /// Vierittää olion näkyviin ja palauttaa sen ikonin (testaus ja nimeäminen).
+    /// Scrolls the object into view and returns its icon (testing and renaming).
     QWidget* ensureVisible(const QString& key);
     int totalItems() const { return int(slots_.size()); }
     int visibleIcons() const { return int(icons_.size()); }
@@ -105,7 +105,7 @@ protected:
 private:
     struct Slot {
         QString key;
-        QPoint pos;   // ikonin solun vasen yläkulma asettelun koordinaateissa
+        QPoint pos;   // the top-left corner of the icon's cell in layout coordinates
     };
     void flushLayout();
     void doLayout();
@@ -120,7 +120,7 @@ private:
     bool onDark_;
     QSet<QString> selection_;
     bool dragActive_ = false;
-    // Valintakehys (raahaus tyhjästä kohdasta)
+    // The selection band (dragging from an empty spot)
     bool bandPressed_ = false;
     bool bandActive_ = false;
     bool bandAdditive_ = false;
@@ -129,11 +129,11 @@ private:
     QSet<QString> bandBase_;
     QPointer<QWidget> renameEdit_;
     QString renameKey_;
-    QTimer* longPress_ = nullptr;   // pitkä painallus tyhjässä kohdassa = oikea painike
+    QTimer* longPress_ = nullptr;   // a long press on an empty spot = right click
     DropState dropState_ = DropState::None;
-    QHash<QString, IconWidget*> icons_;   // vain näkyvät ikonit
-    QList<IconWidget*> pool_;             // kierrätettävät ikonit
-    QVector<Slot> slots_;                 // kaikki oliot asetteluineen (ei widgettejä)
+    QHash<QString, IconWidget*> icons_;   // only the visible icons
+    QList<IconWidget*> pool_;             // recyclable icons
+    QVector<Slot> slots_;                 // all objects with their layout (no widgets)
     QHash<QString, int> slotIndex_;
     int scrollY_ = 0;
     int contentHeight_ = 0;
@@ -142,7 +142,7 @@ private:
     QmlView* qml_ = nullptr;
     QTimer* qmlTimer_ = nullptr;
     QString fileHoverKey_;
-    QString cursorKey_, anchorKey_;   // näppäimistön kohdistus ja valinnan alku (Shift-laajennus)
+    QString cursorKey_, anchorKey_;   // the keyboard focus and the start of the selection (Shift extension)
     QString typeBuf_;
     qint64 typeStamp_ = 0;
     void selectRange(const QString& anchor, const QString& cursor);
@@ -153,18 +153,18 @@ private:
     QScrollBar* bar_ = nullptr;   // PaneScrollBar
 };
 
-/// Säiliön ikkunan sisältö: ikonipaneeli ja tilarivi (esim. tilauksen yhteenveto).
+/// The content of a container's window: the icon pane and the status bar (e.g. an order's summary).
 class ContainerView : public QWidget {
     Q_OBJECT
 public:
     ContainerView(ObjectDesktop* desktop, const QString& containerKey, QWidget* parent = nullptr);
-    /// Testaus: tilarivin QML-näkymä (null, jos varavaihtoehto).
+    /// Testing: the status bar's QML view (null if the fallback).
     QmlView* statusView() const { return statusView_; }
 
 private:
     void refreshStatus();
     void applyStatusQml();
-    QmlView* statusView_ = nullptr;   // moduulin tilarivi-QML (target statusbar); QLabel varalla
+    QmlView* statusView_ = nullptr;   // the module's status bar QML (target statusbar); a QLabel as a fallback
     QString statusSource_;
 
     ObjectDesktop* desktop_;

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Ikkunan valikon käskyt muiden ohjelmien (X11) ikkunoille (protokolla 14): task_menu_request antaa xid:n ja työtilan, to_workspace ja sticky siirtävät
-ikkunan työtilaan, above pitää ikkunan päällimmäisenä (myös ohjelman oma _NET_WM_STATE_ABOVE-pyyntö), close sulkee ja kill katkaisee ohjelman (jumittunut
-ohjelma lopetetaan SIGKILL:lla). Xephyr-näytöllä (pysyvä :77).
+"""Window menu commands for other programs' (X11) windows (protocol 14): task_menu_request gives the xid and the workspace, to_workspace and sticky move
+the window to a workspace, above keeps the window on top (also the program's own _NET_WM_STATE_ABOVE request), close closes and kill cuts the program off (a hung
+program is ended with SIGKILL). On a Xephyr display (the persistent :77).
 
-Käyttö (projektin juuresta):  python3 host/tests/test_taskmenu_x11.py
+Usage (from the project's root):  python3 host/tests/test_taskmenu_x11.py
 """
 import os
 import shutil
@@ -21,7 +21,7 @@ R = Results()
 check = R.check
 TOOLS = ["Xephyr", "xterm", "xdotool", "wmctrl", "xprop"]
 
-# Jumittunut ohjelma: avaa ikkunan, kertoo pid:nsä ja koneensa, eikä koskaan lue X-yhteyttään (XKillClient ei siis lopeta sitä)
+# A hung program: opens a window, tells its pid and machine, and never reads its X connection (so XKillClient does not end it)
 STUBBORN = r'''
 import os, socket, struct, sys, time
 import xcffib, xcffib.xproto as xp
@@ -30,13 +30,13 @@ setup = conn.get_setup(); root = setup.roots[0].root
 def atom(n): return conn.core.InternAtom(False, len(n), n).reply().atom
 win = conn.generate_id()
 conn.core.CreateWindow(setup.roots[0].root_depth, win, root, 0, 0, 200, 120, 0, xp.WindowClass.InputOutput, setup.roots[0].root_visual, xp.CW.BackPixel, [0x884422])
-t = b"jumittunut"
+t = b"hung"
 conn.core.ChangeProperty(xp.PropMode.Replace, win, atom("_NET_WM_NAME"), atom("UTF8_STRING"), 8, len(t), t)
 conn.core.ChangeProperty(xp.PropMode.Replace, win, atom("_NET_WM_PID"), 6, 32, 1, struct.pack("I", os.getpid()))
 h = socket.gethostname().encode()
 conn.core.ChangeProperty(xp.PropMode.Replace, win, 36, 31, 8, len(h), h)   # WM_CLIENT_MACHINE
 conn.core.MapWindow(win); conn.flush()
-print("valmis", flush=True)
+print("ready", flush=True)
 while True:
     time.sleep(0.2)
 '''
@@ -50,7 +50,7 @@ def main():
     except ImportError:
         missing.append("python3-xcffib")
     if missing or not os.path.exists(HOST):
-        print("OHITETAAN (puuttuu: " + ", ".join(missing or [HOST]) + ")")
+        print("SKIPPED (missing: " + ", ".join(missing or [HOST]) + ")")
         return 0
     s = Session()
     tmp = tempfile.mkdtemp(prefix="pkk")
@@ -72,16 +72,16 @@ def main():
         def stack_pos(xid):
             return list(conn.core.QueryTree(root).reply().children).index(top_of(xid))
 
-        a = xterm(s, "ikkuna-a")
-        b = xterm(s, "ikkuna-b")
-        wa = wait_for(lambda: s.win("ikkuna-a"))
-        wb = wait_for(lambda: s.win("ikkuna-b"))
-        check(wa is not None and wb is not None, "kaksi ohjelman ikkunaa ilmestyy")
+        a = xterm(s, "window-a")
+        b = xterm(s, "window-b")
+        wa = wait_for(lambda: s.win("window-a"))
+        wb = wait_for(lambda: s.win("window-b"))
+        check(wa is not None and wb is not None, "two program windows appear")
         if not (wa and wb):
             return R.summary()
 
         def request(title):
-            """Tehtäväpalkin rivien järjestys on ikkunoiden kartoitusjärjestys (ei määrätty): etsitään rivi otsikolla."""
+            """The order of the taskbar's rows is the windows' mapping order (not fixed): the row is looked up by title."""
             for row in range(6):
                 c.send({"action": "debug_task_menu", "row": row})
                 e = c.expect("task_menu_request", 2)
@@ -89,70 +89,70 @@ def main():
                     return e
             return None
 
-        ea = request("ikkuna-a")
-        eb = request("ikkuna-b")
+        ea = request("window-a")
+        eb = request("window-b")
         check(ea and ea["owner"] == "x11" and ea["xid"] == wa["xid"] and ea["workspace"] == 0 and ea["above"] is False and ea["sticky"] is False,
-              "pyynnössä on xid, työtila, above ja sticky", ea)
+              "the request has the xid, workspace, above and sticky", ea)
         ta, tb = ea["task_id"], eb["task_id"]
 
-        # --- työtila ja kaikki työtilat ---
+        # --- workspace and all workspaces ---
         c.send({"action": "task_command", "task_id": ta, "command": "to_workspace", "workspace": 1})
-        check(wait_for(lambda: (s.win("ikkuna-a") or {}).get("workspace") == 1), "to_workspace siirtää ikkunan työtilaan 2")
+        check(wait_for(lambda: (s.win("window-a") or {}).get("workspace") == 1), "to_workspace moves the window to workspace 2")
         c.send({"action": "task_command", "task_id": ta, "command": "to_workspace", "workspace": 9})
-        check((c.expect("error", 1) or {}).get("code") == "bad_command", "virheellinen työtila -> bad_command")
+        check((c.expect("error", 1) or {}).get("code") == "bad_command", "an invalid workspace -> bad_command")
         c.send({"action": "task_command", "task_id": ta, "command": "sticky"})
-        check(wait_for(lambda: (s.win("ikkuna-a") or {}).get("workspace") == -1), "sticky asettaa ikkunan kaikkiin työtiloihin")
+        check(wait_for(lambda: (s.win("window-a") or {}).get("workspace") == -1), "sticky puts the window on all workspaces")
         c.send({"action": "task_command", "task_id": ta, "command": "sticky"})
-        check(wait_for(lambda: (s.win("ikkuna-a") or {}).get("workspace") == 0), "sticky uudelleen palauttaa ikkunan nykyiseen työtilaan")
+        check(wait_for(lambda: (s.win("window-a") or {}).get("workspace") == 0), "sticky again returns the window to the current workspace")
 
-        # --- aina päällimmäisenä ---
+        # --- always on top ---
         s.c.send({"action": "wm_activate", "xid": wa["xid"]})
         time.sleep(0.3)
         c.send({"action": "task_command", "task_id": ta, "command": "above", "on": True})
-        check(wait_for(lambda: (s.win("ikkuna-a") or {}).get("above") is True), "wm_window-tiedoissa above = true")
-        check("_NET_WM_STATE_ABOVE" in s.x("xprop", "-id", str(wa["xid"]), "_NET_WM_STATE"), "ohjelman _NET_WM_STATE sisältää ABOVE:n")
+        check(wait_for(lambda: (s.win("window-a") or {}).get("above") is True), "above = true in the wm_window data")
+        check("_NET_WM_STATE_ABOVE" in s.x("xprop", "-id", str(wa["xid"]), "_NET_WM_STATE"), "the program's _NET_WM_STATE contains ABOVE")
         s.c.send({"action": "wm_activate", "xid": wb["xid"]})
         time.sleep(0.4)
-        check(stack_pos(wa["xid"]) > stack_pos(wb["xid"]), "aktivoitu tavallinen ikkuna jää päällimmäisen alle", (stack_pos(wa["xid"]), stack_pos(wb["xid"])))
+        check(stack_pos(wa["xid"]) > stack_pos(wb["xid"]), "an activated ordinary window stays below the topmost one", (stack_pos(wa["xid"]), stack_pos(wb["xid"])))
         c.send({"action": "task_command", "task_id": ta, "command": "above", "on": False})
-        check(wait_for(lambda: (s.win("ikkuna-a") or {}).get("above") is False), "above pois")
-        check("_NET_WM_STATE_ABOVE" not in s.x("xprop", "-id", str(wa["xid"]), "_NET_WM_STATE"), "ABOVE poistuu ohjelman _NET_WM_STATE:sta")
+        check(wait_for(lambda: (s.win("window-a") or {}).get("above") is False), "above off")
+        check("_NET_WM_STATE_ABOVE" not in s.x("xprop", "-id", str(wa["xid"]), "_NET_WM_STATE"), "ABOVE goes away from the program's _NET_WM_STATE")
         s.c.send({"action": "wm_activate", "xid": wb["xid"]})
         time.sleep(0.3)
         s.c.send({"action": "wm_activate", "xid": wa["xid"]})
         time.sleep(0.3)
         s.c.send({"action": "wm_activate", "xid": wb["xid"]})
         time.sleep(0.4)
-        check(stack_pos(wb["xid"]) > stack_pos(wa["xid"]), "ilman above-tilaa viimeksi aktivoitu on päällimmäinen")
-        # ohjelman oma pyyntö (wmctrl lähettää _NET_WM_STATE-viestin kuten esim. mediasoitin)
+        check(stack_pos(wb["xid"]) > stack_pos(wa["xid"]), "without the above state the last activated one is topmost")
+        # the program's own request (wmctrl sends a _NET_WM_STATE message as e.g. a media player does)
         s.x("wmctrl", "-i", "-r", hex(wa["xid"]), "-b", "add,above")
-        check(wait_for(lambda: (s.win("ikkuna-a") or {}).get("above") is True), "ohjelman _NET_WM_STATE_ABOVE-pyyntö asettaa tilan")
+        check(wait_for(lambda: (s.win("window-a") or {}).get("above") is True), "the program's _NET_WM_STATE_ABOVE request sets the state")
         s.x("wmctrl", "-i", "-r", hex(wa["xid"]), "-b", "remove,above")
-        check(wait_for(lambda: (s.win("ikkuna-a") or {}).get("above") is False), "remove,above poistaa tilan")
+        check(wait_for(lambda: (s.win("window-a") or {}).get("above") is False), "remove,above removes the state")
 
-        # --- sulkeminen ---
+        # --- closing ---
         c.send({"action": "task_command", "task_id": ta, "command": "close"})
-        check(wait_for(lambda: s.win("ikkuna-a") is None), "close sulkee ohjelman ikkunan kohteliaasti")
-        check(wait_for(lambda: a.poll() is not None, 4), "ohjelma päättyi")
+        check(wait_for(lambda: s.win("window-a") is None), "close closes the program's window politely")
+        check(wait_for(lambda: a.poll() is not None, 4), "the program ended")
 
-        # --- pakotettu sulkeminen ---
+        # --- forced close ---
         c.send({"action": "task_command", "task_id": tb, "command": "kill"})
-        check(wait_for(lambda: s.win("ikkuna-b") is None), "kill poistaa ikkunan")
-        check(wait_for(lambda: b.poll() is not None, 4), "kill katkaisee ohjelman yhteyden ja ohjelma päättyy")
+        check(wait_for(lambda: s.win("window-b") is None), "kill removes the window")
+        check(wait_for(lambda: b.poll() is not None, 4), "kill cuts the program's connection and the program ends")
 
         script = os.path.join(tmp, "stubborn.py")
         with open(script, "w") as f:
             f.write(STUBBORN)
         p = subprocess.Popen([sys.executable, script], env=s.env, stdout=subprocess.PIPE)
         s.procs.append(p)
-        check(p.stdout.readline().strip() == b"valmis", "jumittunut koeohjelma käynnistyi")
-        w = wait_for(lambda: s.win("jumittunut"))
-        check(w is not None, "jumittuneen ohjelman ikkuna ilmestyy")
+        check(p.stdout.readline().strip() == b"ready", "the hung test program started")
+        w = wait_for(lambda: s.win("hung"))
+        check(w is not None, "the hung program's window appears")
         if w:
-            e = request("jumittunut")
+            e = request("hung")
             c.send({"action": "task_command", "task_id": e["task_id"], "command": "kill"})
-            check(wait_for(lambda: s.win("jumittunut") is None), "kill poistaa jumittuneen ikkunan")
-            check(wait_for(lambda: p.poll() is not None, 6) and p.returncode == -9, "yhteyden katkaisu ei riitä: prosessi lopetetaan SIGKILL:lla", p.returncode)
+            check(wait_for(lambda: s.win("hung") is None), "kill removes the hung window")
+            check(wait_for(lambda: p.poll() is not None, 6) and p.returncode == -9, "cutting the connection is not enough: the process is ended with SIGKILL", p.returncode)
     finally:
         s.close()
         shutil.rmtree(tmp, ignore_errors=True)

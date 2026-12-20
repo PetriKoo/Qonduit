@@ -13,16 +13,16 @@ import qonduit.client.HostWindow;
 import qonduit.client.Ui;
 
 /**
- * PKDesktopin oliotyöpöytä Javalla isännän päällä: ryhmä + henkilö (kysyy roolin) sekä tilaus + tuote
- * (kysyy määrän ja laskee yhteenvedon). Isäntä piirtää ikonit ja hoitaa raahauksen; tämä moduuli omistaa
- * tiedot ja säännöt. Tiedot ovat vain muistissa (tallennus kuuluisi moduulille).
- * Suorita isännän ollessa käynnissä: {@code java -cp dist/PKDesktop.jar pkdesktop.demo.ObjectDesktopDemo}
+ * PKDesktop's object desktop in Java on top of the host: a group + a person (asks for the role) and an order + a product
+ * (asks for the quantity and computes the summary). The host draws the icons and handles dragging; this module owns
+ * the data and the rules. The data is only in memory (saving would belong to the module).
+ * Run while the host is running: {@code java -cp dist/PKDesktop.jar pkdesktop.demo.ObjectDesktopDemo}
  *
  * @author petri
  */
 public class ObjectDesktopDemo {
 
-    /** Moduulin oma tietomalli. */
+    /** The module's own data model. */
     private static final class Node {
         final String id;
         final String type;
@@ -51,28 +51,28 @@ public class ObjectDesktopDemo {
     }
 
     public static void main(String[] args) throws IOException {
-        try (HostClient host = HostClient.connect( "Oliotyöpöytä" )) {
+        try (HostClient host = HostClient.connect( "Object desktop" )) {
             ObjectDesktopDemo app = new ObjectDesktopDemo( host );
             app.start();
             host.run();
         }
     }
 
-    // --- käynnistys ---
+    // --- startup ---
 
     private void start() {
-        desk.type( "henkilö" ).icon( "user.png" ).creatable().define();
-        desk.type( "ryhmä" ).icon( "group.png" ).container().accepts( "henkilö" ).creatable().define();
-        desk.type( "tuote" ).icon( "subprogram.png" ).creatable().define();
-        desk.type( "tilaus" ).icon( "group.png" ).container().accepts( "tuote" ).creatable().define();
+        desk.type( "person" ).icon( "user.png" ).creatable().define();
+        desk.type( "group" ).icon( "group.png" ).container().accepts( "person" ).creatable().define();
+        desk.type( "product" ).icon( "subprogram.png" ).creatable().define();
+        desk.type( "order" ).icon( "group.png" ).container().accepts( "product" ).creatable().define();
 
-        Node users = create( "ryhmä", "users", DesktopApi.DESKTOP, null, null );
-        Node petri = create( "henkilö", "Petri", DesktopApi.DESKTOP, null, null );
-        create( "henkilö", "Matti", users.id, null, null );
-        create( "tilaus", "Tilaus 1", DesktopApi.DESKTOP, null, null );
-        create( "tuote", "Kahvi", DesktopApi.DESKTOP, null, null ).props.put( "Hinta", "4,50" );
-        create( "tuote", "Tee", DesktopApi.DESKTOP, null, null ).props.put( "Hinta", "3,20" );
-        petri.props.put( "Sähköposti", "petri@example.com" );
+        Node users = create( "group", "users", DesktopApi.DESKTOP, null, null );
+        Node petri = create( "person", "Petri", DesktopApi.DESKTOP, null, null );
+        create( "person", "Matt", users.id, null, null );
+        create( "order", "Order 1", DesktopApi.DESKTOP, null, null );
+        create( "product", "Coffee", DesktopApi.DESKTOP, null, null ).props.put( "Price", "4.50" );
+        create( "product", "Tea", DesktopApi.DESKTOP, null, null ).props.put( "Price", "3.20" );
+        petri.props.put( "Email", "petri@example.com" );
         refreshAll();
 
         desk.onOpen( this::openDetails );
@@ -84,16 +84,16 @@ public class ObjectDesktopDemo {
         } );
     }
 
-    // --- tietomalli ---
+    // --- data model ---
 
-    /** Luo olion sekä muistiin että isäntään. */
+    /** Creates the object both in memory and in the host. */
     private Node create(String type, String name, String parent, Integer x, Integer y) {
         Node n = new Node( "n" + counter++, type, name, parent );
         n.x = x;
         n.y = y;
         switch (type) {
-            case "henkilö" -> { n.props.put( "Sähköposti", "" ); n.props.put( "Rooli", "" ); }
-            case "tuote" -> { n.props.put( "Hinta", "0" ); n.props.put( "Määrä", "1" ); }
+            case "person" -> { n.props.put( "Email", "" ); n.props.put( "Role", "" ); }
+            case "product" -> { n.props.put( "Price", "0" ); n.props.put( "Quantity", "1" ); }
             default -> { }
         }
         nodes.put( n.id, n );
@@ -101,15 +101,15 @@ public class ObjectDesktopDemo {
         return n;
     }
 
-    private boolean isContainer(Node n) { return n.type.equals( "ryhmä" ) || n.type.equals( "tilaus" ); }
+    private boolean isContainer(Node n) { return n.type.equals( "group" ) || n.type.equals( "order" ); }
 
     private boolean accepts(String targetId, Node item) {
         if (targetId.equals( DesktopApi.DESKTOP )) return true;
         Node target = nodes.get( targetId );
         if (target == null) return false;
         return switch (target.type) {
-            case "ryhmä" -> item.type.equals( "henkilö" );
-            case "tilaus" -> item.type.equals( "tuote" );
+            case "group" -> item.type.equals( "person" );
+            case "order" -> item.type.equals( "product" );
             default -> false;
         };
     }
@@ -124,75 +124,75 @@ public class ObjectDesktopDemo {
         for (Node n : nodes.values()) if (isContainer( n )) refreshStatus( n.id );
     }
 
-    /** Säiliön tilarivi: ryhmän jäsenmäärä tai tilauksen yhteenveto (hinta kertaa määrä). */
+    /** The container's status line: the group's member count or the order's summary (price times quantity). */
     private void refreshStatus(String id) {
         Node n = nodes.get( id );
         if (n == null || !isContainer( n )) return;
         List<Node> kids = childrenOf( id );
-        if (n.type.equals( "ryhmä" )) {
-            desk.status( id, "Jäseniä: " + kids.size() );
+        if (n.type.equals( "group" )) {
+            desk.status( id, "Members: " + kids.size() );
             return;
         }
         BigDecimal total = BigDecimal.ZERO;
         BigDecimal qtySum = BigDecimal.ZERO;
         int incomplete = 0;
         for (Node k : kids) {
-            BigDecimal price = Numbers.parse( k.props.get( "Hinta" ) );
-            String qtyText = k.props.getOrDefault( "Määrä", "" );
-            BigDecimal qty = qtyText.isBlank() ? BigDecimal.ONE : Numbers.parse( qtyText );   // tyhjä määrä = 1
+            BigDecimal price = Numbers.parse( k.props.get( "Price" ) );
+            String qtyText = k.props.getOrDefault( "Quantity", "" );
+            BigDecimal qty = qtyText.isBlank() ? BigDecimal.ONE : Numbers.parse( qtyText );   // an empty quantity = 1
             if (price == null || qty == null) { incomplete++; continue; }
             qtySum = qtySum.add( qty );
             total = total.add( price.multiply( qty ) );
         }
-        String text = "Tuotteita: " + Numbers.formatNumber( qtySum ) + "   Yhteensä: " + Numbers.formatMoney( total ) + " €";
-        if (incomplete > 0) text += " (" + incomplete + " riviltä puuttuu hinta tai määrä)";
+        String text = "Products: " + Numbers.formatNumber( qtySum ) + "   Total: " + Numbers.formatMoney( total ) + " €";
+        if (incomplete > 0) text += " (" + incomplete + " rows lack a price or a quantity)";
         desk.status( id, text );
     }
 
-    // --- pudotus ---
+    // --- dropping ---
 
     private void handleDrop(DesktopApi.Drop drop) {
         Node item = nodes.get( drop.itemId() );
-        if (item == null || !accepts( drop.targetId(), item )) {   // moduuli tarkistaa säännöt myös itse
+        if (item == null || !accepts( drop.targetId(), item )) {   // the module checks the rules itself too
             drop.reject();
             return;
         }
         boolean changesContainer = !drop.targetId().equals( item.parent ) || drop.copy();
         Node target = nodes.get( drop.targetId() );
-        if (changesContainer && target != null && target.type.equals( "tilaus" )) {
+        if (changesContainer && target != null && target.type.equals( "order" )) {
             askQuantity( drop, item, target );
-        } else if (changesContainer && target != null && target.type.equals( "ryhmä" )) {
+        } else if (changesContainer && target != null && target.type.equals( "group" )) {
             askRole( drop, item, target );
         } else {
             apply( drop, item );
         }
     }
 
-    // Tilaukseen pudotettaessa kysytään määrä (positiivinen luku); peruutus peruu pudotuksen
+    // When dropping on an order the quantity is asked (a positive number); cancelling cancels the drop
     private void askQuantity(DesktopApi.Drop drop, Node item, Node order) {
-        String initial = item.props.getOrDefault( "Määrä", "1" );
-        host.prompt( "Määrä", "Montako \"" + item.name + "\" lisätään tilaukseen \"" + order.name + "\"?", initial, answer -> {
+        String initial = item.props.getOrDefault( "Quantity", "1" );
+        host.prompt( "Quantity", "How many \"" + item.name + "\" are added to the order \"" + order.name + "\"?", initial, answer -> {
             if (answer == null) { drop.reject(); return; }
             BigDecimal qty = Numbers.parse( answer );
             if (qty == null || qty.signum() <= 0) {
-                askQuantity( drop, item, order );   // virheellinen: kysytään uudelleen
+                askQuantity( drop, item, order );   // invalid: asked again
                 return;
             }
-            apply( drop, item, "Määrä", answer.trim() );
+            apply( drop, item, "Quantity", answer.trim() );
         } );
     }
 
-    // Ryhmään pudotettaessa kysytään rooli (saa jäädä tyhjäksi)
+    // When dropping on a group the role is asked (may stay empty)
     private void askRole(DesktopApi.Drop drop, Node item, Node group) {
-        host.prompt( "Rooli", "Mikä on \"" + item.name + "\" rooli ryhmässä \"" + group.name + "\"?", item.props.getOrDefault( "Rooli", "" ), answer -> {
+        host.prompt( "Role", "What is the role of \"" + item.name + "\" in the group \"" + group.name + "\"?", item.props.getOrDefault( "Role", "" ), answer -> {
             if (answer == null) { drop.reject(); return; }
-            apply( drop, item, "Rooli", answer.trim() );
+            apply( drop, item, "Role", answer.trim() );
         } );
     }
 
     private void apply(DesktopApi.Drop drop, Node item) { apply( drop, item, null, null ); }
 
-    // Siirto tai kopio (Ctrl); tilanmuutokset lähetetään ennen drop_result-vastausta
+    // A move or a copy (Ctrl); the state changes are sent before the drop_result answer
     private void apply(DesktopApi.Drop drop, Node item, String prop, String value) {
         String oldParent = item.parent;
         String target = drop.targetId();
@@ -211,7 +211,7 @@ public class ObjectDesktopDemo {
         refreshStatus( target );
     }
 
-    // Syväkopio: myös säiliön sisältö kopioidaan (SPEC.md 2.3)
+    // A deep copy: the container's contents are copied too (SPEC.md 2.3)
     private Node copyTree(Node src, String parent, Integer x, Integer y) {
         Node copy = create( src.type, src.name, parent, x, y );
         copy.props.clear();
@@ -221,12 +221,12 @@ public class ObjectDesktopDemo {
         return copy;
     }
 
-    // --- poisto ja tiedot ---
+    // --- deletion and details ---
 
     private void handleDelete(String id) {
         Node n = nodes.get( id );
         if (n == null) return;
-        host.messageBox( "Poista", "Poistetaanko \"" + n.name + "\"?", "question", List.of( "yes", "no" ), button -> {
+        host.messageBox( "Delete", "Delete \"" + n.name + "\"?", "question", List.of( "yes", "no" ), button -> {
             if (!button.equals( "yes" )) return;
             removeTree( n );
             desk.remove( id );
@@ -239,7 +239,7 @@ public class ObjectDesktopDemo {
         nodes.remove( n.id );
     }
 
-    // Ei-säiliön kaksoisklikkaus: kenttälomake isännän ikkunana
+    // A non-container's double click: the field form as a host window
     private void openDetails(String id) {
         Node n = nodes.get( id );
         if (n == null) return;
@@ -249,7 +249,7 @@ public class ObjectDesktopDemo {
             w.add( Ui.textInput( e.getKey() ).text( e.getValue() ) );
         }
         w.add( Ui.spacer() );
-        w.add( Ui.button( "save", "Tallenna" ) );
+        w.add( Ui.button( "save", "Save" ) );
         w.onClick( "save", e -> {
             for (String key : n.props.keySet()) n.props.put( key, e.text( key ) );
             refreshStatus( n.parent );

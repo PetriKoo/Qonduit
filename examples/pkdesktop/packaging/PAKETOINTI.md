@@ -1,5 +1,7 @@
 # Paketointi – selvitys ja päätökset
 
+*In English: [PACKAGING.md](PACKAGING.md)*
+
 Tavoite: PKDesktop pitää voida viedä toiselle koneelle ja käynnistää siellä ilman rakennusympäristöä. Osat:
 Java-jar (`PKDesktop.jar`), C++/Qt-isäntä (`qonduit-host`) ja kielestä riippumaton määrittely (`spec/`).
 

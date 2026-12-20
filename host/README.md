@@ -1,322 +1,379 @@
-# Qonduit-isäntä – C++/Qt-työpöytäisäntä moduuleille
+# Qonduit host – a C++/Qt desktop host for modules
 
-Qonduit on "tyhmä" työpöytä: se piirtää kokoruudun, taustakuvan, tehtäväpalkin ja ikkunat Qt:lla, mutta ei
-sisällä liiketoimintalogiikkaa. **Ohjelmat (moduulit) voi kirjoittaa millä tahansa kielellä**; esimerkit ovat Javaa, ja
-ne puhuvat isännälle Unix-socketin kautta. Protokolla: [`protocol.md`](../protocol.md).
+*Suomeksi: [README.fi.md](README.fi.md)*
+
+Qonduit is a "dumb" desktop: it draws the full screen, the wallpaper, the taskbar and the windows with Qt, but contains
+no business logic. **Programs (modules) can be written in any language**; the examples are Java and Python, and they
+talk to the host over a Unix socket. Protocol: [`protocol.md`](../protocol.md).
 
 ```
- Java-moduuli ──┐                     ┌── ikkunat, tehtäväpalkki, kello
- Java-moduuli ──┼── Unix-socket ──────┤   (C++ / Qt 6, qonduit-host)
- (muu kieli)  ──┘   JSON-rivit        └── suuret taulukot suoraan SQLitestä
+ Java module   ──┐                     ┌── windows, taskbar, clock
+ Python module ──┼── Unix socket ──────┤   (C++ / Qt 6, qonduit-host)
+ (any language)──┘   JSON lines        └── large tables straight from SQLite
 ```
 
-Yhden moduulin kaatuminen sulkee vain sen ikkunat; työpöytä ja muut moduulit jatkavat.
+A crash of one module closes only its windows; the desktop and the other modules carry on.
 
-## Pikakäynnistys: PKDesktop-esimerkki isännän päällä
+## Quick start: the PKDesktop example on top of the host
 
 ```bash
 cd examples/pkdesktop
-ant jar                        # kerran (rakentaa ensin Qonduitin: isäntä ja qonduit.jar)
-java -jar dist/PKDesktop.jar   # isäntä (kokoruutu) + PKDesktop-moduuli yhdellä komennolla
-java -jar dist/PKDesktop.jar --windowed        # tavalliseen ikkunaan
-./start.sh --windowed          # sama kuin yllä, lyhyempi
+ant jar                        # once (builds Qonduit first: the host and qonduit.jar)
+java -jar dist/PKDesktop.jar   # host (full screen) + PKDesktop module with one command
+java -jar dist/PKDesktop.jar --windowed        # in an ordinary window
+./start.sh --windowed          # same as above, shorter
 ```
 
-Käynnistin ([`PKDesktop`](../examples/pkdesktop/src/pkdesktop/PKDesktop.java)) käynnistää isännän ja ajaa moduulin samassa Java-prosessissa;
-kun toinen päättyy, se sammuttaa toisen siististi. Isännän valinnat (`--windowed`, `--no-splash`, `--spec-dir`,
-`--allow-debug`) menevät isännälle, muut moduulille (`--users-dir`, `--file`, `--session`).
+The launcher ([`PKDesktop`](../examples/pkdesktop/src/pkdesktop/PKDesktop.java)) starts the host and runs the module in
+the same Java process; when one ends, it shuts the other down cleanly. Host options (`--windowed`, `--no-splash`,
+`--spec-dir`, `--allow-debug`) go to the host, the rest to the module (`--users-dir`, `--file`, `--session`).
 
-Käynnistyksessä isäntä näyttää logon mustalla taustalla. **Kirjautumisruutu ja tervetuloruutu eivät ole isännän koodia**:
-PKDesktop-moduuli näyttää ne isännän täysruudun näkyminä ([`LoginUi`](../examples/pkdesktop/src/pkdesktop/app/LoginUi.java), protokolla luku 8): **ulkoasu on QML:ää**
-([`spec/qml/login.qml`](../examples/pkdesktop/spec/qml/login.qml) ja `welcome.qml`, luku 13), logiikka Javaa. Tekstit ja ajat ovat tiedostossa
-[`spec/screens.xml`](../examples/pkdesktop/spec/screens.xml), värit ja mitat teemassa (`spec/theme.xml`), Käynnistä-valikko tiedostossa
-`spec/menus.xml`. **Moduuli tarkistaa tunnukset**
-([`UserStore`](../examples/pkdesktop/src/pkdesktop/UserStore.java): PBKDF2-tiivisteet, kirjainkoosta riippumattomat tunnukset) ja lataa
-käyttäjän oman työpöydän `~/.pkdesktop/users/<tunnus>/desktop.xml`.
+At startup the host shows a logo on a black background. **The login screen and the welcome screen are not the host's
+code**: the PKDesktop module shows them as the host's full-screen views
+([`LoginUi`](../examples/pkdesktop/src/pkdesktop/app/LoginUi.java), protocol chapter 8): **the look is QML**
+([`spec/qml/login.qml`](../examples/pkdesktop/spec/qml/login.qml) and `welcome.qml`, chapter 13), the logic Java. The
+texts and timings are in [`spec/screens.xml`](../examples/pkdesktop/spec/screens.xml), colors and sizes in the theme
+(`spec/theme.xml`), the start menu in `spec/menus.xml`. **The module checks the credentials**
+([`UserStore`](../examples/pkdesktop/src/pkdesktop/UserStore.java): PBKDF2 hashes, case-insensitive user names) and
+loads the user's own desktop `~/.pkdesktop/users/<user>/desktop.xml`.
 
-PKDesktop-moduuli ([`PKDesktopModule`](../examples/pkdesktop/src/pkdesktop/app/PKDesktopModule.java)) on **speksimoottori Java-moduulina** (ei omaa käyttöliittymää):
-`spec/types.xml` (tyypit, kentät, hyväksyntä), yhteenvedot, pudotuskysymykset (`<on-drop>`), toiminnot ja tallennus
-(`spec/demo.xml` ensimmäisellä kerralla). Isäntä piirtää ikonit ja ikkunat; moduuli päättää pudotuksista ja
-tallentaa jokaisen muutoksen. Kehitystä ja testejä varten: `--file polku.xml` ohittaa
-kirjautumisen ja käyttää yhtä tiedostoa, `--users-dir kansio` siirtää käyttäjätiedot muualle.
-Aiemmin tallennettu `~/.pkdesktop/host/desktop.xml` siirtyy ainoalle käyttäjälle ensimmäisellä kirjautumisella. Uusi tyyppi lisätään edelleen vain `types.xml`:ään. Kenttälomake aukeaa ei-säiliön kaksoisklikkauksella
-(muutokset tallentuvat heti; kenttien nimenmuutos puuttuu vielä).
+The PKDesktop module ([`PKDesktopModule`](../examples/pkdesktop/src/pkdesktop/app/PKDesktopModule.java)) is **the spec
+engine as a Java module** (no user interface of its own): `spec/types.xml` (types, fields, acceptance), summaries,
+drop questions (`<on-drop>`), actions and storage (`spec/demo.xml` the first time). The host draws the icons and
+windows; the module decides about drops and saves every change. For development and tests: `--file path.xml` skips
+the login and uses one file, `--users-dir dir` moves the user data elsewhere. A previously saved
+`~/.pkdesktop/host/desktop.xml` moves to the only user at the first login. A new type is still added only to
+`types.xml`. The field form opens with a double click on a non-container (changes are saved at once).
 
-## Rakennus ja käynnistys
+## Building and running
 
-Vaatii: Qt 6 (Widgets, Network, Sql + SQLite-ajuri, Qml/Quick/QuickWidgets: `qt6-declarative-dev`), libxcb (`libxcb1-dev`), CMake, Ninja ja g++.
+Requires: Qt 6 (Widgets, Network, Sql + the SQLite driver, Qml/Quick/QuickWidgets: `qt6-declarative-dev`, DBus),
+libxcb (`libxcb1-dev`), CMake, Ninja and g++.
 
 ```bash
 cmake -S host -B host/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build host/build
-host/build/qonduit-host                # kokoruutu; sulku: Käynnistä → Sammuta (tai Alt+F4, tai SIGTERM/Ctrl-C)
-host/build/qonduit-host --windowed     # tavalliseen ikkunaan (kehitys)
+host/build/qonduit-host                # full screen; quit: Start → Shut down (or Alt+F4, or SIGTERM/Ctrl-C)
+host/build/qonduit-host --windowed     # in an ordinary window (development)
 ```
 
-Valinnat: `--windowed`, `--no-splash` (ohita logoruutu), `--no-wm` (ei ikkunanhallintaa), `--spec-dir <kansio>`, `--allow-debug` (vain testit).
+Options: `--windowed`, `--no-splash` (skip the logo screen), `--no-wm` (no window management), `--spec-dir <dir>`,
+`--monitors`, `--no-tray`, `--allow-debug` (tests only).
 
-## Ikkunanhallinta (X11)
+## Window management (X11)
 
-Qonduit toimii myös **X11-ikkunanhallitsijana** ([`WindowManager`](src/WindowManager.cpp)): kun mikään muu hallitsija ei ole käynnissä
-(oma X-istunto, `pkdesktop-session`), muiden ohjelmien (xterm, Firefox...) ikkunat tulevat työpöydän ikkunoiksi: kehys ja otsikko,
-raahaus, koonmuutos, pienennys, tehtäväpalkin painike, kohdistus klikkauksella ja sulkeminen (`WM_DELETE_WINDOW`, tarvittaessa
-`kill`). Toisen hallitsijan ollessa käynnissä (esim. kehitys toisen työpöydän sisällä) Qonduit toimii kuten ennen eikä hallitse muita
-ikkunoita. Wayland-istuntoa ei tueta. Isäntä hoitaa nopeat asiat (kehykset, raahaus, kohdistus); **säännöt ovat Javan päätettävissä**:
-moduuli saa tapahtumat muiden ohjelmien ikkunoista (`host.wm().onWindowAdded(...)`), voi siirtää, suurentaa ja sulkea niitä
-(`moveResize`, `setState`, `close`) ja määrätä säännöillä, miten uudet ikkunat sijoitetaan (`setRules`, `WmRule`: keskitys, koko,
-suurennus, ei kehystä, ei tehtäväpalkkipainiketta). PKDesktop-moduuli lukee säännöt tiedostosta [`spec/windows.xml`](../examples/pkdesktop/spec/windows.xml);
-[`TilingDemo`](../java/src/qonduit/demo/TilingDemo.java) on 60 rivin esimerkki ruudukkoon asettavasta ikkunanhallinnasta. Kehysten värit tulevat
-teemasta (`frame_*`). **Pikanäppäimet, työtilat ja asettelut** ovat myös Javan määrättävissä: PKDesktop-moduuli lukee ne tiedostosta [`spec/keys.xml`](../examples/pkdesktop/spec/keys.xml)
-([`WmPolicy`](../examples/pkdesktop/src/pkdesktop/app/WmPolicy.java)): Super+1–4 vaihtaa työtilaa, Super+Shift+1–4 siirtää ikkunan, Alt+Tab kiertää ikkunoita, Super+t vaihtaa
-asettelua (vapaa → ruudukko → pääikkuna + pino), Super+q sulkee, Super+ylös suurentaa. Muokkaa tiedostoa tai kirjoita oma politiikka
-(`host.wm().setKeys(...)`, `onKey`, `WmLayouts`). Protokolla: luku 12.
+Qonduit also works as an **X11 window manager** ([`WindowManager`](src/WindowManager.cpp)): when no other manager is
+running (its own X session, `pkdesktop-session`), other programs' windows (xterm, Firefox...) become desktop windows:
+frame and title, dragging, resizing, minimizing, a taskbar button, click to focus and closing (`WM_DELETE_WINDOW`,
+`kill` if needed). When another manager is running (e.g. development inside another desktop) Qonduit works as before
+and does not manage other windows. Wayland sessions are not supported. The host handles the fast things (frames,
+dragging, focus); **the rules are up to Java**: the module gets events about other programs' windows
+(`host.wm().onWindowAdded(...)`), can move, maximize and close them (`moveResize`, `setState`, `close`) and decide with
+rules how new windows are placed (`setRules`, `WmRule`: centering, size, maximizing, no frame, no taskbar button). The
+PKDesktop module reads its rules from [`spec/windows.xml`](../examples/pkdesktop/spec/windows.xml);
+[`TilingDemo`](../java/src/qonduit/demo/TilingDemo.java) is a 60-line example of a window manager that tiles windows in
+a grid. The frame colors come from the theme (`frame_*`). **Shortcuts, workspaces and layouts** are also up to Java: the
+PKDesktop module reads them from [`spec/keys.xml`](../examples/pkdesktop/spec/keys.xml)
+([`WmPolicy`](../examples/pkdesktop/src/pkdesktop/app/WmPolicy.java)): Super+1–4 switches workspace, Super+Shift+1–4
+moves a window, Alt+Tab cycles windows, Super+t switches layout (free → grid → master + stack), Super+q closes,
+Super+Up maximizes. Edit the file or write a policy of your own (`host.wm().setKeys(...)`, `onKey`, `WmLayouts`).
+Protocol: chapter 12.
 
 ## Hello World
 
-Pienin moduuli: ikkuna, jossa on teksti ja painike ([`HelloWorld.java`](../java/src/qonduit/demo/HelloWorld.java)):
+The smallest module: a window with a text and a button
+([`HelloWorld.java`](../java/src/qonduit/demo/HelloWorld.java)):
 
 ```java
-try (HostClient host = HostClient.connect( "HelloWorld" )) {          // 1. yhdistä isäntään
+try (HostClient host = HostClient.connect( "HelloWorld" )) {          // 1. connect to the host
     AtomicInteger clicks = new AtomicInteger();
-    HostWindow window = host.window( "main", "Hei maailma" ).size( 320, 160 )   // 2. kuvaa ikkuna
-            .add( Ui.label( "greeting", "Hei maailma!" ) )
-            .add( Ui.button( "hello", "Paina minua" ) );
-    window.onClick( "hello", e ->                                      // 3. reagoi käyttäjään
-            window.setText( "greeting", "Painettu " + clicks.incrementAndGet() + " kertaa" ) );
-    window.onClose( host::stop );                                      // ikkunan sulkeminen päättää moduulin
-    window.show();                                                     // 4. näytä ikkuna
-    host.run();                                                        // 5. käsittele tapahtumat
+    HostWindow window = host.window( "main", "Hello world" ).size( 320, 160 )   // 2. describe the window
+            .add( Ui.label( "greeting", "Hello world!" ) )
+            .add( Ui.button( "hello", "Press me" ) );
+    window.onClick( "hello", e ->                                      // 3. react to the user
+            window.setText( "greeting", "Pressed " + clicks.incrementAndGet() + " times" ) );
+    window.onClose( host::stop );                                      // closing the window ends the module
+    window.show();                                                     // 4. show the window
+    host.run();                                                        // 5. handle the events
 }
 ```
 
-Ajo: käynnistä isäntä (`host/build/qonduit-host --windowed`, tai asennettuna
-`QONDUIT_SPEC=/usr/share/pkdesktop/spec /usr/lib/pkdesktop/qonduit-host --windowed`) ja sitten
-`java -cp java/dist/qonduit.jar qonduit.demo.HelloWorld`. Moduuli ei piirrä mitään itse: se kertoo isännälle ikkunan
-sisällön ja saa takaisin käyttäjän toiminnot. Johdossa kulkee rivi JSONia per viesti (protokolla: `protocol.md`).
+To run: start the host (`host/build/qonduit-host --windowed`) and then
+`java -cp java/dist/qonduit.jar qonduit.demo.HelloWorld`. The module draws nothing itself: it tells the host the
+window's contents and gets the user's actions back. One line of JSON per message travels on the wire (protocol:
+`protocol.md`).
 
-## Java-moduulin kirjoittaminen
+## Writing a Java module
 
-Java-kirjasto on pakettina `qonduit.client` (`java/src/qonduit/client/`, `java/dist/qonduit.jar`; mukana myös PKDesktopin jarissa):
+The Java library is the package `qonduit.client` (`java/src/qonduit/client/`, `java/dist/qonduit.jar`; also included
+in PKDesktop's jar):
 
 ```java
-try (HostClient host = HostClient.connect("Varasto")) {
-    HostWindow w = host.window("main", "Varasto").size(600, 400)
-        .add(Ui.textInput("query").placeholder("Hae..."))
-        .add(Ui.button("search", "Hae"))
-        .add(Ui.table("results").stretch(1).inline(List.of("Koodi", "Nimi"), rows));
+try (HostClient host = HostClient.connect("Inventory")) {
+    HostWindow w = host.window("main", "Inventory").size(600, 400)
+        .add(Ui.textInput("query").placeholder("Search..."))
+        .add(Ui.button("search", "Search"))
+        .add(Ui.table("results").stretch(1).inline(List.of("Code", "Name"), rows));
 
-    w.onClick("search", e -> {                       // e.text("query") = kentän arvo
-        w.setTable("results", columns, haeRivit(e.text("query")));
+    w.onClick("search", e -> {                       // e.text("query") = the field's value
+        w.setTable("results", columns, findRows(e.text("query")));
     });
     w.onRowActivated("results", e -> System.out.println(e.row()));
     w.onClose(() -> { try { host.close(); } catch (IOException ignored) {} });
     w.show();
-    host.run();                                      // käsittelee tapahtumat, kunnes yhteys päättyy
+    host.run();                                      // handles events until the connection ends
 }
 ```
 
-Toimiva esimerkki: [`java/src/qonduit/demo/InventoryDemo.java`](../java/src/qonduit/demo/InventoryDemo.java).
-Ajo käynnissä olevaa isäntää vasten: `java -cp java/dist/qonduit.jar qonduit.demo.InventoryDemo`.
+A working example: [`java/src/qonduit/demo/InventoryDemo.java`](../java/src/qonduit/demo/InventoryDemo.java).
+Run it against a running host: `java -cp java/dist/qonduit.jar qonduit.demo.InventoryDemo`.
 
-Sama Pythonilla: [`python/README.md`](../python/README.md) ja [`python/examples/inventory.py`](../python/examples/inventory.py).
+The same in Python: [`python/README.md`](../python/README.md) and
+[`python/examples/inventory.py`](../python/examples/inventory.py).
 
-Käsittelijät ajetaan `host.run()`-säikeessä; komentoja (`w.setText(...)` jne.) voi lähettää mistä säikeestä
-tahansa. Suurille taulukoille (satoja tuhansia rivejä) kirjoita SQLite-tiedosto `host.cacheDir()`-kansioon ja
-käytä `Ui.table(...).sqlite("tiedosto.sqlite", "SELECT ...")` – data ei kulje socketin kautta. Ohjeet ja
-turvarajat: protokolla luku 5. (JDK:ssa ei ole SQLite-ajuria; lisää esim. sqlite-jdbc moduulin omaan projektiin.)
+Handlers run in the `host.run()` thread; commands (`w.setText(...)` etc.) can be sent from any thread. For large
+tables (hundreds of thousands of rows) write an SQLite file into the `host.cacheDir()` directory and use
+`Ui.table(...).sqlite("file.sqlite", "SELECT ...")` – the data does not go through the socket. Instructions and safety
+limits: protocol chapter 5. (The JDK has no SQLite driver; add e.g. sqlite-jdbc to the module's own project.)
 
-## Oliotyöpöytä (ikonit, säiliöt, raahaus)
+## Object desktop (icons, containers, dragging)
 
-Isäntään on sisäänrakennettu PKDesktopin oliotyöpöytä: ikonit työpöydällä, **säiliöt avautuvat ikkunoiksi**,
-ikoneja raahataan säiliöstä toiseen (**siirto on oletus, Ctrl kopioi**) ja kohde korostuu vihreänä/punaisena
-sen mukaan, hyväksyykö se tyypin. Isäntä piirtää ja siirtelee; **Java-moduuli omistaa tiedot ja säännöt**:
+The host has PKDesktop's object desktop built in: icons on the desktop, **containers open as windows**, icons are
+dragged from one container to another (**moving is the default, Ctrl copies**), and the target is highlighted green or
+red depending on whether it accepts the type. The host draws and moves; **the Java module owns the data and the
+rules**:
 
 ```java
 DesktopApi desk = host.desktop();
-desk.type("henkilö").icon("user.png").creatable().define();
-desk.type("ryhmä").icon("group.png").container().accepts("henkilö").creatable().define();
-desk.add("g1", "ryhmä", "users");                       // olio työpöydälle
-desk.add("p1", "g1", "henkilö", "Matti", null, null);   // olio säiliöön
+desk.type("person").icon("user.png").creatable().define();
+desk.type("group").icon("group.png").container().accepts("person").creatable().define();
+desk.add("g1", "group", "users");                       // an object on the desktop
+desk.add("p1", "g1", "person", "Matti", null, null);    // an object in a container
 
-desk.onDrop(drop -> {                                   // käyttäjä pudotti ikonin
+desk.onDrop(drop -> {                                   // the user dropped an icon
     desk.move(drop.itemId(), drop.targetId(), drop.x(), drop.y());
-    drop.accept();                                      // tai drop.reject()
+    drop.accept();                                      // or drop.reject()
 });
-desk.onOpen(id -> ...);                                 // ei-säiliön kaksoisklikkaus
-desk.onDeleteRequest(id -> ...);                        // valikko "Poista…" tai Delete
-desk.onCreateRequest(req -> ...);                       // valikko "Uusi …"
-host.prompt("Määrä", "Montako?", "1", answer -> ...);   // kysymys pudotuksen yhteydessä
+desk.onOpen(id -> ...);                                 // double click on a non-container
+desk.onDeleteRequest(id -> ...);                        // menu "Delete…" or Delete
+desk.onCreateRequest(req -> ...);                       // menu "New …"
+host.prompt("Quantity", "How many?", "1", answer -> ...);   // a question during a drop
 ```
 
-Täydellinen esimerkki (ryhmä + henkilö kysyy roolin, tilaus + tuote kysyy määrän ja laskee summan):
-[`src/pkdesktop/demo/ObjectDesktopDemo.java`](../examples/pkdesktop/src/pkdesktop/demo/ObjectDesktopDemo.java). Protokolla: luku 7.
-Isäntä tarkistaa pudotuksen perussäännöt itse (tyyppi, sykli, sama moduuli), joten moduuli saa vain mahdolliset
-pudotukset – mutta tarkistaa silti omat sääntönsä.
+A complete example (group + person asks for a role, order + product asks for a quantity and computes the total):
+[`src/pkdesktop/demo/ObjectDesktopDemo.java`](../examples/pkdesktop/src/pkdesktop/demo/ObjectDesktopDemo.java).
+Protocol: chapter 7. The host checks the basic drop rules itself (type, cycle, same module), so the module only gets
+possible drops – but it still checks its own rules.
 
-## QML-ulkoasu
+## QML look
 
-Ikkunan tai täysruudun näkymän sisällön voi kirjoittaa **QML:nä**: `Ui.qml("ui", qmlTeksti).data(Map.of("count", 0))`. Ulkoasu ja animaatiot ovat QML:ää,
-logiikka Javaa: QML näkee vain `host.data` (moduulin asettamat arvot, sitovat) ja `host.send(nimi, arvo)` (tapahtuma Javalle, `onQmlEvent`). Isäntä ajaa QML:n
-rajatussa moottorissa (sallitut importit, ei verkkoa eikä tiedostoja). Esimerkki: [`QmlDemo`](../java/src/qonduit/demo/QmlDemo.java); protokolla: luku 13. PKDesktopin kirjautuminen, tervetuloruutu ja **olion kenttälomake**
-ovat QML:ää ([`spec/qml/form.qml`](../examples/pkdesktop/spec/qml/form.qml), logiikka [`FormUi`](../examples/pkdesktop/src/pkdesktop/app/FormUi.java)): vierityslista, Tab/Enter-navigointi,
-kumoa/tee uudelleen, kopioi/liitä-valikko, kentän lajin mukaiset muokkaimet ja tarkistukset (luku, monirivinen, kuvan esikatselu), kentän
-nimeäminen paikan päällä sekä poisto kumoamisineen. **Raportti-, vahvistus- ja kysymysikkunat** ovat myös QML:ää ([`spec/qml/dialog.qml`](../examples/pkdesktop/spec/qml/dialog.qml), [`Dialogs`](../examples/pkdesktop/src/pkdesktop/app/Dialogs.java)): teemaan sopiva ulkoasu,
-Enter = oletuspainike, Esc = peruutus, reunuksen sulkupainike = peruutus, pitkä teksti vierittyy ja kysymysikkunassa on tekstikenttä; ikkunat avautuvat keskelle (`create_window`in `center`).
-Isännän omat `message_box`- ja `prompt`-komennot ovat edelleen muiden moduulien käytettävissä. **Sammutusvahvistus** (Käynnistä → Sammuta, Alt+F4, `request_shutdown`)
-on QML-ikkuna, jonka moduuli lähettää (`set_shell_qml`, [`spec/qml/shutdown.qml`](../examples/pkdesktop/spec/qml/shutdown.qml), `ShutdownDialog` Shell.cpp:ssä): värit teemasta, tekstit kielipaketista, kohdistus aluksi
-turvallisessa vaihtoehdossa (Ei), Esc ja Enter eivät sammuta; ilman moduulin QML:ää käytetään Qt:n tavallista valintaikkunaa. Lomaketta ohjataan testeissä komennoilla `debug_qml_type`, `debug_qml_key` ja `debug_qml_invoke`.
+The contents of a window or a full-screen view can be written **in QML**:
+`Ui.qml("ui", qmlText).data(Map.of("count", 0))`. The look and animations are QML, the logic Java: the QML only sees
+`host.data` (values set by the module, bindable) and `host.send(name, value)` (an event for Java, `onQmlEvent`). The
+host runs the QML in a restricted engine (allowed imports, no network and no files). Example:
+[`QmlDemo`](../java/src/qonduit/demo/QmlDemo.java); protocol: chapter 13. PKDesktop's login, welcome screen and **the
+object's field form** are QML ([`spec/qml/form.qml`](../examples/pkdesktop/spec/qml/form.qml), logic
+[`FormUi`](../examples/pkdesktop/src/pkdesktop/app/FormUi.java)): a scrolling list, Tab/Enter navigation, undo/redo, a
+copy/paste menu, editors and validation by field kind (number, multi-line, image preview), renaming a field in place,
+and deleting with undo. **Report, confirmation and question windows** are QML too
+([`spec/qml/dialog.qml`](../examples/pkdesktop/spec/qml/dialog.qml),
+[`Dialogs`](../examples/pkdesktop/src/pkdesktop/app/Dialogs.java)): a look that matches the theme, Enter = the default
+button, Esc = cancel, the border's close button = cancel, long text scrolls and the question window has a text field;
+the windows open in the middle (`create_window`'s `center`). The host's own `message_box` and `prompt` commands remain
+available to other modules. **The shutdown confirmation** (Start → Shut down, Alt+F4, `request_shutdown`) is a QML
+window that the module sends (`set_shell_qml`, [`spec/qml/shutdown.qml`](../examples/pkdesktop/spec/qml/shutdown.qml),
+`ShutdownDialog` in Shell.cpp): colors from the theme, texts from the language pack, the focus initially on the safe
+choice (No), Esc and Enter do not shut down; without a module QML Qt's ordinary dialog is used. In tests the form is
+driven with the commands `debug_qml_type`, `debug_qml_key` and `debug_qml_invoke`.
 
-**Tehtäväpalkki, Käynnistä-valikko, sammutusvahvistus, olion nimen muokkain, uuden olion nimikysely, kontekstivalikot, ikkunoiden kehykset, ikonipaneeli, tilarivi, raahauksen haamu, vihjeet, taustakuva ja isännän viesti- ja kysymysikkunat** ovat QML:ää, jonka moduuli lähettää socketin yli (`set_shell_qml`, protokolla 13.6; [`spec/qml/taskbar.qml`](../examples/pkdesktop/spec/qml/taskbar.qml),
-[`spec/qml/startmenu.qml`](../examples/pkdesktop/spec/qml/startmenu.qml), [`spec/qml/rename.qml`](../examples/pkdesktop/spec/qml/rename.qml), [`spec/qml/newname.qml`](../examples/pkdesktop/spec/qml/newname.qml), [`spec/qml/contextmenu.qml`](../examples/pkdesktop/spec/qml/contextmenu.qml), [`spec/qml/windowframe.qml`](../examples/pkdesktop/spec/qml/windowframe.qml), [`spec/qml/iconpane.qml`](../examples/pkdesktop/spec/qml/iconpane.qml), Java [`ShellUi`](../examples/pkdesktop/src/pkdesktop/app/ShellUi.java)): isäntä ei lue niitä itse, vaan antaa tilan (ikkunat, työtilat, värit)
-ja toteuttaa tapahtumat. Ilman moduulia (tai sen päätyttyä) isäntä käyttää omia varavaihtoehtojaan. Aloitusruutu (`Splash`) on isännän oma, koska se näkyy ennen kuin mikään moduuli on yhdistänyt; `create_window`-komponentit ovat protokollan natiiveja widgettejä (QML-vaihtoehto: `qml`-komponentti).
-Usean näytön asetuksessa kuori peittää kaikki näytöt (`--monitors` antaa näytöt käsin), ks. protokolla 12.3b.
+**The taskbar, the start menu, the shutdown confirmation, the object name editor, the new object name question,
+context menus, window frames, the icon pane, the status line, the drag ghost, tooltips, the wallpaper and the host's
+message and question windows** are QML that the module sends over the socket (`set_shell_qml`, protocol 13.6;
+[`spec/qml/taskbar.qml`](../examples/pkdesktop/spec/qml/taskbar.qml),
+[`spec/qml/startmenu.qml`](../examples/pkdesktop/spec/qml/startmenu.qml),
+[`spec/qml/rename.qml`](../examples/pkdesktop/spec/qml/rename.qml),
+[`spec/qml/newname.qml`](../examples/pkdesktop/spec/qml/newname.qml),
+[`spec/qml/contextmenu.qml`](../examples/pkdesktop/spec/qml/contextmenu.qml),
+[`spec/qml/windowframe.qml`](../examples/pkdesktop/spec/qml/windowframe.qml),
+[`spec/qml/iconpane.qml`](../examples/pkdesktop/spec/qml/iconpane.qml), Java
+[`ShellUi`](../examples/pkdesktop/src/pkdesktop/app/ShellUi.java)): the host does not read them itself (except the
+default `qml/windowframe.qml` in the spec directory), but gives them the state (windows, workspaces, colors) and carries
+out the events. Without a module (or after it ends) the host uses its own fallbacks. The splash screen (`Splash`) is
+the host's own, because it shows before any module has connected; `create_window` components are the protocol's native
+widgets (QML alternative: the `qml` component). With several monitors the shell covers all monitors (`--monitors` gives
+the monitors by hand), see protocol 12.3b.
 
-**Ilmoitusalue (system tray)**: StatusNotifierItem (D-Bus; kuvakkeet, vihjeet, `dbusmenu`-valikot, klikkaukset ja pyörä) ja XEmbed (vanhat ohjelmat) näkyvät tehtäväpalkin QML:ssä, ks.
-protokolla luku 13.7. Isäntä on StatusNotifierWatcher, jos toista ei ole; työpöytäympäristön watcherin kanssa se toimii asiakkaana. `--no-tray` / `QONDUIT_TRAY=0` poistaa sen. Riippuvuus: `libqt6dbus6`.
+**Notification area (system tray)**: StatusNotifierItem (D-Bus; icons, tooltips, `dbusmenu` menus, clicks and the
+wheel) and XEmbed (old programs) show in the taskbar QML, see protocol chapter 13.7. The host is the
+StatusNotifierWatcher if there is no other; with a desktop environment's watcher it works as a client. `--no-tray` /
+`QONDUIT_TRAY=0` turns it off. Dependency: `libqt6dbus6`.
 
-## Lähdekoodin rakenne (`host/src`)
+## Source layout (`host/src`)
 
-| Tiedostot | Sisältö |
+| Files | Contents |
 |---|---|
-| `main.cpp`, `Server.cpp`, `ServerWindows.cpp` | käynnistys ja valinnat; palvelin, yhteys ja viestien jako; ikkunat, näkymät, ikkunanhallintakomennot, viesti- ja kysymysikkunat, oliokomennot (`ServerInternal.h`: testikomentojen konteksti `DebugCtx`) |
-| `ServerDebug.cpp`, `ServerDebugQml.cpp`, `ServerDebugPane.cpp` | testikomennot (vain `--allow-debug`): jako ja yleiset tila- ja valikkokomennot, QML-näkymien ohjaus, ikonipaneelin ja syötteiden ohjaus |
-| `Shell.cpp`, `Desktop.cpp`, `Splash.cpp` | kuori (ikkunat, sammutus, väylät), työpöytäalue ja taustakuva, aloitusruutu (`ShellInternal.h` jaetut include-rivit); tehtäväpalkki on oma ylätason ikkunansa kehysten päällä |
-| `FrameWindow.cpp/.h` | ikkunan kehys: jokaisella ikkunalla (ohjelmien ja moduulien) on oma ylätason X-ikkuna (`FrameWindow`), jonka koostaja näkee erikseen; `FrameRegistry` pitää luettelon ja aktiivisen ikkunan. Sijainti on työpöydän viewportin koordinaateissa |
-| `TaskBar.cpp`, `TaskBarTray.cpp`, `TaskBarStartMenu.cpp` | tehtäväpalkki (QML-synkronointi, kello, tehtävät), ilmoitusalueen painikkeet ja upotusalueet, Käynnistä-valikko |
-| `WindowManager.cpp` + `WindowManager{Api,Hints,Workspaces,Keys,Tray}.cpp` | X11-ikkunanhallinta: ydin (tapahtumat), komennot ja säännöt, kokovihjeet ja koko ruutu ja telakat, työtilat, pikanäppäimet, XEmbed ja ARGB-kuvakkeet (`WindowManagerInternal.h` jaetut määritykset) |
-| `WindowFrame.cpp` | ikkunan QML-kehys, koonmuutos reunoista, usean näytön suurennus |
-| `ItemPane.cpp`, `ItemPaneRename.cpp`, `ItemPaneQml.cpp`, `ContainerView.cpp` | ikonipaneeli: asettelu, valinta ja syötteet; nimen muokkaus; QML-piirto; säiliön ikkuna (`ItemPaneInternal.h`: ikoni, haamu, vierityspalkki) |
-| `ObjectDesktop.cpp`, `Scene.cpp`, `ObjectDesktopMenus.cpp`, `ObjectDesktopOverlays.cpp`, `ObjectDesktopIcons.cpp` | olio-työpöytä: tyypit, oliot, pudotus ja poisto; olioiden malli (`Scene`); valikot ja kontekstivalikko; haamu, vihje, tilarivi ja nimikysely; kuvakkeet (`ObjectDesktopInternal.h`) |
-| `UiBuilder.cpp`, `Screens.cpp` | moduulin ikkunoiden komponentit, täysruudun näkymät |
-| `QmlView.cpp`, `QmlDialog.cpp`, `ShellQml.cpp` | QML-näkymä ja hiekkalaatikko, QML-dialogi, moduulien QML-kerrokset (`set_shell_qml`) |
-| `TrayHost.cpp`, `Theme.cpp`, `Menus.cpp` | StatusNotifierItem-väylä, teema ja kielipaketti, valikkomallit |
+| `main.cpp`, `Server.cpp`, `ServerWindows.cpp` | startup and options; server, connection and message dispatch; windows, views, window management commands, message and question windows, object commands (`ServerInternal.h`: the test command context `DebugCtx`) |
+| `ServerDebug.cpp`, `ServerDebugQml.cpp`, `ServerDebugPane.cpp` | test commands (only with `--allow-debug`): dispatch and general state and menu commands, driving QML views, driving the icon pane and input |
+| `Shell.cpp`, `Desktop.cpp`, `Splash.cpp` | the shell (windows, shutdown, buses), the desktop area and wallpaper, the splash screen (`ShellInternal.h` shared include lines); the taskbar is a top-level window of its own above the frames |
+| `FrameWindow.cpp/.h` | the window frame: every window (programs' and modules') has its own top-level X window (`FrameWindow`) that the compositor sees separately; `FrameRegistry` keeps the list and the active window. Positions are in the desktop viewport's coordinates |
+| `TaskBar.cpp`, `TaskBarTray.cpp`, `TaskBarStartMenu.cpp` | the taskbar (QML sync, clock, tasks), the notification area's buttons and embedding slots, the start menu |
+| `WindowManager.cpp` + `WindowManager{Api,Hints,Workspaces,Keys,Tray}.cpp` | X11 window management: the core (events), commands and rules, size hints, full screen and docks, workspaces, shortcuts, XEmbed and ARGB icons (`WindowManagerInternal.h` shared definitions) |
+| `WindowFrame.cpp` | the window's QML frame, resizing from the edges, multi-monitor maximizing |
+| `ItemPane.cpp`, `ItemPaneRename.cpp`, `ItemPaneQml.cpp`, `ContainerView.cpp` | the icon pane: layout, selection and input; name editing; QML painting; the container window (`ItemPaneInternal.h`: icon, ghost, scroll bar) |
+| `ObjectDesktop.cpp`, `Scene.cpp`, `ObjectDesktopMenus.cpp`, `ObjectDesktopOverlays.cpp`, `ObjectDesktopIcons.cpp` | the object desktop: types, objects, dropping and deleting; the object model (`Scene`); menus and the context menu; ghost, tooltip, status line and name question; icons (`ObjectDesktopInternal.h`) |
+| `UiBuilder.cpp`, `Screens.cpp` | the components of module windows, full-screen views |
+| `QmlView.cpp`, `QmlDialog.cpp`, `ShellQml.cpp` | the QML view and sandbox, the QML dialog, the modules' QML layers (`set_shell_qml`) |
+| `TrayHost.cpp`, `Theme.cpp`, `Menus.cpp` | the StatusNotifierItem bus, theme and language pack, menu models |
 
-## Työpöydän asetukset (PKDesktop)
+## Desktop settings (PKDesktop)
 
-PKDesktop-moduuli lukee asetukset tiedostosta `settings.properties` (käyttäjätietojen `host`-kansiossa; `--file`-käynnistyksessä tiedoston vieressä): `zoom` (ikonikoon taso 0–4 = 75–200 %, oletus 1; tallentuu, kun ikonikokoa muutetaan
-valikosta tai Ctrl+pyörällä), `tray.hidden` (ilmoitusalueelta piilotettavat ohjelmat, StatusNotifierItemin `Id` pilkuilla erotettuna) ja `tray.order` (kuvakkeiden järjestys `Id`-tunnuksilla). Puuttuva tiedosto = oletukset.
+The PKDesktop module reads its settings from the file `settings.properties` (in the user data's `host` folder; when
+started with `--file`, next to the file): `zoom` (icon size level 0–4 = 75–200 %, default 1; saved when the icon size
+is changed from the menu or with Ctrl+wheel), `tray.hidden` (programs to hide from the notification area,
+StatusNotifierItem `Id`s separated by commas) and `tray.order` (the icons' order by `Id`). A missing file = defaults.
 
-## Moduulit Käynnistä-valikossa
+## Modules in the start menu
 
-Lisää tiedosto `~/.config/qonduit/modules/varasto.json`:
+Add a file `~/.config/qonduit/modules/inventory.json`:
 
 ```json
-{"name": "Varasto", "command": ["java", "-jar", "/polku/varasto.jar"], "cwd": "/polku"}
+{"name": "Inventory", "command": ["java", "-jar", "/path/inventory.jar"], "cwd": "/path"}
 ```
 
-Isäntä asettaa käynnistämälleen moduulille ympäristömuuttujan `QONDUIT_SOCKET`.
+The host sets the environment variable `QONDUIT_SOCKET` for the modules it starts.
 
-## Tavallinen työpöytäympäristö (`--session`)
+## An ordinary desktop environment (`--session`)
 
-`java -jar examples/pkdesktop/dist/PKDesktop.jar --session` (X-istunnossa `pkdesktop-session`) käynnistää PKDesktopin tavallisena työpöytäympäristönä ilman kirjautumista ja olio-mallia:
+`java -jar examples/pkdesktop/dist/PKDesktop.jar --session` (in an X session `pkdesktop-session`) starts PKDesktop as
+an ordinary desktop environment without login and the object model:
 
-- **Käynnistä-valikko** koostuu asennetuista ohjelmista, jotka löytyvät samoista `.desktop`-tiedostoista kuin muissakin työpöytäympäristöissä
-  (`$XDG_DATA_HOME/applications`, `$XDG_DATA_DIRS/*/applications`, Flatpak ja Snap): luokittain (Toimisto, Verkko, Pelit…), kielen mukaisin nimin ja kuvakkein.
-  `NoDisplay`, `Hidden`, `OnlyShowIn`/`NotShowIn` (ympäristön nimi on `PKDesktop`) ja `TryExec` huomioidaan, `Exec`-kenttäkoodit (`%f %F %u %U %i %c %k`) ja `Terminal=true` toimivat.
-  Valikko päivittyy, kun ohjelmia asennetaan tai poistetaan. Lopussa ovat *Kotikansio* ja *Lopeta istunto*.
-- **Työpöydällä** ovat työpöytäkansion (`XDG_DESKTOP_DIR` tiedostosta `~/.config/user-dirs.dirs`, esim. `~/Työpöytä`; muuten `~/Desktop`) tiedostot, kansiot ja `.desktop`-ohjelmat.
-  Kaksoisklikkaus avaa tiedoston oletusohjelmalla (`xdg-open`), kansion ikkunaksi (sisältö luetaan avattaessa) ja ohjelman käynnistää sen. F2 nimeää, Delete siirtää roskakoriin
-  (`$XDG_DATA_HOME/Trash`, freedesktop.org-määritys), raahaus kansioon siirtää (Ctrl kopioi), tiedostonhallinnasta pudotetut tiedostot kopioituvat (ohjelman ikonille pudotettu tiedosto avautuu ohjelmassa),
-  tyhjän kohdan valikon *Uusi…* luo tiedoston tai kansion. Levyn muutokset (inotify) näkyvät heti, ja ikonien paikat muistetaan (`~/.config/pkdesktop/positions.properties`).
-- **Arkipäivän toiminnot:** roskakori työpöydällä (tyhjä/täysi kuvake, palauta, poista pysyvästi, tyhjennä; raahaus roskakoriin), liitetyt levyt työpöydälle (irrotus valikosta),
-  Ctrl+C/X/V tiedostoille (leikepöytä toimii myös muiden ohjelmien kanssa), kopiointi taustalla (iso kopio ei jäädytä työpöytää), hiiren oikean valikot (Avaa ohjelmalla…, Ominaisuudet,
-  Avaa pääte tähän, Aseta taustakuvaksi, Näytä piilotetut), taustakuvan vaihto, Käynnistä-valikon haku (kirjoita), Suorita komento (Alt+F2), Lukitse, Keskeytä, Käynnistä uudelleen, Sammuta,
-  pikanäppäimet `spec/keys-session.xml` (Super+L lukitus, Ctrl+Alt+T pääte, Super+E tiedostonhallinta, Print kuvakaappaus, äänenvoimakkuus, kirkkaus ja mediatoisto), ilmoitusdaemonin, polkit-agentin ja leikepöytähallinnan (`xfce4-clipman`, `copyq`, `parcellite`…; teksti säilyy, kun kopioinut ohjelma sulkeutuu)
-  käynnistys tarvittaessa sekä näytön ja ympäristön tietojen vienti D-Busin aktivoimille ohjelmille.
-- **Usea näyttö:** jokaisella näytöllä on oma työpöytä (oma taustakuva ja ikonit; tiedostot kansiossa `<työpöytäkansio>/.PKDesktop/monitor-<näyttö>`), tehtäväpalkki on päänäytöllä, ja päänäytön
-  voi valita tyhjän kohdan valikosta ("Aseta päänäytöksi: …"; valinta muistetaan).
-- **Loki:** istunnon virheet, isännän kaatumisen jäljet (signaali ja pinon jäljet) ja päättymiskoodi kirjoitetaan tiedostoon `~/.cache/pkdesktop/session.log` (edellinen istunto: `session.log.1`).
-- **Väliaikainen vianetsintäloki:** `pkdesktop-session` asettaa `QONDUIT_WM_TRACE=1`, jolloin isäntä kirjaa ikkunanhallinnan ja ohjelmien keskustelun tiedostoon
-  `~/.cache/pkdesktop/wm-trace.log` (X11-tapahtumat, ICCCM/EWMH-viestit, koot ja paikat, `_NET_FRAME_EXTENTS`, synteettiset ConfigureNotify- ja Expose-viestit sekä jokaisen ikkunan tila
-  0,1, 0,4, 1,5 ja 4 sekunnin kuluttua: X-ikkunan ja Qt-säiliön koot, kartoitustila ja kolmen pisteen väri eli onko sisältö maalautunut). Pois päältä: poista rivi
-  skriptistä tai aseta `QONDUIT_WM_TRACE=0`; muualla tiedoston polun voi vaihtaa muuttujalla `QONDUIT_WM_TRACE_FILE`.
-- **Automaattinen käynnistys:** `~/.config/autostart/*.desktop` ja `$XDG_CONFIG_DIRS/autostart` käynnistetään istunnon alussa (`--no-autostart` ohittaa).
-- Ohjelmat saavat ympäristömuuttujat `XDG_CURRENT_DESKTOP=PKDesktop` ja `XDG_SESSION_DESKTOP=PKDesktop`.
+- **The start menu** is made of the installed programs found in the same `.desktop` files as in other desktop
+  environments (`$XDG_DATA_HOME/applications`, `$XDG_DATA_DIRS/*/applications`, Flatpak and Snap): by category
+  (Office, Internet, Games…), with names and icons in the user's language. `NoDisplay`, `Hidden`,
+  `OnlyShowIn`/`NotShowIn` (the environment's name is `PKDesktop`) and `TryExec` are respected, and the `Exec` field
+  codes (`%f %F %u %U %i %c %k`) and `Terminal=true` work. The menu updates when programs are installed or removed. At
+  the end are *Home folder* and *End session*.
+- **The desktop** shows the files, folders and `.desktop` programs of the desktop folder (`XDG_DESKTOP_DIR` from
+  `~/.config/user-dirs.dirs`, e.g. `~/Työpöytä`; otherwise `~/Desktop`). A double click opens a file with its default
+  program (`xdg-open`), a folder as a window (its contents are read on opening) and starts a program. F2 renames,
+  Delete moves to the trash (`$XDG_DATA_HOME/Trash`, the freedesktop.org specification), dragging into a folder moves
+  (Ctrl copies), files dropped from a file manager are copied (a file dropped on a program's icon opens in the
+  program), and the empty spot menu's *New…* creates a file or a folder. Changes on disk (inotify) show at once, and the
+  icons' positions are remembered (`~/.config/pkdesktop/positions.properties`).
+- **Everyday functions:** a trash can on the desktop (empty/full icon, restore, delete permanently, empty; drag into
+  the trash), mounted drives on the desktop (unmount from the menu), Ctrl+C/X/V for files (the clipboard works with
+  other programs too), copying in the background (a big copy does not freeze the desktop), right-click menus (Open
+  with…, Properties, Open terminal here, Set as wallpaper, Show hidden), changing the wallpaper, start menu search
+  (type), Run command (Alt+F2), Lock, Suspend, Restart, Shut down, the shortcuts in `spec/keys-session.xml` (Super+L
+  lock, Ctrl+Alt+T terminal, Super+E file manager, Print screenshot, volume, brightness and media keys), starting a
+  notification daemon, a polkit agent and a clipboard manager when needed (`xfce4-clipman`, `copyq`, `parcellite`…;
+  text survives when the program that copied it closes), and exporting the display and environment to programs
+  activated by D-Bus.
+- **Several monitors:** every monitor has a desktop of its own (its own wallpaper and icons; files in the folder
+  `<desktop folder>/.PKDesktop/monitor-<monitor>`), the taskbar is on the primary monitor, and the primary monitor can
+  be chosen from the empty spot's menu ("Set as primary monitor: …"; the choice is remembered).
+- **Log:** the session's errors, traces of host crashes (signal and stack traces) and the exit code are written to the
+  file `~/.cache/pkdesktop/session.log` (the previous session: `session.log.1`).
+- **Temporary debug log:** `pkdesktop-session` sets `QONDUIT_WM_TRACE=1`, and then the host logs the conversation
+  between window management and the programs to the file `~/.cache/pkdesktop/wm-trace.log` (X11 events, ICCCM/EWMH
+  messages, sizes and positions, `_NET_FRAME_EXTENTS`, synthetic ConfigureNotify and Expose messages, and the state of
+  every window after 0.1, 0.4, 1.5 and 4 seconds: the sizes of the X window and the Qt container, the mapping state and
+  the color of three points, i.e. whether the content has been painted). To turn it off: remove the line from the
+  script or set `QONDUIT_WM_TRACE=0`; elsewhere the file's path can be changed with the variable
+  `QONDUIT_WM_TRACE_FILE`.
+- **Autostart:** `~/.config/autostart/*.desktop` and `$XDG_CONFIG_DIRS/autostart` are started at the beginning of the
+  session (`--no-autostart` skips them).
+- Programs get the environment variables `XDG_CURRENT_DESKTOP=PKDesktop` and `XDG_SESSION_DESKTOP=PKDesktop`.
 
-Koodi: `examples/pkdesktop/src/pkdesktop/app/SessionModule.java` (valikko, käynnistys), `FolderDesktop.java` (työpöytäkansio), `AppEntries.java` (.desktop-tiedostot), `FileOps.java` (tiedostotoiminnot, roskakori), `DirWatcher.java` (inotify).
+Code: `examples/pkdesktop/src/pkdesktop/app/SessionModule.java` (menu, launching), `FolderDesktop.java` (desktop
+folder), `AppEntries.java` (.desktop files), `FileOps.java` (file operations, trash), `DirWatcher.java` (inotify).
 
-## Ulkoasun ja asetusten muokkaus (käyttäjän oma spec-kansio)
+## Customizing the look and settings (the user's own spec folder)
 
-Ikkunakehykset, tehtäväpalkki, valikot ja värit ovat moduulin lähettämää QML:ää ja XML-asetuksia (`spec/`), eivät Qt-tyyliä. Asennetun paketin oletuksia voi ohittaa käyttäjäkohtaisesti
-kansiossa `~/.config/pkdesktop/spec/` (tai `$XDG_CONFIG_HOME/pkdesktop/spec/`): kansion tiedosto voittaa paketin oman samannimisen, muut tulevat entiseen tapaan.
+Window frames, the taskbar, menus and colors are QML and XML settings sent by the module (`spec/`), not a Qt style.
+The installed package's defaults can be overridden per user in the folder `~/.config/pkdesktop/spec/` (or
+`$XDG_CONFIG_HOME/pkdesktop/spec/`): a file in that folder wins over the package's own file of the same name, and the
+rest come as before.
 
 ```bash
-pkdesktop --init-user-spec      # kopioi muokattavat oletustiedostot kansioon (olemassa olevia ei ylikirjoiteta)
+pkdesktop --init-user-spec      # copies the editable default files into the folder (existing ones are not overwritten)
 ```
 
-Muokkaa sitten tiedostoja ja kirjaudu uudelleen; tiedoston poisto palauttaa oletuksen. Yleisimmät:
+Then edit the files and log in again; deleting a file restores the default. The most common ones:
 
-- `theme.xml`: värit (`frame_active`, `frame_active_text`, `frame_inactive`, `frame_inactive_text`, `taskbar_*`, `accent`…), mitat (`taskbar_height`, `icon_size`…), fontti ja taustakuva
-- `qml/windowframe.qml`: ikkunakehyksen ulkoasu (otsikkopalkin korkeus `titleHeight`, reunus `border`, painikkeet)
-- `qml/taskbar.qml`, `qml/startmenu.qml`, `qml/contextmenu.qml`, `qml/iconpane.qml`, `qml/wallpaper.qml`: tehtäväpalkki, valikot, ikonipaneeli ja tausta
-- `strings.xml` ja `screens.xml`: tekstit; `keys.xml` ja `keys-session.xml`: pikanäppäimet; `menus.xml`: valikot; `windows.xml`: muiden ohjelmien ikkunoiden säännöt
+- `theme.xml`: colors (`frame_active`, `frame_active_text`, `frame_inactive`, `frame_inactive_text`, `taskbar_*`,
+  `accent`…), sizes (`taskbar_height`, `icon_size`…), font and wallpaper
+- `qml/windowframe.qml`: the look of the window frame (title bar height `titleHeight`, border `border`, buttons)
+- `qml/taskbar.qml`, `qml/startmenu.qml`, `qml/contextmenu.qml`, `qml/iconpane.qml`, `qml/wallpaper.qml`: the taskbar,
+  menus, icon pane and background
+- `strings.xml` and `screens.xml`: texts; `keys.xml` and `keys-session.xml`: shortcuts; `menus.xml`: menus;
+  `windows.xml`: rules for other programs' windows
 
-Moduuli kirjoittaa lokiin (`~/.cache/pkdesktop/session.log`) rivin "Käytetään käyttäjän omaa tiedostoa" jokaisesta ohitetusta tiedostosta. Virheellinen QML näkyy samassa lokissa, ja se jättää oletuksen käyttöön.
-Muiden ohjelmien omat Qt-asetukset (niiden sisäiset tyylit) määräytyvät erikseen (`QT_QPA_PLATFORMTHEME`, `qt6ct`).
+The module writes a line to the log (`~/.cache/pkdesktop/session.log`) for every overridden file. Invalid QML shows in
+the same log, and the default stays in use. Other programs' own Qt settings (their internal styles) are decided
+separately (`QT_QPA_PLATFORMTHEME`, `qt6ct`).
 
-## Testit
+## Tests
 
-**Kaikki kerralla:** `python3 host/tests/run_all.py` ajaa Qonduitin testit (`host/tests/test_*.py`) ja tulostaa
-yhteenvedon; paluukoodi 1, jos yksikin epäonnistuu. Valinnat: nimiosat rajaavat testit (`run_all.py selection wm`), `--skip osa`,
-`--build` (rakentaa ensin `ant -f build.xml`), `-j 4` (ei-X-testit rinnakkain; X11-testit jakavat pysyvän Xephyrin ja
-ajetaan aina peräkkäin), `--retries 1` (epäonnistunut testi ajetaan uudelleen ja läpi menevä merkitään satunnaisesti
-epäonnistuvaksi), `--list`, `-v`. Sovellus voi käyttää samaa ajuria omille testeilleen: `run_all.main(dirs=…, java=…, build=…,
-required=…)`. Alla yksittäiset testit:
+**All at once:** `python3 host/tests/run_all.py` runs Qonduit's tests (`host/tests/test_*.py`) and prints a summary;
+the exit code is 1 if any fails. Options: name parts limit the tests (`run_all.py selection wm`), `--skip part`,
+`--build` (builds first with `ant -f build.xml`), `-j 4` (non-X tests in parallel; X11 tests share the persistent
+Xephyr and always run one after another), `--retries 1` (a failed test is run again, and one that then passes is marked
+flaky), `--list`, `-v`. An application can use the same runner for its own tests: `run_all.main(dirs=…, java=…,
+build=…, required=…)`. Individual tests:
 
 ```bash
-python3 host/tests/test_protocol.py          # ikkunat, komponentit, taulukot, turvarajat, eristys (40 testiä)
-python3 host/tests/test_objects.py           # oliotyöpöytä: oliot, pudotus, säännöt, kopio, poisto (41 testiä)
-python3 host/tests/test_screens.py           # täysruudun näkymät: luonti, virheet, sulkeutuminen, siivous (34 testiä)
-python3 host/tests/test_qml.py               # QML-komponentti: sidonta, tapahtumat, hiekkalaatikko, QmlDemo (46 testiä)
-python3 host/tests/test_virtual.py           # virtualisoidut ikonit: 50 000 olion lisäys, vieritys, valinta, poisto (19 testiä)
-python3 host/tests/test_filedrop.py          # tiedostojen pudotus tiedostonhallinnasta ikonille (12 testiä)
-python3 host/tests/test_refs.py              # kuvakeviitteet, vihje, container_open, taustalle pudotus, valikon kuvakkeet (23 testiä)
-python3 host/tests/test_desktops.py          # usean näytön työpöydät: monitors-tapahtuma, päänäyttö, näytön oma työpöytäsäiliö (Xephyr)
-python3 host/tests/test_popupkeys.py         # Käynnistä-valikko oikealla X11-syötteellä: sulkeutuminen, nuolet, haku (Xephyr)
-python3 host/tests/test_icons.py             # moduulien omat kuvakkeet: define_icon, rajat, eristys, IconDemo (35 testiä)
-python3 host/tests/test_rename.py            # olion uudelleennimeäminen: valikko, F2, muokkauskenttä (15 testiä)
-python3 host/tests/test_selection.py         # usean ikonin valinta, valintakehys, ryhmäpudotus ja -poisto (34 testiä)
-python3 host/tests/test_shutdown_dialog.py   # sammutusvahvistus (QML): avaus, tekstit, oletus Ei, Esc, Enter, Kyllä (11 testiä)
-python3 host/tests/test_shutdown.py          # sammutus signaaleilla, socketin siivous, vanhentunut socket (15 testiä)
-python3 host/tests/test_hello.py             # HelloWorld-esimerkki: ikkuna, painike, siisti lopetus (7 testiä)
-python3 host/tests/test_wm.py                # X11-ikkunanhallinta Xephyrissä: kohdistus, sulkeminen, tapahtumat, säännöt, TilingDemo (vaatii Xephyr, xdotool, wmctrl, openbox; käyttää pysyvää Xephyriä :77, jota ei suljeta – `PKTEST_DISPLAY` vaihtaa näytön)
+python3 host/tests/test_protocol.py          # windows, components, tables, safety limits, isolation
+python3 host/tests/test_objects.py           # object desktop: objects, drops, rules, copy, delete
+python3 host/tests/test_screens.py           # full-screen views: creation, errors, closing, cleanup
+python3 host/tests/test_qml.py               # QML component: binding, events, sandbox, QmlDemo
+python3 host/tests/test_virtual.py           # virtualized icons: adding 50 000 objects, scrolling, selection, deleting
+python3 host/tests/test_filedrop.py          # dropping files from a file manager onto an icon
+python3 host/tests/test_refs.py              # icon references, tooltip, container_open, background drop, menu icons
+python3 host/tests/test_desktops.py          # multi-monitor desktops: monitors event, primary monitor, a monitor's own desktop container (Xephyr)
+python3 host/tests/test_popupkeys.py         # the start menu with real X11 input: closing, arrows, search (Xephyr)
+python3 host/tests/test_icons.py             # the modules' own icons: define_icon, limits, isolation, IconDemo
+python3 host/tests/test_rename.py            # renaming an object: menu, F2, edit field
+python3 host/tests/test_selection.py         # selecting several icons, selection rectangle, group drop and delete
+python3 host/tests/test_shutdown_dialog.py   # shutdown confirmation (QML): opening, texts, default No, Esc, Enter, Yes
+python3 host/tests/test_shutdown.py          # shutdown by signals, socket cleanup, stale socket
+python3 host/tests/test_hello.py             # the HelloWorld example: window, button, clean exit
+python3 host/tests/test_python_client.py     # the Python client and its examples against the real host
+python3 host/tests/test_wm.py                # X11 window management in Xephyr: focus, closing, events, rules, TilingDemo (needs Xephyr, xdotool, wmctrl, openbox; uses the persistent Xephyr :77, which is not closed – `PKTEST_DISPLAY` changes the display)
 ```
 
-**PKDesktop-esimerkin testit** ovat kansiossa `examples/pkdesktop/tests/` (ajetaan `examples/pkdesktop`-kansiossa). `python3 tests/run_all.py` ajaa Qonduitin testit, PKDesktopin
-omat testit ja Java-testit (`ConformanceTest`, `UserStoreTest`, `SessionTest`; `--no-java` jättää ne pois, `--build` ajaa
-`ant jar compile-test`):
+**The PKDesktop example's tests** are in `examples/pkdesktop/tests/` (run in the `examples/pkdesktop` folder).
+`python3 tests/run_all.py` runs Qonduit's tests, PKDesktop's own tests and the Java tests (`ConformanceTest`,
+`UserStoreTest`, `SessionTest`; `--no-java` leaves them out, `--build` runs `ant jar compile-test`):
 
 ```bash
-python3 tests/test_module.py                         # PKDesktop-moduuli oikeaa isäntää vasten (34 testiä; vaatii `ant jar`)
-python3 tests/test_module_login.py                   # kirjautuminen Java-näkymänä, käyttäjät ja käyttäjäkohtaiset työpöydät (28 testiä)
-python3 tests/test_session.py                        # tavallinen työpöytäympäristö: .desktop-ohjelmat, työpöytäkansio, roskakori, leikepöytä, levyt, toiminnot (78 testiä; vaatii `ant jar`)
-python3 tests/test_session_monitors.py               # PKDesktop-session usealla näytöllä: näyttökohtaiset kansiot ja päänäytön valinta (Xephyr)
-python3 tests/test_userspec.py                       # käyttäjän oma spec-kansio: --init-user-spec ja ohitus (6 testiä; vaatii `ant jar`)
-python3 tests/test_launcher.py                       # `java -jar`-käynnistin: isännän löytyminen, siisti sammutus, virheet (11 testiä)
-python3 tests/test_menus_module.py                   # PKDesktop-moduulin valikot: kirjautuminen, käynnistys valikosta, types.xml
-python3 tests/test_spec_defaults.py                  # spec/theme.xml ja strings.xml vastaavat isännän oletuksia (paitsi nimi)
-python3 tests/test_wm_policy.py                      # PKDesktopin ikkunasäännöt (windows.xml) ja politiikka (keys.xml) Xephyrissä
+python3 tests/test_module.py                         # the PKDesktop module against the real host (needs `ant jar`)
+python3 tests/test_module_login.py                   # login as a Java view, users and per-user desktops
+python3 tests/test_session.py                        # ordinary desktop environment: .desktop programs, desktop folder, trash, clipboard, drives, actions (needs `ant jar`)
+python3 tests/test_session_monitors.py               # the PKDesktop session with several monitors: per-monitor folders and choosing the primary (Xephyr)
+python3 tests/test_userspec.py                       # the user's own spec folder: --init-user-spec and overriding (needs `ant jar`)
+python3 tests/test_launcher.py                       # the `java -jar` launcher: finding the host, clean shutdown, errors
+python3 tests/test_menus_module.py                   # the PKDesktop module's menus: login, starting from the menu, types.xml
+python3 tests/test_spec_defaults.py                  # spec/theme.xml and strings.xml match the host's defaults (except the name)
+python3 tests/test_wm_policy.py                      # PKDesktop's window rules (windows.xml) and policy (keys.xml) in Xephyr
 ```
 
-Testit ajavat isännän ilman näyttöä (`QT_QPA_PLATFORM=offscreen`). Ne kattavat kättelyn, komponentit ja tapahtumat,
-taulukot (myös 100 000 rivin SQLite), turvarajat, moduulin kaatumisen eristyksen sekä oliotyöpöydän (myös pudotuksen
-paikalliset säännöt ja 5 000 olion kuorman).
+The tests run the host without a display (`QT_QPA_PLATFORM=offscreen`). They cover the handshake, components and
+events, tables (also a 100 000-row SQLite table), safety limits, isolation of a crashing module and the object desktop
+(also the local drop rules and a load of 5 000 objects).
 
-## Turvallisuus
+## Security
 
-- Socket ja välimuistikansio ovat `$XDG_RUNTIME_DIR/qonduit/` (oikeudet 0700, omistaja tarkistetaan).
-- SQLite avataan vain luku -tilassa, vain välimuistikansiosta, vain yhtenä `SELECT`-lauseena.
-- Ikkunoita ja komponentteja rajoitetaan (syvyys 16, 5 000 kpl, rivi enintään 16 MiB).
-- Protokollassa ei ole tunnistautumista: kuka tahansa saman käyttäjän prosessi voi liittyä moduulina.
+- The socket and the cache directory are in `$XDG_RUNTIME_DIR/qonduit/` (permissions 0700, the owner is checked).
+- SQLite is opened read-only, only from the cache directory, only as a single `SELECT` statement.
+- Windows and components are limited (depth 16, 5 000 components, a line at most 16 MiB).
+- The protocol has no authentication: any process of the same user can join as a module.
 
-## Rajaukset (versio 0.1)
+## Limitations
 
-- PKDesktop-moduulissa kentän nimeä ei voi vaihtaa lomakkeessa eikä olion nimeä muuttaa.
-- Salasanat kulkevat isännän ja moduulin välillä saman käyttäjän Unix-socketissa; tiedostot eivät ole suojattuja
-  käyttöjärjestelmän tasolla (sama rajaus kuin `SPEC.md` luku 5.1).
-- Oliotyöpöytä: ei vielä usean ikonin valintaa, nimenmuutosta (F2) eikä pudotusta toisen ikonin päälle
-  (vain paneeleihin). Suuri säiliö (5 000 ikonia) avautuu ~0,2 s; useita kymmeniä tuhansia varten ikonit
-  pitäisi virtualisoida.
-- Ikonit haetaan nimellä `spec/icons/`-kansiosta; moduuli ei voi vielä lähettää omaa kuvaa.
-- Komponentit: label, text_input, text_area, button, checkbox, combo_box, table_view, vbox/hbox/group/spacer.
-- Ikkunan sulkemista ei voi estää moduulista (vain ilmoitus `window_closed`).
+- Passwords travel between the host and the module in the same user's Unix socket; the files are not protected at the
+  operating system level (the same limitation as `SPEC.md` chapter 5.1).
+- Dropping an icon onto another icon is not supported (only onto panes).
+- Components: label, text_input, text_area, button, checkbox, combo_box, table_view, vbox/hbox/group/spacer, clock,
+  image, qml.
+- A module cannot prevent a window from closing (it only gets the notice `window_closed`).

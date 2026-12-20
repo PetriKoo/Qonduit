@@ -6,7 +6,7 @@
 #include <csignal>
 #include <unistd.h>
 
-// --- testaus -------------------------------------------------------------------------------------
+// --- testing -------------------------------------------------------------------------------------
 
 QJsonArray WindowManager::debugWindows() const { return windows(); }
 
@@ -22,14 +22,14 @@ bool WindowManager::debugActivate(quint32 xid) {
     return true;
 }
 
-// --- ikkunat, komennot ja säännöt (protokolla luku 12) ------------------------------------------
+// --- windows, commands and rules (protocol chapter 12) ------------------------------------------
 
 QJsonObject WindowManager::areaEvent() const {
     const QRect a = areaRect();
     return QJsonObject{{"event", "wm_area"}, {"x", a.x()}, {"y", a.y()}, {"width", a.width()}, {"height", a.height()}};
 }
 
-// Ikkunoiden työalue: usealla näytöllä päänäytön työalue (ilman tehtäväpalkkia), muuten koko työpöytä
+// The windows' work area: with several displays the primary display's work area (without the taskbar), otherwise the whole desktop
 QRect WindowManager::areaRect() const {
     if (shell_->multiMonitor()) return QRect(shell_->desktop()->viewport()->mapFromGlobal(shell_->primaryWorkRect().topLeft()), shell_->primaryWorkRect().size());
     return QRect(QPoint(0, 0), shell_->desktop()->viewport()->size());
@@ -41,14 +41,14 @@ QPoint WindowManager::clientOffset(const Managed& m) const {
 
 QString WindowManager::stateOf(const Managed& m) const {
     if (!m.sub) return "normal";
-    if (m.wsHidden) return m.hiddenState;   // toisen työtilan ikkuna säilyttää tilansa
-    if (m.sub->isMinimized() || m.sub->isHidden()) return "minimized";   // pienennetty suurennettu ikkuna on pienennetty
+    if (m.wsHidden) return m.hiddenState;   // a window on another workspace keeps its state
+    if (m.sub->isMinimized() || m.sub->isHidden()) return "minimized";   // a minimized maximized window is minimized
     if (isZoomed(m.sub)) return "maximized";
     return "normal";
 }
 
 QJsonObject WindowManager::describe(const Managed& m) const {
-    QRect r, frame;   // frame: kehyksen reunat asiakasalueen ympärillä (x=vasen, y=ylä, width=oikea, height=ala)
+    QRect r, frame;   // frame: the frame's edges around the client area (x=left, y=top, width=right, height=bottom)
     if (m.container) r = QRect(m.container->mapTo(shell_->desktop()->viewport(), QPoint(0, 0)), m.container->size());
     if (m.container && m.sub) {
         const QPoint off = clientOffset(m);
@@ -83,7 +83,7 @@ void WindowManager::watchState(const Managed& m) {
     connect(m.sub, &FrameWindow::windowStateChanged, this, [this, win] {
         Managed* mm = find(win);
         if (!mm) return;
-        QTimer::singleShot(0, this, [this, win] {   // Shell piilottaa pienennetyn ikkunan vasta tämän jälkeen
+        QTimer::singleShot(0, this, [this, win] {   // Shell hides a minimized window only after this
             Managed* x = find(win);
             if (!x) return;
             updateFullscreenMode();
@@ -110,7 +110,7 @@ bool WindowManager::closeWindow(quint32 xid) {
 bool WindowManager::moveResize(quint32 xid, const QJsonObject& g, QString* error) {
     Managed* m = find(xid);
     if (!m || !m->sub) {
-        if (error) *error = "ikkunaa ei löydy";
+        if (error) *error = "window not found";
         return false;
     }
     int v[4] = {0, 0, 0, 0};
@@ -120,19 +120,19 @@ bool WindowManager::moveResize(quint32 xid, const QJsonObject& g, QString* error
         if (!g.contains(keys[i])) continue;
         const QJsonValue val = g.value(keys[i]);
         if (!val.isDouble() || val.toDouble() != int(val.toDouble()) || qAbs(val.toDouble()) > 32000 || (i >= 2 && val.toInt() < 50)) {
-            if (error) *error = QString("%1: pitää olla kokonaisluku (leveys ja korkeus vähintään 50)").arg(keys[i]);
+            if (error) *error = QString("%1: must be an integer (width and height at least 50)").arg(keys[i]);
             return false;
         }
         v[i] = val.toInt();
         has[i] = true;
     }
-    if (m->sub->property("pk_zoomed").toBool()) zoomSub(m->sub, false, shell_->desktop());   // komento asettaa koon: pois näytön täytöstä
+    if (m->sub->property("pk_zoomed").toBool()) zoomSub(m->sub, false, shell_->desktop());   // the command sets the size: out of filling the display
     if (!m->sub->isVisible() || m->sub->isMaximized() || m->sub->isMinimized()) m->sub->showNormal();
     const QSize deco = m->sub->size() - m->container->size();
     if (has[2] || has[3]) {
         const QSize cur = m->container->size();
-        const QSize want = m->hints.clamp(QSize(has[2] ? v[2] : cur.width(), has[3] ? v[3] : cur.height()));   // vain rajat
-        m->sub->setProperty("pk_wm_resize", QDateTime::currentMSecsSinceEpoch());   // komento päättää koon (WindowManager::scheduleClientSizeCheck)
+        const QSize want = m->hints.clamp(QSize(has[2] ? v[2] : cur.width(), has[3] ? v[3] : cur.height()));   // only the limits
+        m->sub->setProperty("pk_wm_resize", QDateTime::currentMSecsSinceEpoch());   // the command decides the size (WindowManager::scheduleClientSizeCheck)
         m->sub->resize(want + deco);
     }
     if (has[0] || has[1]) {
@@ -145,7 +145,7 @@ bool WindowManager::moveResize(quint32 xid, const QJsonObject& g, QString* error
 bool WindowManager::setState(quint32 xid, const QString& state, QString* error) {
     Managed* m = find(xid);
     if (!m || !m->sub) {
-        if (error) *error = "ikkunaa ei löydy";
+        if (error) *error = "window not found";
         return false;
     }
     if (state == "normal") {
@@ -157,7 +157,7 @@ bool WindowManager::setState(quint32 xid, const QString& state, QString* error) 
     } else if (state == "minimized") {
         m->sub->showMinimized();
     } else {
-        if (error) *error = "state: normal, maximized tai minimized";
+        if (error) *error = "state: normal, maximized or minimized";
         return false;
     }
     return true;
@@ -168,12 +168,12 @@ bool WindowManager::setRules(QObject* owner, const QJsonArray& rules, QString* e
     static const QStringList kStates{"normal", "maximized", "minimized", "fullscreen"};
     static const QStringList kKeys{"match", "place", "x", "y", "width", "height", "state", "decorated", "taskbar", "workspace"};
     if (rules.size() > 500) {
-        if (error) *error = "enintään 500 sääntöä";
+        if (error) *error = "at most 500 rules";
         return false;
     }
     QList<Rule> parsed;
     auto fail = [&](int i, const QString& msg) {
-        if (error) *error = QString("sääntö %1: %2").arg(i + 1).arg(msg);
+        if (error) *error = QString("rule %1: %2").arg(i + 1).arg(msg);
         return false;
     };
     auto intField = [](const QJsonObject& o, const char* key, int min, int max, int* out, bool* ok) {
@@ -187,21 +187,21 @@ bool WindowManager::setRules(QObject* owner, const QJsonArray& rules, QString* e
         return true;
     };
     for (int i = 0; i < rules.size(); ++i) {
-        if (!rules[i].isObject()) return fail(i, "pitää olla objekti");
+        if (!rules[i].isObject()) return fail(i, "must be an object");
         const QJsonObject o = rules[i].toObject();
-        for (auto it = o.begin(); it != o.end(); ++it) if (!kKeys.contains(it.key())) return fail(i, "tuntematon kenttä " + it.key());
+        for (auto it = o.begin(); it != o.end(); ++it) if (!kKeys.contains(it.key())) return fail(i, "unknown field " + it.key());
         Rule r;
         if (o.contains("match")) {
-            if (!o.value("match").isObject()) return fail(i, "match: pitää olla objekti");
+            if (!o.value("match").isObject()) return fail(i, "match: must be an object");
             const QJsonObject mt = o.value("match").toObject();
             for (auto it = mt.begin(); it != mt.end(); ++it) {
-                if (it.key() != "class" && it.key() != "title_contains" && it.key() != "type") return fail(i, "match: tuntematon ehto " + it.key());
-                if (!it.value().isString()) return fail(i, "match." + it.key() + ": pitää olla merkkijono");
+                if (it.key() != "class" && it.key() != "title_contains" && it.key() != "type") return fail(i, "match: unknown condition " + it.key());
+                if (!it.value().isString()) return fail(i, "match." + it.key() + ": must be a string");
             }
             r.cls = mt.value("class").toString().toLower();
             r.titleContains = mt.value("title_contains").toString().toLower();
             r.type = mt.value("type").toString();
-            if (!r.type.isEmpty() && r.type != "normal" && r.type != "dialog" && r.type != "splash" && r.type != "notification") return fail(i, "match.type: normal, dialog, splash tai notification");
+            if (!r.type.isEmpty() && r.type != "normal" && r.type != "dialog" && r.type != "splash" && r.type != "notification") return fail(i, "match.type: normal, dialog, splash or notification");
         }
         if (o.contains("place")) {
             r.place = o.value("place").toString();
@@ -213,23 +213,23 @@ bool WindowManager::setRules(QObject* owner, const QJsonArray& rules, QString* e
         }
         bool ok = true;
         const bool hx = intField(o, "x", -32000, 32000, &r.x, &ok), hy = intField(o, "y", -32000, 32000, &r.y, &ok);
-        if (hx != hy) return fail(i, "x ja y annetaan yhdessä");
+        if (hx != hy) return fail(i, "x and y are given together");
         r.hasPos = hx && hy;
         intField(o, "width", 50, 16384, &r.width, &ok);
         intField(o, "height", 50, 16384, &r.height, &ok);
-        if (!ok) return fail(i, "x, y, width ja height pitää olla kokonaislukuja sallitulla välillä (leveys ja korkeus ≥ 50)");
+        if (!ok) return fail(i, "x, y, width and height must be integers in the allowed range (width and height ≥ 50)");
         int ws = -2;
         bool wsOk = true;
         if (intField(o, "workspace", -1, 15, &ws, &wsOk)) r.workspace = ws;
-        if (!wsOk) return fail(i, "workspace: kokonaisluku -1–15 (-1 = kaikki työtilat)");
+        if (!wsOk) return fail(i, "workspace: an integer -1–15 (-1 = all workspaces)");
         for (const char* key : {"decorated", "taskbar"}) {
             if (!o.contains(key)) continue;
-            if (!o.value(key).isBool()) return fail(i, QString("%1: pitää olla totuusarvo").arg(key));
+            if (!o.value(key).isBool()) return fail(i, QString("%1: must be a boolean").arg(key));
             (QByteArray(key) == "decorated" ? r.decorated : r.taskbar) = o.value(key).toBool() ? 1 : 0;
         }
         parsed << r;
     }
-    if (wmTraceOn()) wmTrace(QString("WM sääntöjä asetettu: %1 (%2)").arg(parsed.size()).arg(QJsonDocument(rules).toJson(QJsonDocument::Compact).left(300).constData()));
+    if (wmTraceOn()) wmTrace(QString("WM rules set: %1 (%2)").arg(parsed.size()).arg(QJsonDocument(rules).toJson(QJsonDocument::Compact).left(300).constData()));
     removeRules(owner);
     if (!parsed.isEmpty()) layers_.prepend(Layer{owner, parsed});
     return true;
@@ -241,7 +241,7 @@ void WindowManager::removeRules(QObject* owner) {
 
 WindowManager::Effective WindowManager::effective(const Managed& m) const {
     Effective e;
-    if (m.type == "notification") { e.decorated = false; e.taskbar = false; e.place = "client"; }   // ilmoitus: oletuksena kehyksetön, ei tehtäväpalkkiin, pyydettyyn paikkaan (säännöt ohittavat)
+    if (m.type == "notification") { e.decorated = false; e.taskbar = false; e.place = "client"; }   // notification: by default frameless, not in the taskbar, at the requested position (the rules override)
     bool place = false, state = false, pos = false, w = false, h = false, deco = false, tb = false, wsSet = false;
     const QString cls = m.wmClass.toLower(), inst = m.wmInstance.toLower(), title = m.title.toLower();
     for (const Layer& layer : layers_) {
@@ -262,13 +262,13 @@ WindowManager::Effective WindowManager::effective(const Managed& m) const {
     return e;
 }
 
-// Pakotettu sulkeminen (Openboxin "Kill"): XKillClient katkaisee ohjelman X-yhteyden, mikä lopettaa useimmat ohjelmat. Jumittunut ohjelma voi jäädä
-// henkiin ilman näyttöyhteyttä, joten sen prosessi (_NET_WM_PID) lopetetaan SIGKILL:lla, jos se on 1,5 sekunnin kuluttua yhä olemassa.
-// Prosessia ei kosketa, ellei ikkuna ole tältä koneelta (WM_CLIENT_MACHINE), tunniste ole järkevä eikä se ole Qonduit itse tai sen vanhempi.
+// Forced close (Openbox's "Kill"): XKillClient cuts the program's X connection, which ends most programs. A hung program can stay
+// alive without a display connection, so its process (_NET_WM_PID) is ended with SIGKILL if it still exists after 1.5 seconds.
+// The process is not touched unless the window is from this machine (WM_CLIENT_MACHINE), the id is sensible and it is not Qonduit itself or its parent.
 bool WindowManager::killWindow(quint32 xid, QString* error) {
     Managed* m = find(xid);
     if (!m) {
-        if (error) *error = "ikkunaa ei löydy";
+        if (error) *error = "window not found";
         return false;
     }
     qint64 pid = 0;
@@ -282,7 +282,7 @@ bool WindowManager::killWindow(quint32 xid, QString* error) {
     xcb_flush(conn_);
     if (local && pid > 1 && pid != QCoreApplication::applicationPid() && pid != getppid()) {
         QTimer::singleShot(1500, this, [pid] {
-            if (::kill(pid_t(pid), 0) == 0) ::kill(pid_t(pid), SIGKILL);   // yhä olemassa: lopeta (EPERM, jos prosessi ei ole käyttäjän)
+            if (::kill(pid_t(pid), 0) == 0) ::kill(pid_t(pid), SIGKILL);   // still exists: end it (EPERM if the process is not the user's)
         });
     }
     return true;

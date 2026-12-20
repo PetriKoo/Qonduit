@@ -1,80 +1,82 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Työpöydän tyyppimääritykset. Katso kuvaus tiedostosta SPEC.md (luku 4).
-  Tämä tiedosto on ohjelman "idea": mikä tahansa toteutus, joka lukee tämän, käyttäytyy samoin.
-  Valikot: <menu> = ikonin oikean painikkeen valikko (id "open", "rename" ja "delete" suorittaa isäntä, muut tulevat moduulille),
-  <background-menu> = säiliön tyhjän kohdan omat kohdat. Muoto: SPEC.md luku 4 ja ../../protocol.md luku 10.
+  The desktop's type definitions. See the description in SPEC.md (chapter 4).
+  This file is the program's "idea": any implementation that reads it behaves the same way.
+  Menus: <menu> = the icon's right-button menu (the host runs the ids "open", "rename" and "delete", the others go to the module),
+  <background-menu> = the container's own empty-spot entries. Format: SPEC.md chapter 4 and ../../protocol.md chapter 10.
+  formerly = the earlier (Finnish) id of a type or name of a field: a saved desktop that uses it is converted when it is
+  loaded (SPEC.md 4.7).
 -->
 <pkdesktop-types version="1">
 
-  <!-- Ryhmä ja henkilö: ryhmä toimii kansion tavoin, jäsenet ovat ikoneita -->
-  <!-- <icon-field name="Kuva"/>: kentän arvo (kuvatiedoston nimi tai polku) on olion oma kuvake, ks. SPEC.md 4.6 -->
-  <type id="henkilö" icon="user.png">
-    <field name="Puhelin"/>
-    <field name="Sähköposti"/>
-    <field name="Rooli"/>
-    <field name="Muistiinpano" kind="multiline"/>
-    <icon-field name="Kuva"/>
+  <!-- Group and person: a group works like a folder, the members are icons -->
+  <!-- <icon-field name="Image"/>: the field's value (an image file's name or path) is the object's own icon, see SPEC.md 4.6 -->
+  <type id="person" formerly="henkilö" icon="user.png">
+    <field name="Phone" formerly="Puhelin"/>
+    <field name="Email" formerly="Sähköposti"/>
+    <field name="Role" formerly="Rooli"/>
+    <field name="Note" formerly="Muistiinpano" kind="multiline"/>
+    <icon-field name="Image" formerly="Kuva"/>
     <menu>
-      <item id="open" label="Avaa"/>
-      <item id="rename" label="Nimeä uudelleen…"/>
-      <item id="delete" label="Poista…"/>
+      <item id="open" label="Open"/>
+      <item id="rename" label="Rename…"/>
+      <item id="delete" label="Delete…"/>
     </menu>
   </type>
 
-  <type id="ryhmä" icon="group.png" container="true" accepts="henkilö">
-    <summary template="Jäseniä: {members}">
+  <type id="group" formerly="ryhmä" icon="group.png" container="true" accepts="person">
+    <summary template="Members: {members}">
       <value name="members" op="count"/>
     </summary>
     <menu>
-      <item id="open" label="Avaa"/>
-      <item id="rename" label="Nimeä uudelleen…"/>
-      <item id="delete" label="Poista…"/>
+      <item id="open" label="Open"/>
+      <item id="rename" label="Rename…"/>
+      <item id="delete" label="Delete…"/>
     </menu>
     <on-drop>
-      <ask field="Rooli" kind="text" required="false"
-           question="Mikä on &quot;{item}&quot; rooli ryhmässä &quot;{container}&quot;?"/>
+      <ask field="Role" kind="text" required="false"
+           question="What is the role of &quot;{item}&quot; in the group &quot;{container}&quot;?"/>
     </on-drop>
   </type>
 
-  <!-- Tilaus ja tuote: tilaus kysyy määrän ja laskee yhteenvedon -->
-  <type id="tuote" icon="subprogram.png">
-    <field name="Hinta" kind="number"/>
-    <field name="Määrä" kind="number"/>
-    <icon-field name="Kuva"/>
+  <!-- Order and product: an order asks for the quantity and computes the summary -->
+  <type id="product" formerly="tuote" icon="subprogram.png">
+    <field name="Price" formerly="Hinta" kind="number"/>
+    <field name="Quantity" formerly="Määrä" kind="number"/>
+    <icon-field name="Image" formerly="Kuva"/>
     <menu>
-      <item id="open" label="Avaa"/>
-      <item id="rename" label="Nimeä uudelleen…"/>
-      <item id="delete" label="Poista…"/>
+      <item id="open" label="Open"/>
+      <item id="rename" label="Rename…"/>
+      <item id="delete" label="Delete…"/>
     </menu>
   </type>
 
-  <type id="tilaus" icon="group.png" container="true" accepts="tuote">
-    <field name="Asiakas"/>
-    <summary template="Tuotteita: {qty}   Yhteensä: {total} €{incomplete}"
-             incomplete=" ({n} riviltä puuttuu hinta tai määrä)" of-type="tuote">
-      <value name="qty" op="sum" of="Määrä?1" format="number"/>
-      <value name="total" op="sum" of="Hinta*Määrä?1" format="money"/>
+  <type id="order" formerly="tilaus" icon="group.png" container="true" accepts="product">
+    <field name="Customer" formerly="Asiakas"/>
+    <summary template="Products: {qty}   Total: {total} €{incomplete}"
+             incomplete=" ({n} rows lack a price or a quantity)" of-type="product">
+      <value name="qty" op="sum" of="Quantity?1" format="number"/>
+      <value name="total" op="sum" of="Price*Quantity?1" format="money"/>
     </summary>
     <menu>
-      <item id="open" label="Avaa"/>
-      <item id="rename" label="Nimeä uudelleen…"/>
-      <item id="delete" label="Poista…"/>
+      <item id="open" label="Open"/>
+      <item id="rename" label="Rename…"/>
+      <item id="delete" label="Delete…"/>
     </menu>
     <on-drop>
-      <ask field="Määrä" kind="positive-number" default="1"
-           question="Montako &quot;{item}&quot; lisätään tilaukseen &quot;{container}&quot;?"
-           error="Anna määrä positiivisena lukuna, esim. 2 tai 1,5."/>
+      <ask field="Quantity" kind="positive-number" default="1"
+           question="How many &quot;{item}&quot; are added to the order &quot;{container}&quot;?"
+           error="Give the quantity as a positive number, e.g. 2 or 1.5."/>
     </on-drop>
   </type>
 
-  <!-- Aliohjelma: kaksoisklikkaus suorittaa valmiin toiminnon -->
-  <type id="aliohjelma" icon="subprogram.png">
+  <!-- Subprogram: a double click runs a ready-made action -->
+  <type id="subprogram" formerly="aliohjelma" icon="subprogram.png">
     <action kind="count-report"/>
     <menu>
-      <item id="open" label="Suorita"/>
-      <item id="rename" label="Nimeä uudelleen…"/>
-      <item id="delete" label="Poista…"/>
+      <item id="open" label="Run"/>
+      <item id="rename" label="Rename…"/>
+      <item id="delete" label="Delete…"/>
     </menu>
   </type>
 

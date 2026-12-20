@@ -8,7 +8,7 @@ void ItemPane::applyQml() {
         auto* view = new QmlView(nullptr, "iconpane", {});
         ShellQml::instance().watch(view, "iconpane");
         lastVisibleSig_.clear();
-        pushQml(view);   // tila on valmiina ennen kuin QML luodaan: ensimmäinen arviointi ei näe puuttuvia arvoja
+        pushQml(view);   // the state is ready before the QML is created: the first evaluation does not see missing values
         QString err;
         if (!view->load(desktop_->iconPaneQml(), &err)) {
             ShellQml::instance().reportError("iconpane", err);
@@ -18,7 +18,7 @@ void ItemPane::applyQml() {
         view->setParent(this);
         view->setMinimumSize(0, 0);
         view->setBackground(Qt::transparent);
-        view->setAttribute(Qt::WA_TransparentForMouseEvents);   // syötteet käsittelevät paneeli ja ikonien widgetit
+        view->setAttribute(Qt::WA_TransparentForMouseEvents);   // the pane and the icons' widgets handle the input
         view->setGeometry(rect());
         view->lower();
         view->show();
@@ -53,7 +53,7 @@ void ItemPane::setFileHover(const QString& key, bool on) {
     scheduleQml();
 }
 
-// Antaa QML:lle paneelin tilan: näkyvät ikonit (key, x, y, name, icon = data-URL), valinta, raahaus, valintakehys, pudotustila ja teeman mitat
+// Gives the QML the pane's state: the visible icons (key, x, y, name, icon = data URL), selection, dragging, the selection band, the drop state and the theme's dimensions
 void ItemPane::pushQml(QmlView* target) {
     QmlView* view = target ? target : qml_;
     if (!view) return;
@@ -61,7 +61,7 @@ void ItemPane::pushQml(QmlView* target) {
     const Theme& t = Theme::instance();
     const int ch = cellH();
     QVariantMap values;
-    // Ikonilista rakennetaan uudelleen vain, kun näkyvä joukko, nimet tai kuvat muuttuvat; vieritys, valinta ja korostukset ovat erillisiä arvoja
+    // The icon list is rebuilt only when the visible set, the names or the images change; scrolling, selection and highlights are separate values
     QVariantList items;
     QString sig;
     const int top = scrollY_ - ch, bottom = scrollY_ + height() + ch;
@@ -73,7 +73,7 @@ void ItemPane::pushQml(QmlView* target) {
         const QPixmap pm = desktop_->iconPixmap(*item, onDark_);
         const QString url = desktop_->iconDataUrl(*item, onDark_);
         items.append(QVariantMap{{"key", slot.key}, {"x", slot.pos.x()}, {"y", slot.pos.y()}, {"name", item->name}, {"icon", url}});
-        sig += slot.key + "|" + item->name + "|" + QString::number(pm.cacheKey()) + "|" + QString::number(slot.pos.x()) + "," + QString::number(slot.pos.y()) + ";";   // paikka mukana: siirto ilman nimen tai kuvan muutosta päivittää näkymän
+        sig += slot.key + "|" + item->name + "|" + QString::number(pm.cacheKey()) + "|" + QString::number(slot.pos.x()) + "," + QString::number(slot.pos.y()) + ";";   // the position included: moving without a change of name or image updates the view
     }
     if (sig != lastVisibleSig_) {
         lastVisibleSig_ = sig;
@@ -89,7 +89,7 @@ void ItemPane::pushQml(QmlView* target) {
     values.insert("dragActive", dragActive_);
     values.insert("fileHover", fileHoverKey_);
     values.insert("scrollY", scrollY_);
-    {   // vierityspalkki: Qt-palkki hoitaa syötteen, QML piirtää sen tämän geometrian mukaan
+    {   // the scroll bar: the Qt bar handles the input, the QML draws it by this geometry
         auto* pb = static_cast<PaneScrollBar*>(bar_);
         const int track = qMax(1, bar_->height());
         const int range = bar_->maximum(), page = bar_->pageStep();
@@ -106,7 +106,7 @@ void ItemPane::pushQml(QmlView* target) {
     values.insert("cellW", cellW());
     values.insert("cellH", ch);
     values.insert("iconSize", iconSize());
-    // Moduulin lisätiedot (set_shell_qml data) yhdistetään mukaan
+    // The module's extra data (set_shell_qml data) is merged in
     const QVariantMap extra = desktop_->iconPaneData();
     for (auto it = extra.begin(); it != extra.end(); ++it) if (!values.contains(it.key())) values.insert(it.key(), it.value());
     view->mergeData(values);

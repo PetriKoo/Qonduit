@@ -13,24 +13,24 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * Asennetut ohjelmat freedesktop.org-määritysten mukaan: {@code .desktop}-tiedostot kansioista {@code $XDG_DATA_HOME/applications} ja
- * {@code $XDG_DATA_DIRS/*}{@code /applications} (sekä Flatpakin ja Snapin viennit). Lukee nimet (kielen mukaan), kuvakkeet, luokat ja suorituskomennon
- * ({@code Exec}, kenttäkoodit) ja käynnistää ohjelmat. Samat tiedostot löytävät muutkin työpöytäympäristöt.
+ * Installed programs according to the freedesktop.org specifications: {@code .desktop} files from the folders {@code $XDG_DATA_HOME/applications} and
+ * {@code $XDG_DATA_DIRS/*}{@code /applications} (and Flatpak's and Snap's exports). Reads the names (by language), icons, categories and the run command
+ * ({@code Exec}, field codes) and starts the programs. Other desktop environments find the same files.
  *
  * @author petri
  */
 final class AppEntries {
 
-    /** Yksi ohjelma. {@code icon} on kuvakkeen nimi tai absoluuttinen polku (tyhjä = ei kuvaketta). */
+    /** One program. {@code icon} is the icon's name or an absolute path (empty = no icon). */
     record Entry(String id, Path file, String name, String genericName, String comment, String exec, String icon, List<String> categories,
                  boolean terminal, String workDir, boolean noDisplay, boolean hidden, List<String> onlyShowIn, List<String> notShowIn, String tryExec,
                  Map<String, String> raw) { }
 
     private AppEntries() { }
 
-    // --- haku ---
+    // --- lookup ---
 
-    /** Ohjelmakansiot tärkeysjärjestyksessä (käyttäjän omat ensin). */
+    /** The program folders in order of priority (the user's own first). */
     static List<Path> applicationDirs(Map<String, String> env, Path home) {
         List<Path> dirs = new ArrayList<>();
         String dataHome = env.get( "XDG_DATA_HOME" );
@@ -47,7 +47,7 @@ final class AppEntries {
         return dirs;
     }
 
-    /** Lukee kaikki näytettävät ohjelmat; ensimmäinen samannimisen tunnuksen tiedosto voittaa. Piilotetut ja ympäristöön kuulumattomat jätetään pois. */
+    /** Reads all programs to show; the first file of a same-named id wins. Hidden ones and those not belonging to the environment are left out. */
     static List<Entry> scan(List<Path> dirs, String desktopName, Locale locale) {
         Map<String, Entry> byId = new LinkedHashMap<>();
         Set<String> seen = new java.util.HashSet<>();
@@ -56,18 +56,18 @@ final class AppEntries {
             try (Stream<Path> files = Files.walk( dir, 4 )) {
                 for (Path f : (Iterable<Path>) files.filter( p -> p.getFileName().toString().endsWith( ".desktop" ) && Files.isRegularFile( p ) )::iterator) {
                     String id = dir.relativize( f ).toString().replace( '/', '-' );
-                    if (!seen.add( id )) continue;   // aiempi kansio peittää myöhemmän
+                    if (!seen.add( id )) continue;   // an earlier folder hides a later one
                     Entry e = parse( f, id, locale );
                     if (e != null && shown( e, desktopName )) byId.put( id, e );
                 }
             } catch (IOException | java.io.UncheckedIOException ex) {
-                // kansiota ei voitu lukea: ohitetaan
+                // the folder could not be read: skipped
             }
         }
         return new ArrayList<>( byId.values() );
     }
 
-    /** Kuuluuko ohjelma valikkoon: Type=Application, ei Hidden eikä NoDisplay, OnlyShowIn/NotShowIn ja TryExec täyttyvät. */
+    /** Whether the program belongs in the menu: Type=Application, not Hidden nor NoDisplay, OnlyShowIn/NotShowIn and TryExec are satisfied. */
     static boolean shown(Entry e, String desktopName) {
         if (e.hidden() || e.noDisplay() || e.exec().isBlank()) return false;
         if (!e.onlyShowIn().isEmpty() && e.onlyShowIn().stream().noneMatch( s -> s.equalsIgnoreCase( desktopName ) )) return false;
@@ -84,14 +84,14 @@ final class AppEntries {
         return false;
     }
 
-    // --- jäsennys ---
+    // --- parsing ---
 
-    /** Lukee yhden tiedoston; null, jos se ei ole kelvollinen sovellus ({@code Type=Application}). */
+    /** Reads one file; null if it is not a valid application ({@code Type=Application}). */
     static Entry parse(Path file, String id, Locale locale) {
         List<String> lines;
         try {
             lines = Files.readAllLines( file, StandardCharsets.UTF_8 );
-        } catch (IOException ex) {   // myös virheellinen UTF-8 (MalformedInputException)
+        } catch (IOException ex) {   // also invalid UTF-8 (MalformedInputException)
             try {
                 lines = Files.readAllLines( file, StandardCharsets.ISO_8859_1 );
             } catch (IOException ex2) {
@@ -104,7 +104,7 @@ final class AppEntries {
             String l = line.strip();
             if (l.isEmpty() || l.startsWith( "#" )) continue;
             if (l.startsWith( "[" )) {
-                if (inEntry) break;   // toinen ryhmä (Desktop Action ...) alkaa
+                if (inEntry) break;   // a second group (Desktop Action ...) begins
                 inEntry = l.equals( "[Desktop Entry]" );
                 continue;
             }
@@ -116,13 +116,13 @@ final class AppEntries {
         if (!"Application".equals( raw.get( "Type" ) )) return null;
         String name = localized( raw, "Name", locale );
         if (name == null || name.isBlank()) return null;
-        name = name.replace( "\\;", ";" );   // \; on pako vain luettelokentissä
+        name = name.replace( "\\;", ";" );   // \; is an escape only in list fields
         return new Entry( id, file, name, nz( localized( raw, "GenericName", locale ) ).replace( "\\;", ";" ), nz( localized( raw, "Comment", locale ) ).replace( "\\;", ";" ), nz( raw.get( "Exec" ) ),
                 nz( raw.get( "Icon" ) ), list( raw.get( "Categories" ) ), bool( raw.get( "Terminal" ) ), nz( raw.get( "Path" ) ), bool( raw.get( "NoDisplay" ) ),
                 bool( raw.get( "Hidden" ) ), list( raw.get( "OnlyShowIn" ) ), list( raw.get( "NotShowIn" ) ), nz( raw.get( "TryExec" ) ), raw );
     }
 
-    /** Kielen mukainen arvo: avain[lang_COUNTRY], avain[lang], oletus (määrityksen mukainen yksinkertaistettu järjestys). */
+    /** The value by language: key[lang_COUNTRY], key[lang], default (a simplified order following the specification). */
     static String localized(Map<String, String> raw, String key, Locale locale) {
         String lang = locale.getLanguage(), country = locale.getCountry();
         List<String> tries = new ArrayList<>();
@@ -137,7 +137,7 @@ final class AppEntries {
 
     private static boolean bool(String s) { return "true".equalsIgnoreCase( s ) || "1".equals( s ); }
 
-    /** Puolipisteillä erotettu lista ({@code \;} on kirjaimellinen puolipiste). */
+    /** A semicolon-separated list ({@code \;} is a literal semicolon). */
     static List<String> list(String s) {
         List<String> out = new ArrayList<>();
         if (s == null) return out;
@@ -152,7 +152,7 @@ final class AppEntries {
         return out;
     }
 
-    /** Merkkijonon pakoodit: \s välilyönti, \n, \t, \r ja \\ (puolipisteen pako säilyy listojen jäsennystä varten). */
+    /** The string's escape codes: \s space, \n, \t, \r and \\ (the semicolon escape stays for parsing lists). */
     static String unescape(String s) {
         if (s.indexOf( '\\' ) < 0) return s;
         StringBuilder sb = new StringBuilder();
@@ -176,9 +176,9 @@ final class AppEntries {
         return sb.toString();
     }
 
-    // --- ympäristö ja automaattinen käynnistys ---
+    // --- environment and autostart ---
 
-    /** Kieli ympäristömuuttujista ({@code LC_ALL}, {@code LC_MESSAGES}, {@code LANG}; esim. {@code fi_FI.UTF-8}); oletus suomi. */
+    /** The language from the environment variables ({@code LC_ALL}, {@code LC_MESSAGES}, {@code LANG}; e.g. {@code fi_FI.UTF-8}); the default is English. */
     static Locale localeFromEnv(Map<String, String> env) {
         for (String key : List.of( "LC_ALL", "LC_MESSAGES", "LANG" )) {
             String v = env.get( key );
@@ -187,12 +187,12 @@ final class AppEntries {
             for (char c : new char[] { '.', '@' }) { int i = v.indexOf( c ); if (i >= 0 && i < cut) cut = i; }
             return Locale.forLanguageTag( v.substring( 0, cut ).replace( '_', '-' ) );
         }
-        return Locale.forLanguageTag( "fi" );
+        return Locale.ENGLISH;
     }
 
     /**
-     * Istunnon alussa käynnistettävät ohjelmat: {@code $XDG_CONFIG_HOME/autostart} ja {@code $XDG_CONFIG_DIRS/autostart}; sama tiedostonimi omassa kansiossa peittää
-     * järjestelmän. {@code Hidden=true} ohittaa, {@code OnlyShowIn}, {@code NotShowIn} ja {@code TryExec} otetaan huomioon ({@code NoDisplay} ei estä).
+     * The programs to start at the beginning of the session: {@code $XDG_CONFIG_HOME/autostart} and {@code $XDG_CONFIG_DIRS/autostart}; the same file name in the own folder hides
+     * the system's. {@code Hidden=true} skips, {@code OnlyShowIn}, {@code NotShowIn} and {@code TryExec} are taken into account ({@code NoDisplay} does not prevent).
      */
     static List<Entry> autostart(Map<String, String> env, Path home, String desktopName, Locale locale) {
         List<Path> dirs = new ArrayList<>();
@@ -216,17 +216,17 @@ final class AppEntries {
                     byName.put( id, e );
                 }
             } catch (IOException | java.io.UncheckedIOException ex) {
-                // kansiota ei voitu lukea: ohitetaan
+                // the folder could not be read: skipped
             }
         }
         return new ArrayList<>( byName.values() );
     }
 
-    // --- luokat ---
+    // --- categories ---
 
     private static final List<String> MAIN = List.of( "AudioVideo", "Development", "Education", "Game", "Graphics", "Network", "Office", "Science", "Settings", "System", "Utility" );
 
-    /** Ohjelman päävalikkoluokka (valikkomääritys): ensimmäinen tunnettu pääluokka sen Categories-listassa; Audio ja Video kuuluvat luokkaan AudioVideo; muuten {@code Other}. */
+    /** The program's main menu category (the menu specification): the first known main category in its Categories list; Audio and Video belong to AudioVideo; otherwise {@code Other}. */
     static String mainCategory(Entry e) {
         for (String c : e.categories()) {
             if (MAIN.contains( c )) return c;
@@ -237,11 +237,11 @@ final class AppEntries {
 
     static List<String> mainCategories() { return MAIN; }
 
-    // --- suoritus ---
+    // --- running ---
 
     /**
-     * Rakentaa suorituskomennon {@code Exec}-rivistä: lainausmerkit ja pakomerkit, kenttäkoodit (%f %F %u %U korvataan annetuilla tiedostoilla tai poistetaan, %i = --icon nimi,
-     * %c = ohjelman nimi, %k = .desktop-tiedoston polku, %% = %, vanhentuneet koodit poistetaan).
+     * Builds the run command from the {@code Exec} line: quotes and escapes, field codes (%f %F %u %U are replaced with the given files or removed, %i = --icon name,
+     * %c = the program's name, %k = the .desktop file's path, %% = %, deprecated codes are removed).
      */
     static List<String> command(Entry e, List<String> files) {
         List<String> tokens = tokenize( e.exec() );
@@ -265,7 +265,7 @@ final class AppEntries {
 
     private static String toUrl(String f) { return f.contains( "://" ) ? f : Path.of( f ).toUri().toString(); }
 
-    /** Exec-rivin sanoiksi: välilyönnit erottavat, "lainausmerkit" ryhmittävät ja niiden sisällä \" \` \$ \\ ovat pakoja. */
+    /** The Exec line into words: spaces separate, "quotes" group and inside them \" \` \$ \\ are escapes. */
     static List<String> tokenize(String exec) {
         List<String> out = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
@@ -281,7 +281,7 @@ final class AppEntries {
                 has = true;
             } else if (c == ' ' || c == '\t') {
                 if (cur.length() > 0 || has) { out.add( cur.toString() ); cur.setLength( 0 ); has = false; }
-            } else if (c == '\\' && i + 1 < exec.length()) {   // Exec-rivin oma pako ulkopuolella (\\ -> \)
+            } else if (c == '\\' && i + 1 < exec.length()) {   // the Exec line's own escape outside quotes (\\ -> \)
                 cur.append( exec.charAt( ++i ) );
             } else {
                 cur.append( c );
@@ -295,18 +295,18 @@ final class AppEntries {
             new String[] { "x-terminal-emulator", "-e" }, new String[] { "gnome-terminal", "--" }, new String[] { "konsole", "-e" },
             new String[] { "xfce4-terminal", "-x" }, new String[] { "mate-terminal", "-x" }, new String[] { "lxterminal", "-e" }, new String[] { "xterm", "-e" } );
 
-    /** Avaa päätteen annettuun kansioon (ensimmäinen löytyvä pääteohjelma). Palauttaa virheen tai null. */
+    /** Opens a terminal in the given folder (the first terminal program found). Returns an error or null. */
     static String openTerminal(Path dir, Map<String, String> extraEnv) {
         for (String t : List.of( "x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "mate-terminal", "lxterminal", "alacritty", "kitty", "xterm" )) {
             if (executableExists( t )) return run( List.of( t ), dir.toString(), extraEnv );
         }
-        return "Päätettä ei löytynyt";
+        return "No terminal found";
     }
 
-    /** Käynnistää ohjelman irrallaan (tuloste hylätään); {@code files} korvaavat kenttäkoodit. Palauttaa virheen tekstin tai null. */
+    /** Starts a program detached (the output is discarded); {@code files} replace the field codes. Returns an error text or null. */
     static String launch(Entry e, List<String> files, Map<String, String> extraEnv) {
         List<String> cmd = command( e, files );
-        if (cmd.isEmpty()) return "Tyhjä suorituskomento";
+        if (cmd.isEmpty()) return "Empty run command";
         if (e.terminal()) {
             List<String> wrapped = null;
             for (String[] t : TERMINALS) {
@@ -316,13 +316,13 @@ final class AppEntries {
                     break;
                 }
             }
-            if (wrapped == null) return "Päätettä ei löytynyt (Terminal=true)";
+            if (wrapped == null) return "No terminal found (Terminal=true)";
             cmd = wrapped;
         }
         return run( cmd, e.workDir(), extraEnv );
     }
 
-    /** Käynnistää komennon irrallaan; virheessä palauttaa tekstin. */
+    /** Starts a command detached; on an error returns a text. */
     static String run(List<String> cmd, String workDir, Map<String, String> extraEnv) {
         ProcessBuilder pb = new ProcessBuilder( cmd );
         if (workDir != null && !workDir.isBlank() && Files.isDirectory( Path.of( workDir ) )) pb.directory( Path.of( workDir ).toFile() );

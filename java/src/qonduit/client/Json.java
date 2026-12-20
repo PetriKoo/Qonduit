@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Pieni JSON-jäsennin ja -kirjoitin (JDK:ssa ei ole omaa). Tyypit: Map, List, String, Long, Double, Boolean, null.
+ * A small JSON parser and writer (the JDK has none of its own). Types: Map, List, String, Long, Double, Boolean, null.
  *
  * @author petri
  */
@@ -18,15 +18,15 @@ public final class Json {
         Parser p = new Parser( text );
         Object value = p.value();
         p.skipSpace();
-        if (p.pos != text.length()) throw p.error( "odottamaton merkki" );
+        if (p.pos != text.length()) throw p.error( "unexpected character" );
         return value;
     }
 
-    /** Jäsentää objektin (muuten IllegalArgumentException). */
+    /** Parses an object (otherwise IllegalArgumentException). */
     @SuppressWarnings("unchecked")
     public static Map<String, Object> parseObject(String text) {
         Object o = parse( text );
-        if (!(o instanceof Map)) throw new IllegalArgumentException( "JSON-objekti odotettiin" );
+        if (!(o instanceof Map)) throw new IllegalArgumentException( "JSON object expected" );
         return (Map<String, Object>) o;
     }
 
@@ -42,7 +42,7 @@ public final class Json {
             case String s -> writeString( sb, s );
             case Boolean b -> sb.append( b );
             case Double d -> {
-                if (d.isNaN() || d.isInfinite()) throw new IllegalArgumentException( "Luku ei kelpaa JSONiin: " + d );
+                if (d.isNaN() || d.isInfinite()) throw new IllegalArgumentException( "Number not valid in JSON: " + d );
                 sb.append( d );
             }
             case Number n -> sb.append( n );
@@ -69,7 +69,7 @@ public final class Json {
                 sb.append( ']' );
             }
             case Object[] arr -> write( sb, java.util.Arrays.asList( arr ) );
-            default -> throw new IllegalArgumentException( "Tuntematon JSON-tyyppi: " + v.getClass() );
+            default -> throw new IllegalArgumentException( "Unknown JSON type: " + v.getClass() );
         }
     }
 
@@ -99,7 +99,7 @@ public final class Json {
         Parser(String s) { this.s = s; }
 
         IllegalArgumentException error(String msg) {
-            return new IllegalArgumentException( "JSON-virhe kohdassa " + pos + ": " + msg );
+            return new IllegalArgumentException( "JSON error at position " + pos + ": " + msg );
         }
 
         void skipSpace() {
@@ -108,7 +108,7 @@ public final class Json {
 
         Object value() {
             skipSpace();
-            if (pos >= s.length()) throw error( "odotettiin arvoa" );
+            if (pos >= s.length()) throw error( "expected a value" );
             char c = s.charAt( pos );
             if (c == '{') return object();
             if (c == '[') return array();
@@ -126,16 +126,16 @@ public final class Json {
             if (peek( '}' )) { pos++; return m; }
             while (true) {
                 skipSpace();
-                if (pos >= s.length() || s.charAt( pos ) != '"') throw error( "odotettiin avainta" );
+                if (pos >= s.length() || s.charAt( pos ) != '"') throw error( "expected a key" );
                 String key = string();
                 skipSpace();
-                if (!peek( ':' )) throw error( "odotettiin :" );
+                if (!peek( ':' )) throw error( "expected :" );
                 pos++;
                 m.put( key, value() );
                 skipSpace();
                 if (peek( ',' )) { pos++; continue; }
                 if (peek( '}' )) { pos++; return m; }
-                throw error( "odotettiin , tai }" );
+                throw error( "expected , or }" );
             }
         }
 
@@ -149,7 +149,7 @@ public final class Json {
                 skipSpace();
                 if (peek( ',' )) { pos++; continue; }
                 if (peek( ']' )) { pos++; return list; }
-                throw error( "odotettiin , tai ]" );
+                throw error( "expected , or ]" );
             }
         }
 
@@ -157,7 +157,7 @@ public final class Json {
 
         String string() {
             StringBuilder sb = new StringBuilder();
-            pos++;   // aloittava "
+            pos++;   // the opening "
             while (pos < s.length()) {
                 char c = s.charAt( pos++ );
                 if (c == '"') return sb.toString();
@@ -172,26 +172,26 @@ public final class Json {
                     case 'r' -> sb.append( '\r' );
                     case 't' -> sb.append( '\t' );
                     case 'u' -> {
-                        if (pos + 4 > s.length()) throw error( "keskeneräinen \\u" );
+                        if (pos + 4 > s.length()) throw error( "incomplete \\u" );
                         sb.append( (char) Integer.parseInt( s.substring( pos, pos + 4 ), 16 ) );
                         pos += 4;
                     }
-                    default -> throw error( "tuntematon escape \\" + e );
+                    default -> throw error( "unknown escape \\" + e );
                 }
             }
-            throw error( "merkkijono ei pääty" );
+            throw error( "unterminated string" );
         }
 
         Object number() {
             int start = pos;
             while (pos < s.length() && "+-0123456789.eE".indexOf( s.charAt( pos ) ) >= 0) pos++;
             String t = s.substring( start, pos );
-            if (t.isEmpty()) throw error( "odotettiin arvoa" );
+            if (t.isEmpty()) throw error( "expected a value" );
             try {
                 if (t.indexOf( '.' ) < 0 && t.indexOf( 'e' ) < 0 && t.indexOf( 'E' ) < 0) return Long.parseLong( t );
                 return Double.parseDouble( t );
             } catch (NumberFormatException ex) {
-                throw error( "virheellinen luku '" + t + "'" );
+                throw error( "invalid number '" + t + "'" );
             }
         }
     }

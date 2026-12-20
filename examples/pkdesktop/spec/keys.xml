@@ -1,25 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Ikkunanhallinnan pikanäppäimet ja työtilat. PKDesktop-moduuli lukee tämän (src/pkdesktop/app/WmPolicy.java), lähettää
-  näppäimet isännälle (wm_set_keys, ../../protocol.md luku 12.6) ja toteuttaa toiminnot Javalla. Muuta näppäimiä tai lisää
-  omia muokkaamalla tätä tiedostoa.
+  Window management shortcuts and workspaces. The PKDesktop module reads this (src/pkdesktop/app/WmPolicy.java), sends
+  the keys to the host (wm_set_keys, ../../protocol.md chapter 12.6) and implements the actions in Java. Change the keys or add
+  your own by editing this file.
 
-  Yhdistelmä (combo): muokkaimet Ctrl, Alt, Shift, Super + näppäin (kirjain, numero, F1–F12, Return, Tab, Escape, Space, Left, Right,
+  Combination (combo): the modifiers Ctrl, Alt, Shift, Super + a key (a letter, a digit, F1–F12, Return, Tab, Escape, Space, Left, Right,
   Up, Down, Home, End, PageUp, PageDown, Delete, BackSpace, minus, plus, comma, period...).
 
-  Toiminnot (action, arg):
-    workspace N            vaihda työtilaan N (0 alkaen)
+  Actions (action, arg):
+    workspace N            switch to workspace N (from 0)
     next_workspace / prev_workspace
-    move_to_workspace N    siirrä aktiivinen ikkuna työtilaan N (-1 = näkyy kaikissa)
-    close                  pyydä aktiivista ikkunaa sulkeutumaan
-    maximize               suurenna / palauta aktiivinen ikkuna
-    minimize               pienennä aktiivinen ikkuna
-    cycle                  aktivoi seuraava ikkuna nykyisessä työtilassa
-    layout_next            vaihda nykyisen työtilan asettelua: float -> grid -> main_stack -> float
-    layout NAME            aseta asettelu (float | grid | main_stack)
-    launch KOMENTO         käynnistä ohjelma (esim. launch xterm)
+    move_to_workspace N    move the active window to workspace N (-1 = shown on all)
+    close                  ask the active window to close
+    maximize               maximize / restore the active window
+    minimize               minimize the active window
+    cycle                  activate the next window in the current workspace
+    layout_next            change the current workspace's layout: float -> grid -> main_stack -> float
+    layout NAME            set the layout (float | grid | main_stack)
+    launch COMMAND         start a program (e.g. launch xterm)
 
-  Asettelu koskee muiden ohjelmien tavallisia ikkunoita (ei valintaikkunoita eikä pienennettyjä); float = käyttäjä asettelee itse.
+  The layout concerns other programs' ordinary windows (not dialogs nor minimized ones); float = the user arranges them.
 -->
 <pkdesktop-keys version="1">
   <workspaces count="4" names="1,2,3,4"/>

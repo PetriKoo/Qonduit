@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Qonduitin oliotyöpöydän testit (protocol.md luku 7). Ajaa isännän ilman näyttöä.
+"""Tests of Qonduit's object desktop (protocol.md chapter 7). Runs the host without a display.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_objects.py
+Usage (from the project's root):  python3 host/tests/test_objects.py
 """
 import os
 import sys
@@ -15,7 +15,7 @@ check = R.check
 
 
 def scene(c):
-    """Pyytää tilan; palauttaa (debug_scene, muut väliin tulleet tapahtumat)."""
+    """Asks for the state; returns (debug_scene, other events that came in between)."""
     c.send({"action": "debug_scene"})
     others = []
     while True:
@@ -33,11 +33,11 @@ def items(c):
 
 
 def define_types(c):
-    c.send({"action": "define_type", "type": "henkilö", "icon": "user.png", "creatable": True})
-    c.send({"action": "define_type", "type": "ryhmä", "icon": "group.png", "container": True, "accepts": ["henkilö"], "creatable": True})
-    c.send({"action": "define_type", "type": "tuote", "icon": "subprogram.png", "creatable": True})
-    c.send({"action": "define_type", "type": "tilaus", "icon": "group.png", "container": True, "accepts": ["tuote"], "creatable": True})
-    c.send({"action": "define_type", "type": "kansio", "container": True})   # hyväksyy kaiken, ei kuvaketta (paikkamerkki)
+    c.send({"action": "define_type", "type": "person", "icon": "user.png", "creatable": True})
+    c.send({"action": "define_type", "type": "group", "icon": "group.png", "container": True, "accepts": ["person"], "creatable": True})
+    c.send({"action": "define_type", "type": "product", "icon": "subprogram.png", "creatable": True})
+    c.send({"action": "define_type", "type": "order", "icon": "group.png", "container": True, "accepts": ["product"], "creatable": True})
+    c.send({"action": "define_type", "type": "folder", "container": True})   # accepts everything, no icon (placeholder)
 
 
 def err(c, **msg):
@@ -48,152 +48,152 @@ def err(c, **msg):
 def main():
     with running_host() as (sock_path, cache, run):
         c = Client(sock_path)
-        w = c.hello("objektit")
-        check(w and w["protocol_version"] == "2.14", "kättely")
+        w = c.hello("objects")
+        check(w and w["protocol_version"] == "2.14", "handshake")
         define_types(c)
 
-        # --- oliot ja virheet ---
-        c.send({"action": "item_add", "item_id": "g1", "type": "ryhmä", "name": "users"})
-        c.send({"action": "item_add", "item_id": "p1", "type": "henkilö", "name": "Petri", "parent_id": "desktop", "x": 20, "y": 30})
-        c.send({"action": "item_add", "item_id": "p2", "type": "henkilö", "name": "Matti", "parent_id": "g1"})
-        c.send({"action": "item_add", "item_id": "t1", "type": "tilaus", "name": "Tilaus 1"})
-        c.send({"action": "item_add", "item_id": "k1", "type": "tuote", "name": "Kahvi"})
-        c.send({"action": "item_add", "item_id": "dir", "type": "kansio", "name": "Kansio"})
-        c.send({"action": "item_add", "item_id": "dir2", "type": "kansio", "name": "Alikansio", "parent_id": "dir"})
+        # --- objects and errors ---
+        c.send({"action": "item_add", "item_id": "g1", "type": "group", "name": "users"})
+        c.send({"action": "item_add", "item_id": "p1", "type": "person", "name": "Alice", "parent_id": "desktop", "x": 20, "y": 30})
+        c.send({"action": "item_add", "item_id": "p2", "type": "person", "name": "Bob", "parent_id": "g1"})
+        c.send({"action": "item_add", "item_id": "t1", "type": "order", "name": "Order 1"})
+        c.send({"action": "item_add", "item_id": "k1", "type": "product", "name": "Coffee"})
+        c.send({"action": "item_add", "item_id": "dir", "type": "folder", "name": "Folder"})
+        c.send({"action": "item_add", "item_id": "dir2", "type": "folder", "name": "Subfolder", "parent_id": "dir"})
         it = items(c)
-        check(set(it) == {"g1", "p1", "p2", "t1", "k1", "dir", "dir2"}, "oliot lisätty", set(it))
-        check(it["p1"]["parent_id"] == "desktop" and it["p1"]["x"] == 20 and it["p1"]["y"] == 30, "paikka tallentuu", it["p1"])
-        check(it["p2"]["parent_id"] == "g1" and "x" not in it["p2"], "oliolla ilman paikkaa ei ole x,y", it["p2"])
-        check(it["dir2"]["parent_id"] == "dir", "säiliö säiliössä")
+        check(set(it) == {"g1", "p1", "p2", "t1", "k1", "dir", "dir2"}, "objects added", set(it))
+        check(it["p1"]["parent_id"] == "desktop" and it["p1"]["x"] == 20 and it["p1"]["y"] == 30, "the position is stored", it["p1"])
+        check(it["p2"]["parent_id"] == "g1" and "x" not in it["p2"], "an object without a position has no x,y", it["p2"])
+        check(it["dir2"]["parent_id"] == "dir", "a container in a container")
 
-        e = err(c, action="item_add", item_id="p1", type="henkilö", name="Kopio")
-        check(e and e["code"] == "duplicate_item" and e["item_id"] == "p1", "kaksoisolio", e)
-        e = err(c, action="item_add", item_id="x1", type="taikatyyppi", name="x")
-        check(e and e["code"] == "bad_type", "tuntematon tyyppi", e)
-        e = err(c, action="item_add", item_id="x2", type="henkilö", name="x", parent_id="ei-ole")
-        check(e and e["code"] == "not_found", "vanhempaa ei löydy", e)
-        e = err(c, action="item_add", item_id="x3", type="henkilö", name="x", parent_id="p1")
-        check(e and e["code"] == "not_container", "vanhempi ei ole säiliö", e)
-        e = err(c, action="item_add", item_id="", type="henkilö", name="x")
-        check(e and e["code"] == "bad_item", "tyhjä tunniste", e)
-        e = err(c, action="item_remove", item_id="ei-ole")
-        check(e and e["code"] == "not_found", "poisto: olioa ei löydy", e)
+        e = err(c, action="item_add", item_id="p1", type="person", name="Copy")
+        check(e and e["code"] == "duplicate_item" and e["item_id"] == "p1", "duplicate", e)
+        e = err(c, action="item_add", item_id="x1", type="magictype", name="x")
+        check(e and e["code"] == "bad_type", "unknown type", e)
+        e = err(c, action="item_add", item_id="x2", type="person", name="x", parent_id="missing")
+        check(e and e["code"] == "not_found", "parent not found", e)
+        e = err(c, action="item_add", item_id="x3", type="person", name="x", parent_id="p1")
+        check(e and e["code"] == "not_container", "the parent is not a container", e)
+        e = err(c, action="item_add", item_id="", type="person", name="x")
+        check(e and e["code"] == "bad_item", "empty identifier", e)
+        e = err(c, action="item_remove", item_id="missing")
+        check(e and e["code"] == "not_found", "removal: object not found", e)
         e = err(c, action="item_move", item_id="dir", parent_id="dir2")
-        check(e and e["code"] == "forbidden", "säiliötä ei voi siirtää omaan alipuuhunsa", e)
-        check(len(items(c)) == 7, "virheet eivät muuttaneet tilaa")
+        check(e and e["code"] == "forbidden", "a container cannot be moved into its own subtree", e)
+        check(len(items(c)) == 7, "the errors did not change the state")
 
-        # --- avaaminen ---
+        # --- opening ---
         c.send({"action": "debug_open", "item_id": "p1"})
         e = c.expect("item_open")
-        check(e and e["item_id"] == "p1", "ei-säiliön avaus lähtee moduulille", e)
+        check(e and e["item_id"] == "p1", "opening a non-container goes to the module", e)
         c.send({"action": "debug_open", "item_id": "g1"})
         c.send({"action": "debug_open", "item_id": "g1"})
         sc, others = scene(c)
-        check(sc["open_containers"] == ["g1"], "säiliö avautuu yhdeksi ikkunaksi (ei kahta)", sc["open_containers"])
-        check(not [o for o in others if o.get("event") == "item_open"], "säiliön avaus ei lähde moduulille")
+        check(sc["open_containers"] == ["g1"], "a container opens as one window (not two)", sc["open_containers"])
+        check(not [o for o in others if o.get("event") == "item_open"], "opening a container does not go to the module")
 
-        # --- pudotus: hyväksytty siirto ---
+        # --- drop: an accepted move ---
         c.send({"action": "debug_drop", "item_id": "p1", "target_id": "g1", "x": 40, "y": 50, "copy": False})
         e = c.expect("item_drop")
         check(e and e["item_id"] == "p1" and e["target_id"] == "g1" and e["x"] == 40 and e["y"] == 50 and e["copy"] is False
-              and isinstance(e["drop_id"], int), "item_drop-tapahtuma", e)
+              and isinstance(e["drop_id"], int), "the item_drop event", e)
         c.send({"action": "item_move", "item_id": "p1", "parent_id": "g1", "x": e["x"], "y": e["y"]})
         c.send({"action": "drop_result", "drop_id": e["drop_id"], "accepted": True})
         it = items(c)
-        check(it["p1"]["parent_id"] == "g1" and it["p1"]["x"] == 40, "siirto onnistui", it["p1"])
+        check(it["p1"]["parent_id"] == "g1" and it["p1"]["x"] == 40, "the move succeeded", it["p1"])
 
-        # --- pudotus: hylätty jättää ennalleen ---
+        # --- drop: a rejected one leaves things as they were ---
         c.send({"action": "debug_drop", "item_id": "p2", "target_id": "desktop", "x": 5, "y": 6, "copy": False})
         e = c.expect("item_drop")
         c.send({"action": "drop_result", "drop_id": e["drop_id"], "accepted": False})
-        check(items(c)["p2"]["parent_id"] == "g1", "hylätty pudotus ei muuta mitään")
+        check(items(c)["p2"]["parent_id"] == "g1", "a rejected drop changes nothing")
 
-        # --- pudotus: sama paneeli (vain paikka) ---
+        # --- drop: the same pane (position only) ---
         c.send({"action": "debug_drop", "item_id": "p2", "target_id": "g1", "x": 100, "y": 110, "copy": False})
         e = c.expect("item_drop")
-        check(e and e["target_id"] == "g1", "siirto samassa paneelissa on myös item_drop", e)
+        check(e and e["target_id"] == "g1", "a move within the same pane is also an item_drop", e)
         c.send({"action": "item_move", "item_id": "p2", "x": 100, "y": 110})
         c.send({"action": "drop_result", "drop_id": e["drop_id"], "accepted": True})
-        check(items(c)["p2"]["x"] == 100, "paikka muuttui")
+        check(items(c)["p2"]["x"] == 100, "the position changed")
 
-        # --- pudotus: Ctrl-kopio ---
+        # --- drop: Ctrl copy ---
         c.send({"action": "debug_drop", "item_id": "p2", "target_id": "desktop", "x": 200, "y": 210, "copy": True})
         e = c.expect("item_drop")
-        check(e and e["copy"] is True and e["target_id"] == "desktop", "copy-lippu välittyy", e)
-        c.send({"action": "item_add", "item_id": "p2-kopio", "type": "henkilö", "name": "Matti", "parent_id": "desktop", "x": e["x"], "y": e["y"]})
+        check(e and e["copy"] is True and e["target_id"] == "desktop", "the copy flag is passed on", e)
+        c.send({"action": "item_add", "item_id": "p2-copy", "type": "person", "name": "Bob", "parent_id": "desktop", "x": e["x"], "y": e["y"]})
         c.send({"action": "drop_result", "drop_id": e["drop_id"], "accepted": True})
         it = items(c)
-        check("p2-kopio" in it and "p2" in it and it["p2"]["parent_id"] == "g1", "kopio syntyi, alkuperäinen pysyi", list(it))
+        check("p2-copy" in it and "p2" in it and it["p2"]["parent_id"] == "g1", "the copy was made, the original stayed", list(it))
 
-        # --- paikalliset säännöt: moduuli ei saa tapahtumaa ---
+        # --- local rules: the module gets no event ---
         for name, drop in [
-            ("tyyppi ei kelpaa (tuote → ryhmä)", dict(item_id="k1", target_id="g1")),
-            ("henkilö → tilaus", dict(item_id="p1", target_id="t1")),
-            ("säiliö itseensä", dict(item_id="dir", target_id="dir")),
-            ("säiliö omaan alisäiliöönsä", dict(item_id="dir", target_id="dir2")),
-            ("ei-säiliöön (henkilö → henkilö)", dict(item_id="p2-kopio", target_id="p1")),
-            ("tuntematon kohde", dict(item_id="k1", target_id="ei-ole")),
+            ("type not accepted (product → group)", dict(item_id="k1", target_id="g1")),
+            ("person → order", dict(item_id="p1", target_id="t1")),
+            ("container into itself", dict(item_id="dir", target_id="dir")),
+            ("container into its own subcontainer", dict(item_id="dir", target_id="dir2")),
+            ("into a non-container (person → person)", dict(item_id="p2-copy", target_id="p1")),
+            ("unknown target", dict(item_id="k1", target_id="missing")),
         ]:
             c.send(dict(action="debug_drop", x=1, y=1, copy=False, **drop))
             sc, others = scene(c)
-            check(not [o for o in others if o.get("event") == "item_drop"], "paikallinen sääntö: " + name, others)
+            check(not [o for o in others if o.get("event") == "item_drop"], "local rule: " + name, others)
 
-        # --- vastaamaton ja virheellinen drop_result ei kaada ---
+        # --- an unanswered and an invalid drop_result do not crash ---
         c.send({"action": "debug_drop", "item_id": "k1", "target_id": "t1", "x": 1, "y": 1, "copy": False})
         c.expect("item_drop")
-        c.send({"action": "drop_result", "drop_id": 99999, "accepted": True})   # tuntematon tunniste
-        check(scene(c)[0] is not None, "tuntematon drop_id ei kaada isäntää")
+        c.send({"action": "drop_result", "drop_id": 99999, "accepted": True})   # an unknown identifier
+        check(scene(c)[0] is not None, "an unknown drop_id does not crash the host")
 
-        # --- päivitys ---
-        c.send({"action": "item_update", "item_id": "t1", "name": "Tilaus 1 (uusi)", "status": "Tuotteita: 0   Yhteensä: 0,00 €"})
+        # --- update ---
+        c.send({"action": "item_update", "item_id": "t1", "name": "Order 1 (new)", "status": "Products: 0   Total: 0.00 €"})
         it = items(c)
-        check(it["t1"]["name"] == "Tilaus 1 (uusi)" and it["t1"]["status"].startswith("Tuotteita"), "nimi ja tilarivi päivittyvät", it["t1"])
-        e = err(c, action="item_update", item_id="ei-ole", name="x")
-        check(e and e["code"] == "not_found", "päivitys: olioa ei löydy", e)
+        check(it["t1"]["name"] == "Order 1 (new)" and it["t1"]["status"].startswith("Products"), "the name and the status bar are updated", it["t1"])
+        e = err(c, action="item_update", item_id="missing", name="x")
+        check(e and e["code"] == "not_found", "update: object not found", e)
 
-        # --- valikkopyynnöt ---
+        # --- menu requests ---
         c.send({"action": "debug_request_delete", "item_id": "k1"})
         e = c.expect("item_delete_request")
-        check(e and e["item_id"] == "k1", "poistopyyntö", e)
-        c.send({"action": "debug_request_create", "parent_id": "desktop", "type": "henkilö", "name": "Uusi", "x": 7, "y": 8})
+        check(e and e["item_id"] == "k1", "a delete request", e)
+        c.send({"action": "debug_request_create", "parent_id": "desktop", "type": "person", "name": "New", "x": 7, "y": 8})
         e = c.expect("item_create_request")
-        check(e and e["parent_id"] == "desktop" and e["type"] == "henkilö" and e["name"] == "Uusi" and e["x"] == 7, "luontipyyntö", e)
+        check(e and e["parent_id"] == "desktop" and e["type"] == "person" and e["name"] == "New" and e["x"] == 7, "a create request", e)
 
-        # --- poisto: alipuu ja ikkunat ---
+        # --- removal: subtree and windows ---
         c.send({"action": "item_remove", "item_id": "g1"})
         sc, _ = scene(c)
         ids = {i["item_id"] for i in sc["items"]}
-        check("g1" not in ids and "p1" not in ids and "p2" not in ids, "säiliön poisto vie sisällön", ids)
-        check(sc["open_containers"] == [], "poistetun säiliön ikkuna sulkeutuu", sc["open_containers"])
+        check("g1" not in ids and "p1" not in ids and "p2" not in ids, "removing a container takes its contents", ids)
+        check(sc["open_containers"] == [], "the removed container's window closes", sc["open_containers"])
 
-        # --- moduulin päättyminen poistaa sen oliot ---
+        # --- the module ending removes its objects ---
         c2 = Client(sock_path)
-        c2.hello("toinen")
+        c2.hello("second")
         define_types(c2)
-        c2.send({"action": "item_add", "item_id": "a", "type": "kansio", "name": "Toisen"})
+        c2.send({"action": "item_add", "item_id": "a", "type": "folder", "name": "Others"})
         c2.send({"action": "debug_open", "item_id": "a"})
         sc, _ = scene(c2)
-        check(sc["open_containers"] == ["a"], "toisen moduulin säiliö auki")
+        check(sc["open_containers"] == ["a"], "the other module's container is open")
         c2.sock.close()
         time.sleep(0.4)
         sc, _ = scene(c)
-        check(all(i["client_id"] == w["client_id"] for i in sc["items"]), "päättyneen moduulin oliot poistuvat")
-        check(sc["open_containers"] == [], "päättyneen moduulin ikkunat sulkeutuvat", sc["open_containers"])
+        check(all(i["client_id"] == w["client_id"] for i in sc["items"]), "the ended module's objects go away")
+        check(sc["open_containers"] == [], "the ended module's windows close", sc["open_containers"])
 
-        # --- kuorma: 5 000 oliota ---
+        # --- load: 5,000 objects ---
         t0 = time.time()
         for i in range(5000):
-            c.send({"action": "item_add", "item_id": f"m{i}", "type": "henkilö", "name": f"Henkilö {i}", "parent_id": "dir"})
+            c.send({"action": "item_add", "item_id": f"m{i}", "type": "person", "name": f"Person {i}", "parent_id": "dir"})
         sc, _ = scene(c)
         dt = (time.time() - t0) * 1000
         n = sum(1 for i in sc["items"] if i["item_id"].startswith("m"))
-        check(n == 5000, "5 000 oliota lisätty", n)
-        check(dt < 5000, "5 000 oliota lisätään kohtuullisessa ajassa", f"{dt:.0f} ms")
-        print(f"  5 000 oliota ({len(sc['items'])} yhteensä) {dt:.0f} ms:ssa")
+        check(n == 5000, "5,000 objects added", n)
+        check(dt < 5000, "5,000 objects are added in a reasonable time", f"{dt:.0f} ms")
+        print(f"  5,000 objects ({len(sc['items'])} in total) in {dt:.0f} ms")
         c.send({"action": "debug_open", "item_id": "dir"})
         t0 = time.time()
         sc, _ = scene(c)
-        print(f"  säiliön avaus 5 000 ikonilla: {(time.time() - t0) * 1000:.0f} ms")
+        print(f"  opening a container with 5,000 icons: {(time.time() - t0) * 1000:.0f} ms")
 
     return R.summary()
 

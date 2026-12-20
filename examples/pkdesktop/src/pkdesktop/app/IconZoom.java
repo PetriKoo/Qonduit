@@ -5,7 +5,7 @@ import java.util.Map;
 import qonduit.client.HostClient;
 
 /**
- * Ikonikoko: teeman ikonimitat skaalataan tasoittain (75–200 %) ja lähetetään isännälle; taso tallentuu {@link ShellSettings}iin.
+ * The icon size: the theme's icon dimensions are scaled by level (75–200 %) and sent to the host; the level is saved in {@link ShellSettings}.
  *
  * @author petri
  */
@@ -22,7 +22,7 @@ final class IconZoom {
         this.settings = settings;
     }
 
-    /** Ottaa tallennetun tason käyttöön (ei tallenna uudelleen). */
+    /** Takes the saved level into use (does not save again). */
     void restore() {
         if (settings.zoom() != 1) set( settings.zoom(), false );
     }

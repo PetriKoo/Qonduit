@@ -13,8 +13,8 @@ import qonduit.client.HostClient;
 import qonduit.client.WmRule;
 
 /**
- * Lukee muiden ohjelmien ikkunoiden säännöt tiedostosta spec/windows.xml ja lähettää ne isännälle
- * (protokolla luku 12.3). Säännön muuttaminen vaatii vain tiedoston muokkaamisen.
+ * Reads the rules for other programs' windows from the file spec/windows.xml and sends them to the host
+ * (protocol chapter 12.3). Changing a rule needs only editing the file.
  *
  * @author petri
  */
@@ -22,13 +22,13 @@ final class WmSettings {
 
     private WmSettings() { }
 
-    /** Lähettää säännöt, jos tiedosto löytyy. Virhe tiedostossa ei estä käynnistystä; ikkunanhallinnan puuttuminen on hiljaista. */
+    /** Sends the rules if the file is found. An error in the file does not prevent starting; a missing window manager is silent. */
     static void apply(HostClient host) {
         try {
             List<Map<String, Object>> rules = rules();
             if (rules != null) host.wm().setRules( rules );
         } catch (Exception ex) {
-            System.err.println( "Ikkunasääntöjen luku epäonnistui (spec/windows.xml): " + ex );
+            System.err.println( "Reading the window rules failed (spec/windows.xml): " + ex );
         }
     }
 

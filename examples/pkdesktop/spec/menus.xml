@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  PKDesktopin valikot (Qonduit-isännän päällä). Muoto: ../../protocol.md luku 10.
-  Käynnistä-valikko: header (otsikko), separator, item (id = tapahtuma moduulille; action="shutdown" = isäntä sammuttaa),
-  submenu (label + sisäkkäiset kohdat) ja launchers (moduulit tiedostoista ~/.config/qonduit/modules/*.json).
-  session="required": kohta näkyy vain kirjautuneelle; {user} korvataan käyttäjän tunnuksella.
-  Työpöydän tyhjän kohdan valikko (desktop-menu): omat kohdat luontikohtien jälkeen (id tulee moduulille).
+  PKDesktop's menus (on top of the Qonduit host). Format: ../../protocol.md chapter 10.
+  Start menu: header (title), separator, item (id = an event to the module; action="shutdown" = the host shuts down),
+  submenu (label + nested entries) and launchers (modules from the files ~/.config/qonduit/modules/*.json).
+  session="required": the entry shows only to a logged-in user; {user} is replaced with the user's name.
+  The desktop's empty-spot menu (desktop-menu): own entries after the creation entries (the id goes to the module).
 -->
 <pkdesktop-menus version="1">
   <start-menu>
@@ -12,16 +12,16 @@
     <separator session="required"/>
     <launchers/>
     <separator/>
-    <item id="logout" label="Kirjaudu ulos" session="required"/>
-    <item action="shutdown" label="Sammuta"/>
+    <item id="logout" label="Log out" session="required"/>
+    <item action="shutdown" label="Shut down"/>
   </start-menu>
   <desktop-menu>
-    <item id="arrange:name" label="Järjestä nimen mukaan"/>
-    <item id="arrange:type" label="Järjestä tyypin mukaan"/>
-    <item id="arrange:auto" label="Automaattinen asettelu"/>
+    <item id="arrange:name" label="Arrange by name"/>
+    <item id="arrange:type" label="Arrange by type"/>
+    <item id="arrange:auto" label="Automatic layout"/>
     <separator/>
-    <item id="zoom:in" label="Suurenna ikonit"/>
-    <item id="zoom:out" label="Pienennä ikonit"/>
-    <item id="zoom:reset" label="Oletuskoko"/>
+    <item id="zoom:in" label="Larger icons"/>
+    <item id="zoom:out" label="Smaller icons"/>
+    <item id="zoom:reset" label="Default size"/>
   </desktop-menu>
 </pkdesktop-menus>

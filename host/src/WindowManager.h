@@ -20,17 +20,17 @@ class QSocketNotifier;
 class QWidget;
 class Shell;
 
-/// X11-ikkunanhallitsija: Qonduit ottaa muiden ohjelmien ikkunat haltuunsa ja näyttää ne työpöydän ikkunoina
-/// (kehys, otsikko, raahaus, koonmuutos, tehtäväpalkki). Vain mekanismi: säännöt (sijoittelu, kehysten ulkoasu,
-/// pikanäppäimet) tulevat myöhemmin moduuleilta. Wayland-istuntoa ei tueta.
-/// WM_NORMAL_HINTS: koko-, askel- ja kuvasuhderajoitteet (asiakasalueen koko).
+/// X11 window manager: Qonduit takes over other programs' windows and shows them as desktop windows
+/// (frame, title, dragging, resizing, taskbar). Mechanism only: the rules (placement, the frames' look,
+/// shortcuts) come from modules. Wayland sessions are not supported.
+/// WM_NORMAL_HINTS: size, step and aspect ratio limits (the client area's size).
 struct SizeHints {
     QSize minSize, maxSize, base, inc;
-    bool userPos = false, progPos = false;   // USPosition / PPosition: ohjelma tai käyttäjä on määrännyt ikkunan paikan
+    bool userPos = false, progPos = false;   // USPosition / PPosition: the program or the user has set the window's position
     int minAspectNum = 0, minAspectDen = 0, maxAspectNum = 0, maxAspectDen = 0;
-    /// Asettaa koon rajoihin: kuvasuhde, sitten kasvatusaskeleet (alaspäin pyöristäen, ei alle pienimmän) ja lopuksi rajat.
+    /// Clamps a size to the limits: aspect ratio, then the increments (rounding down, not below the minimum) and finally the limits.
     QSize constrain(QSize s) const;
-    /// Vain pienin ja suurin koko (säännöt ja moduulin komennot ovat ratkaisevia: askeleita ja kuvasuhdetta sovelletaan vain käyttäjän vetäessä kehyksestä).
+    /// Only the minimum and maximum size (the rules and the module's commands decide: steps and aspect ratio apply only when the user drags the frame).
     QSize clamp(QSize s) const {
         if (minSize.isValid()) s = s.expandedTo(minSize);
         if (maxSize.isValid()) s = s.boundedTo(maxSize);
@@ -45,71 +45,71 @@ public:
     explicit WindowManager(Shell* shell, QObject* parent = nullptr);
     ~WindowManager() override;
 
-    /// Ryhtyy ikkunanhallitsijaksi. Palauttaa false (ja syyn), jos ympäristö ei ole X11 tai toinen hallitsija on käynnissä.
+    /// Becomes the window manager. Returns false (and the reason) if the environment is not X11 or another manager is running.
     bool start(QString* reason);
     bool active() const { return conn_ != nullptr; }
 
-    /// Moduulin ikkunasäännöt (protokolla 12.3). Kerros per omistaja: uusin ensin, kerroksen sisällä järjestyksessä;
-    /// jokaisen ominaisuuden määrää ensimmäinen sitä asettava osuva sääntö. Virheellinen lista hylätään kokonaan.
+    /// The module's window rules (protocol 12.3). One layer per owner: newest first, in order within a layer;
+    /// each property is set by the first matching rule that sets it. An invalid list is rejected as a whole.
     bool setRules(QObject* owner, const QJsonArray& rules, QString* error);
     void removeRules(QObject* owner);
 
-    /// Hallitut ikkunat (`wm_window_added`-tapahtumina kuvattuna) ja komennot (protokolla 12.2).
+    /// The managed windows (described as `wm_window_added` events) and the commands (protocol 12.2).
     QJsonArray windows() const;
-    /// Työpöytäalue (ikkunoiden koordinaatisto): wm_area-tapahtuma.
+    /// The desktop area (the windows' coordinate system): the wm_area event.
     QJsonObject area() const { return areaEvent(); }
     bool moveResize(quint32 xid, const QJsonObject& geometry, QString* error);
     bool setState(quint32 xid, const QString& state, QString* error);
     bool activateWindow(quint32 xid);
     bool closeWindow(quint32 xid);
 
-    /// Pikanäppäimet (protokolla 12.6): kerros per omistaja, uusin ensin. Palauttaa false (ja virheen), jos lista on virheellinen;
-    /// `failed` saa niiden kohtien tunnukset, joiden näppäinyhdistelmä on jo toisen ohjelman käytössä.
+    /// Shortcuts (protocol 12.6): one layer per owner, newest first. Returns false (and an error) if the list is invalid;
+    /// `failed` gets the ids of the entries whose key combination is already used by another program.
     bool setKeys(QObject* owner, const QJsonArray& keys, QString* error, QStringList* failed);
     void removeKeys(QObject* owner);
 
-    /// Työtilat (protokolla 12.7).
+    /// Workspaces (protocol 12.7).
     bool setWorkspaces(int count, const QStringList& names, QString* error);
     bool switchWorkspace(int index);
     bool moveToWorkspace(quint32 xid, int workspace, QString* error);
-    /// Hallitun ikkunan X-tunnus kehyksestä (0, jos kehys ei ole muun ohjelman ikkuna) ja ikkunan työtila (-1 = kaikki, -2 = ei hallittu).
+    /// The managed window's X id from its frame (0 if the frame is not another program's window) and the window's workspace (-1 = all, -2 = not managed).
     quint32 xidOf(FrameWindow* sub) const;
     int currentWorkspace() const { return wsCurrent_; }
-    /// "Aina päällimmäisenä" muuttui (Shell::setWindowAbove): päivittää _NET_WM_STATE:n ja ilmoittaa tilaajille.
+    /// "Always on top" changed (Shell::setWindowAbove): updates _NET_WM_STATE and tells the subscribers.
     void noteAbove(FrameWindow* sub, bool on);
-    /// Pakotettu sulkeminen: katkaisee ohjelman X-yhteyden (XKillClient) ja lopettaa sen prosessin (SIGKILL), jos se on yhä hengissä; virhe, jos ikkunaa ei löydy.
+    /// Forced close: cuts the program's X connection (XKillClient) and ends its process (SIGKILL) if it is still alive; an error if the window is not found.
     bool killWindow(quint32 xid, QString* error);
     int workspaceOf(quint32 xid) const;
     QJsonObject workspaceEvent() const;
 
-    /// Telakoiden (_NET_WM_STRUT[_PARTIAL]) varaamat reunat: työpöytä ja tehtäväpalkki väistävät niitä.
+    /// The edges reserved by docks (_NET_WM_STRUT[_PARTIAL]): the desktop and the taskbar keep clear of them.
     QMargins struts() const { return struts_; }
 
-    /// Ilmoitusalue (XEmbed, _NET_SYSTEM_TRAY_S0): ottaa kuvakeikkunat vastaan ja upottaa ne isännän widgetteihin. Palauttaa false, jos toinen tray-hallinta on jo olemassa.
+    /// The notification area (XEmbed, _NET_SYSTEM_TRAY_S0): accepts icon windows and embeds them into the host's widgets. Returns false if another tray manager already exists.
     bool startTray();
     bool trayActive() const { return trayMgr_ != 0; }
-    /// Upottaa kuvakkeen (X-ikkunan tunnus) annettuun natiiviin vanhempaan (`parentWinId`) `size`×`size`-kokoisena.
+    /// Embeds an icon (an X window id) into the given native parent (`parentWinId`) at `size`×`size`.
     void embedTrayIcon(quint32 icon, quint32 parentWinId, int size);
-    /// Vapauttaa kuvakkeen takaisin juureen (ennen upotuswidgetin tuhoamista).
+    /// Releases the icon back to the root (before the embedding widget is destroyed).
     void releaseTrayIcon(quint32 icon);
     QString trayIconTitle(quint32 icon) const;
-    /// Kuvakkeella on alfakanava (32-bittinen ARGB-ikkuna): sen sisältö haetaan Composite/Damage-laajennuksilla ja piirretään isännän widgettiin alfa huomioiden.
+    /// The icon has an alpha channel (a 32-bit ARGB window): its content is fetched with the Composite/Damage extensions and drawn into the host's widget respecting the alpha.
     bool trayIconIsArgb(quint32 icon) const { return argbIcons_.contains(icon); }
 
-    // --- testaus ---
+    // --- testing ---
     QJsonArray debugWindows() const;
     bool debugClose(quint32 xid);
     bool debugActivate(quint32 xid);
 
 signals:
-    /// Pikanäppäin painettu: omistaja ja kohdan tunnus.
+    /// A shortcut was pressed: the owner and the entry's id.
     void keyPressed(QObject* owner, const QString& id);
-    /// Ikkunatapahtuma tilaajille: wm_window_added / removed / changed / activated / state.
+    /// A window event for the subscribers: wm_window_added / removed / changed / activated / state.
     void wmEvent(const QJsonObject& event);
-    /// XEmbed-kuvake pyysi telakointia / katosi.
+    /// An XEmbed icon asked to be docked / disappeared.
     void trayIconDocked(quint32 icon);
     void trayIconGone(quint32 icon);
-    /// ARGB-kuvakkeen uusi sisältö (Damage-tapahtuman jälkeen).
+    /// New content of an ARGB icon (after a Damage event).
     void trayIconImage(quint32 icon, const QImage& image);
 
 protected:
@@ -117,13 +117,13 @@ protected:
 
 private:
     struct Rule {
-        QString cls, titleContains, type;   // ehdot (tyhjä = ei ehtoa)
-        QString place, state;                // tyhjä = ei aseteta
+        QString cls, titleContains, type;   // conditions (empty = no condition)
+        QString place, state;                // empty = not set
         bool hasPos = false;
         int x = 0, y = 0;
-        int width = -1, height = -1;         // -1 = ei aseteta
-        int decorated = -1, taskbar = -1;    // -1 = ei aseteta
-        int workspace = -2;                  // -2 = ei aseteta, -1 = kaikki työtilat
+        int width = -1, height = -1;         // -1 = not set
+        int decorated = -1, taskbar = -1;    // -1 = not set
+        int workspace = -2;                  // -2 = not set, -1 = all workspaces
     };
     struct Layer {
         QObject* owner;
@@ -151,8 +151,8 @@ private:
         xcb_window_t win = 0;
         QString wmInstance;
         QString type = "normal";   // normal | dialog
-        int workspace = 0;         // -1 = kaikissa työtiloissa
-        bool wsHidden = false;     // piilossa, koska ikkuna on toisessa työtilassa
+        int workspace = 0;         // -1 = on all workspaces
+        bool wsHidden = false;     // hidden, because the window is on another workspace
         QString hiddenState = "normal";
         QString lastState = "normal";
         QPointer<FrameWindow> sub;
@@ -163,11 +163,11 @@ private:
         bool takeFocus = false;
         bool grabbed = false;
         bool closing = false;
-        bool fullscreen = false;     // _NET_WM_STATE_FULLSCREEN: täyttää koko ruudun (tehtäväpalkki piilossa)
-        SizeHints hints;             // WM_NORMAL_HINTS (asiakasalueen koko)
-        uint32_t extents[4] = {0, 0, 0, 0};   // viimeksi julkaistu _NET_FRAME_EXTENTS
+        bool fullscreen = false;     // _NET_WM_STATE_FULLSCREEN: fills the whole screen (taskbar hidden)
+        SizeHints hints;             // WM_NORMAL_HINTS (the client area's size)
+        uint32_t extents[4] = {0, 0, 0, 0};   // the last published _NET_FRAME_EXTENTS
         bool extentsSet = false;
-        qint64 managedAtMs = 0;           // hallintaan ottamisen hetki (koon seuranta odottaa asettelun valmistumista)
+        qint64 managedAtMs = 0;           // the moment it was taken under management (size tracking waits for the layout to finish)
     };
 
     void drain();
@@ -198,14 +198,14 @@ private:
     void scheduleClientSizeCheck(xcb_window_t win);
     void scheduleConfigureNotify(xcb_window_t win);
     void publishFrameExtents(const Managed& m);
-    // Väliaikainen vianetsintäloki (WmTrace.h): ikkunanhallinnan ja ohjelmien keskustelu
+    // Temporary debugging log (WmTrace.h): the conversation between window management and programs
     void traceEvent(xcb_generic_event_t* ev);
     void traceState(xcb_window_t win, const char* when);
     void dumpBlankJava(xcb_window_t win);
     QString atomName(xcb_atom_t atom);
     QString winLabel(xcb_window_t win);
     QHash<xcb_atom_t, QString> atomNames_;
-    uint32_t lastExtents_[4] = {4, 4, 34, 4};   // viimeksi julkaistut kehyksen reunat: vastaus _NET_REQUEST_FRAME_EXTENTS-pyyntöön ennen kuin ikkunaa on otettu hallintaan
+    uint32_t lastExtents_[4] = {4, 4, 34, 4};   // the last published frame edges: the answer to _NET_REQUEST_FRAME_EXTENTS before the window has been taken under management
     std::set<xcb_window_t> pendingConfigure_;
     std::set<xcb_window_t> pendingSizeCheck_;
     Effective effective(const Managed& m) const;
@@ -242,7 +242,7 @@ private:
     QStringList wsNames_;
     QMap<int, xcb_window_t> wsLastActive_;
     xcb_window_t lastActive_ = 0;
-    QList<xcb_window_t> order_;   // _NET_CLIENT_LIST: hallintaan otettujen järjestys
+    QList<xcb_window_t> order_;   // _NET_CLIENT_LIST: the order in which windows were taken under management
 
     struct Atoms {
         xcb_atom_t protocols, deleteWindow, takeFocus, wmState, netWmName, utf8, netWmPid, supported, supportingCheck,
@@ -261,7 +261,7 @@ private:
     void setFullscreen(Managed& m, bool on);
     void updateFullscreenMode();
     void publishNetState(const Managed& m);
-    /// Lukee WM_NORMAL_HINTS-rajat; palauttaa true, jos ominaisuudessa on pienin tai suurin koko (Qt kirjoittaa upotetun ikkunan vihjeet itse uudelleen ilman niitä).
+    /// Reads the WM_NORMAL_HINTS limits; returns true if the property has a minimum or maximum size (Qt rewrites an embedded window's hints itself without them).
     bool readHints(xcb_window_t win, SizeHints* hints) const;
     void applyHints(Managed& m);
     QList<xcb_window_t> docks_;

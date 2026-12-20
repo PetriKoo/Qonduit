@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Java/Swing-ohjelmat (esim. NetBeans) PKDesktopin ikkunanhallinnassa: sisältö piirtyy (_JAVA_AWT_WM_NONREPARENTING), raskaat valikkoikkunat aukeavat oikeaan paikkaan
-(ohjelma saa syntetisoidun ConfigureNotifyn juuren koordinaateilla) ja valikon kohdan napsautus toimii. Xephyr-näytöllä; vaatii javac:n.
+"""Java/Swing programs (e.g. NetBeans) under Qonduit's window management: the content is drawn (_JAVA_AWT_WM_NONREPARENTING), heavyweight menu windows open at the right spot
+(the program gets a synthesized ConfigureNotify with root coordinates) and clicking a menu entry works. On a Xephyr display; needs javac.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_javaapp.py
+Usage (from the project's root):  python3 host/tests/test_javaapp.py
 """
 import os
 import re
@@ -21,22 +21,22 @@ check = R.check
 
 SOURCE = """
 import javax.swing.*;
-public class Valikko {
+public class MenuApp {
     public static void main(String[] a) {
         SwingUtilities.invokeLater(() -> {
-            JFrame f = new JFrame("SwingValikko");
+            JFrame f = new JFrame("SwingMenu");
             JMenuBar bar = new JMenuBar();
-            JMenu m = new JMenu("Tiedosto");
-            JMenuItem open = new JMenuItem("Avaa");
-            open.addActionListener(e -> { System.out.println("AVAA"); System.out.flush(); });
+            JMenu m = new JMenu("File");
+            JMenuItem open = new JMenuItem("Open");
+            open.addActionListener(e -> { System.out.println("OPEN"); System.out.flush(); });
             m.add(open);
-            for (int i = 0; i < 8; i++) m.add(new JMenuItem("Valinta " + i));
+            for (int i = 0; i < 8; i++) m.add(new JMenuItem("Choice " + i));
             bar.add(m);
             f.setJMenuBar(bar);
             JPanel p = new JPanel();
-            p.add(new JLabel("Sisalto"));
+            p.add(new JLabel("Content"));
             f.setContentPane(p);
-            f.setSize(200, 90);   // pieni ikkuna: valikko ei mahdu sen sisään, joten Java avaa sen omana (raskaana) ikkunana
+            f.setSize(200, 90);   // a small window: the menu does not fit inside it, so Java opens it as its own (heavyweight) window
             f.setLocation(100, 100);
             f.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             f.setVisible(true);
@@ -48,11 +48,11 @@ public class Valikko {
 
 DIALOG = """
 import javax.swing.*;
-public class Dialogi {
+public class DialogApp {
     public static void main(String[] a) {
         SwingUtilities.invokeLater(() -> {
-            JFrame f = new JFrame("Paaikkuna");
-            f.setContentPane(new JLabel("Paasisalto"));
+            JFrame f = new JFrame("MainWindow");
+            f.setContentPane(new JLabel("Main content"));
             f.setSize(500, 300);
             f.setLocation(100, 100);
             f.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -61,7 +61,7 @@ public class Dialogi {
                 ((Timer) e.getSource()).stop();
                 JDialog d = new JDialog(f, "Options", false);
                 JTabbedPane t = new JTabbedPane();
-                t.addTab("Yleista", new JLabel("Dialogin sisalto"));
+                t.addTab("General", new JLabel("Dialog content"));
                 d.setContentPane(t);
                 d.setSize(450, 300);
                 d.setLocationRelativeTo(f);
@@ -80,36 +80,36 @@ public class Dialogi {
 
 
 def dialog_test(s, tmp):
-    """Java-valintaikkuna: ohjelma tietää kokonsa, kehyksen reunansa (_NET_FRAME_EXTENTS) ja paikkansa, joten sisältö piirtyy koko ikkunaan (aiemmin vain pieneen osaan)."""
-    with open(os.path.join(tmp, "Dialogi.java"), "w") as f:
+    """A Java dialog: the program knows its size, its frame's edges (_NET_FRAME_EXTENTS) and its position, so the content is drawn in the whole window (earlier only in a small part)."""
+    with open(os.path.join(tmp, "DialogApp.java"), "w") as f:
         f.write(DIALOG)
-    if subprocess.run(["javac", "-d", tmp, os.path.join(tmp, "Dialogi.java")], capture_output=True).returncode != 0:
+    if subprocess.run(["javac", "-d", tmp, os.path.join(tmp, "DialogApp.java")], capture_output=True).returncode != 0:
         return
     out = os.path.join(tmp, "dialog.txt")
-    s.procs.append(subprocess.Popen(["java", "-cp", tmp, "Dialogi"], env=s.env, stdout=open(out, "w"), stderr=subprocess.STDOUT))
+    s.procs.append(subprocess.Popen(["java", "-cp", tmp, "DialogApp"], env=s.env, stdout=open(out, "w"), stderr=subprocess.STDOUT))
     w = wait_for(lambda: s.win("Options"), 20)
-    check(w is not None, "Java-valintaikkuna tulee hallintaan")
+    check(w is not None, "the Java dialog comes under management")
     line = wait_for(lambda: next((l for l in open(out).read().splitlines() if l.startswith("DLG ")), None), 10)
     if not line or not w:
-        check(False, "Java ilmoitti valintaikkunan tiedot", line)
+        check(False, "Java reported the dialog's data", line)
         return
     dw, dh, top, left, right, bottom, x, y = [int(v) for v in line.split()[1:]]
     fr = w["frame"]
-    check((top, left, right, bottom) == (fr["top"], fr["left"], fr["right"], fr["bottom"]), "Java tuntee kehyksen reunat (_NET_FRAME_EXTENTS)", ((top, left, right, bottom), fr))
-    check((dw, dh) == (w["width"] + fr["left"] + fr["right"], w["height"] + fr["top"] + fr["bottom"]), "Java tietää ikkunan koon (asiakasalue + kehys)", ((dw, dh), (w["width"], w["height"])))
-    check((x, y) == (w["x"] - fr["left"], w["y"] - fr["top"]), "Java tietää ikkunan paikan", ((x, y), (w["x"], w["y"])))
+    check((top, left, right, bottom) == (fr["top"], fr["left"], fr["right"], fr["bottom"]), "Java knows the frame's edges (_NET_FRAME_EXTENTS)", ((top, left, right, bottom), fr))
+    check((dw, dh) == (w["width"] + fr["left"] + fr["right"], w["height"] + fr["top"] + fr["bottom"]), "Java knows the window's size (client area + frame)", ((dw, dh), (w["width"], w["height"])))
+    check((x, y) == (w["x"] - fr["left"], w["y"] - fr["top"]), "Java knows the window's position", ((x, y), (w["x"], w["y"])))
 
 
 def main():
     missing = [t for t in ["Xephyr", "xdotool", "javac", "java"] if not shutil.which(t)]
     if missing or not os.path.exists(HOST):
-        print("OHITETAAN (puuttuu: " + ", ".join(missing or [HOST]) + ")")
+        print("SKIPPED (missing: " + ", ".join(missing or [HOST]) + ")")
         return 0
     tmp = tempfile.mkdtemp(prefix="pkj")
-    with open(os.path.join(tmp, "Valikko.java"), "w") as f:
+    with open(os.path.join(tmp, "MenuApp.java"), "w") as f:
         f.write(SOURCE)
-    if subprocess.run(["javac", "-d", tmp, os.path.join(tmp, "Valikko.java")], capture_output=True).returncode != 0:
-        print("OHITETAAN (javac ei käänny)")
+    if subprocess.run(["javac", "-d", tmp, os.path.join(tmp, "MenuApp.java")], capture_output=True).returncode != 0:
+        print("SKIPPED (javac does not compile)")
         return 0
     s = Session(extra_env={"_JAVA_AWT_WM_NONREPARENTING": "1"})
     out = os.path.join(tmp, "out.txt")
@@ -117,18 +117,18 @@ def main():
         with open(os.path.join(SPEC, "qml", "windowframe.qml"), encoding="utf-8") as f:
             s.c.send({"action": "set_shell_qml", "target": "windowframe", "source": f.read()})
         time.sleep(0.4)
-        s.procs.append(subprocess.Popen(["java", "-cp", tmp, "Valikko"], env=s.env, stdout=open(out, "w"), stderr=subprocess.STDOUT))
-        w = wait_for(lambda: s.win("SwingValikko"), 20)
-        check(w is not None, "Swing-ikkuna tulee hallintaan")
+        s.procs.append(subprocess.Popen(["java", "-cp", tmp, "MenuApp"], env=s.env, stdout=open(out, "w"), stderr=subprocess.STDOUT))
+        w = wait_for(lambda: s.win("SwingMenu"), 20)
+        check(w is not None, "the Swing window comes under management")
         time.sleep(1.5)
-        s.x("import", "-window", "root", os.path.join(tmp, "sisalto.png"))
+        s.x("import", "-window", "root", os.path.join(tmp, "content.png"))
         try:
             from PIL import Image
-            im = Image.open(os.path.join(tmp, "sisalto.png")).convert("RGB")
-            check(im.getpixel((120, 140)) == (238, 238, 238) or im.getpixel((120, 140))[0] > 225, "Swing-ikkunan sisältö on piirtynyt (ei tyhjä)", im.getpixel((120, 140)))
+            im = Image.open(os.path.join(tmp, "content.png")).convert("RGB")
+            check(im.getpixel((120, 140)) == (238, 238, 238) or im.getpixel((120, 140))[0] > 225, "the Swing window's content has been drawn (not empty)", im.getpixel((120, 140)))
         except ImportError:
             pass
-        # valikko: Java pyytää paikkaa (100, 100), joka kunnioitetaan; valikkopalkin ensimmäinen kohta on heti sisällön yläkulmassa
+        # the menu: Java asks for the position (100, 100), which is respected; the menu bar's first entry is right at the content's top corner
         wx, wy = w["x"], w["y"]
         s.x("xdotool", "mousemove", str(wx + 26), str(wy + 11))
         time.sleep(0.3)
@@ -141,12 +141,12 @@ def main():
                     return tuple(int(g) for g in m.groups())
             return None
         g = wait_for(popup, 5)
-        check(g is not None, "raskas valikkoikkuna aukeaa")
-        check(g is not None and abs(g[2] - wx) <= 6 and abs(g[3] - (wy + 21)) <= 8, "valikko avautuu valikkopalkin kohdalle (ei ruudun kulmaan)", g)
+        check(g is not None, "the heavyweight menu window opens")
+        check(g is not None and abs(g[2] - wx) <= 6 and abs(g[3] - (wy + 21)) <= 8, "the menu opens at the menu bar (not in the screen's corner)", g)
         s.x("xdotool", "mousemove", "115", "130")
         time.sleep(0.3)
         s.x("xdotool", "click", "1")
-        check(wait_for(lambda: "AVAA" in open(out).read(), 5), "valikon kohdan napsautus toimii", open(out).read())
+        check(wait_for(lambda: "OPEN" in open(out).read(), 5), "clicking a menu entry works", open(out).read())
         dialog_test(s, tmp)
     finally:
         s.close()

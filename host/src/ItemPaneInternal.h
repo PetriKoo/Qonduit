@@ -1,6 +1,6 @@
 #pragma once
-// ItemPanen yhteiset sisäiset luokat ja apufunktiot: ikoni (IconWidget), raahauksen haamu, nimen muokkauksen suodattimet ja vierityspalkki.
-// Jako: ItemPane.cpp (asettelu, valinta, syötteet), ItemPaneRename.cpp (nimen muokkaus), ItemPaneQml.cpp (QML-piirto), ContainerView.cpp (säiliön ikkuna).
+// ItemPane's shared internal classes and helper functions: the icon (IconWidget), the drag ghost, the rename filters and the scroll bar.
+// Split: ItemPane.cpp (layout, selection, input), ItemPaneRename.cpp (renaming), ItemPaneQml.cpp (QML drawing), ContainerView.cpp (the container's window).
 #include "ItemPane.h"
 
 #include "ObjectDesktop.h"
@@ -36,14 +36,14 @@
 
 constexpr int kDragThreshold = 4;
 
-// Mitat tulevat teemasta (moduuli voi muuttaa niitä)
+// The dimensions come from the theme (a module can change them)
 inline int cellW() { return Theme::instance().metric("icon_width"); }
 inline int cellH() { return Theme::instance().metric("icon_height"); }
 inline int margin() { return Theme::instance().metric("icon_margin"); }
 inline int iconSize() { return Theme::instance().metric("icon_size"); }
 
-// Nimen muokkauksen näppäimet: Enter vahvistaa ja Esc peruu. Molemmat kulutetaan tässä: QLineEdit päästäisi Enterin eteenpäin,
-// jolloin paneeli tulkitsisi sen "avaa olio" -komennoksi.
+// The rename keys: Enter confirms and Esc cancels. Both are consumed here: QLineEdit would let Enter through,
+// and the pane would take it as the "open object" command.
 class RenameKeyFilter : public QObject {
 public:
     RenameKeyFilter(QObject* parent, std::function<void(bool)> finish) : QObject(parent), finish_(std::move(finish)) {}
@@ -64,7 +64,7 @@ private:
     std::function<void(bool)> finish_;
 };
 
-// QML-muokkaimen kohdistuksen menetys vahvistaa nimen: teksti luetaan QML:n kentästä (field.text)
+// Losing the QML editor's focus confirms the name: the text is read from the QML's field (field.text)
 class RenameFocusFilter : public QObject {
 public:
     RenameFocusFilter(QmlView* view, std::function<void(const QString&)> commit) : QObject(view), view_(view), commit_(std::move(commit)) {}
@@ -83,7 +83,7 @@ private:
     std::function<void(const QString&)> commit_;
 };
 
-// --- Raahauksen haamu: ikonin kuva, joka seuraa hiirtä kaikkien ikkunoiden päällä ---------------
+// --- The drag ghost: the icon's image that follows the mouse above all windows ---------------
 
 class DragGhost : public QWidget {
 public:
@@ -103,15 +103,15 @@ private:
     QPixmap pm_;
 };
 
-// --- Ikoni ---------------------------------------------------------------------------------------
+// --- Icon ----------------------------------------------------------------------------------------
 
 class IconWidget : public QWidget {
 public:
-    // (Q_OBJECT ei tarvita: ajastin yhdistetään lambdalla)
+    // (Q_OBJECT is not needed: the timer is connected with a lambda)
     IconWidget(ItemPane* pane, const QString& key) : QWidget(pane), pane_(pane), key_(key) {
         longPress_.setSingleShot(true);
         connect(&longPress_, &QTimer::timeout, this, [this] { onLongPress(); });
-        setAcceptDrops(true);   // tiedostot tiedostonhallinnasta (vain tyypeille, joilla accepts_files)
+        setAcceptDrops(true);   // files from a file manager (only for types with accepts_files)
         setFixedSize(cellW(), cellH());
         setFocusPolicy(Qt::ClickFocus);
         setCursor(Qt::PointingHandCursor);
@@ -124,7 +124,7 @@ public:
 
     const QString& key() const { return key_; }
 
-    // Kierrätys (virtualisointi): sama widget saa uuden olion. Kesken olevaa raahausta tai painallusta ei kierrätetä.
+    // Recycling (virtualization): the same widget gets a new object. An ongoing drag or press is not recycled.
     bool busy() const { return dragging_ || pressed_; }
 
     void rebind(const QString& key) {
@@ -135,7 +135,7 @@ public:
         refresh();
     }
 
-    // Teeman vaihtuessa: koko ja kuva uusiksi
+    // When the theme changes: new size and image
     void applyTheme() {
         setFixedSize(cellW(), cellH());
         refresh();
@@ -152,7 +152,7 @@ public:
     }
 
 protected:
-    // Moduulin QML piirtää ikonin (iconpane.qml); widget on silloin läpinäkyvä syötekerros
+    // The module's QML draws the icon (iconpane.qml); the widget is then a transparent input layer
     void paintEvent(QPaintEvent*) override {
         if (pane_->qmlActive()) return;
         QPainter p(this);
@@ -160,12 +160,12 @@ protected:
     }
 
 public:
-    // Ikonin piirto QPainterilla: varapiirto (ei QML:ää) ja raahauksen haamu (`ghost`: ei himmennystä eikä korostuksia)
+    // Drawing the icon with QPainter: the fallback drawing (no QML) and the drag ghost (`ghost`: no dimming or highlights)
     void render(QPainter& p, bool ghost) {
         p.setRenderHint(QPainter::Antialiasing);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         if (!ghost && pane_->dragActive() && pane_->isSelected(key_)) p.setOpacity(0.35);
-        if (!ghost && fileHover_) {   // tiedosto on putoamassa tähän ikoniin
+        if (!ghost && fileHover_) {   // a file is about to drop on this icon
             QColor ok = Theme::instance().color("drop_accept");
             p.setPen(QPen(ok, 2));
             ok.setAlpha(60);
@@ -193,17 +193,17 @@ protected:
         collapseOnRelease_ = false;
         const bool additive = e->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier);
         if (e->button() == Qt::LeftButton && additive) {
-            toggleOnRelease_ = true;   // Ctrl/Shift+klikkaus lisää tai poistaa valinnasta (raahaus ei muuta valintaa)
+            toggleOnRelease_ = true;   // Ctrl/Shift+click adds to or removes from the selection (dragging does not change the selection)
         } else if (!pane_->isSelected(key_)) {
             pane_->select(key_);
         } else if (e->button() == Qt::LeftButton) {
-            collapseOnRelease_ = true;   // valitun ikonin klikkaus ilman raahausta valitsee vain sen
+            collapseOnRelease_ = true;   // a click on a selected icon without dragging selects only it
         }
         if (e->button() == Qt::LeftButton) {
             pressGlobal_ = e->globalPosition().toPoint();
             grabOffset_ = e->position().toPoint();
             pressed_ = true;
-            const int ms = Theme::instance().timing("long_press");   // kosketusnäyttö: pitkä painallus = oikea painike
+            const int ms = Theme::instance().timing("long_press");   // touch screen: a long press = right click
             if (ms > 0) longPress_.start(ms);
         }
     }
@@ -219,13 +219,13 @@ protected:
             startDrag();
         }
         ghost_->move(ghost_->parentWidget()->mapFromGlobal(global - grabOffset_));
-        // Kohdepaneelin korostus: vihreä = hyväksyy, punainen = ei
+        // The target pane's highlight: green = accepts, red = does not
         ItemPane* target = pane_->objects()->paneAt(global);
         if (target != hover_) {
             if (hover_) hover_->setDropState(ItemPane::DropState::None);
             hover_ = target;
         }
-        if (hover_ && hover_ != hoverChecked_) {   // kelpaako koko valinta kohteelle: lasketaan vain kohteen vaihtuessa (valinta voi olla suuri)
+        if (hover_ && hover_ != hoverChecked_) {   // is the whole selection acceptable to the target: computed only when the target changes (the selection can be large)
             hoverChecked_ = hover_;
             hoverOk_ = pane_->selectionAccepted(hover_->containerKey(), key_);
         }
@@ -245,9 +245,9 @@ protected:
         const QPoint global = e->globalPosition().toPoint();
         ItemPane* target = pane_->objects()->paneAt(global);
         const bool copy = e->modifiers() & Qt::ControlModifier;
-        const QPoint dropPos = target ? target->toLogical(target->mapFromGlobal(global - grabOffset_)) : QPoint();   // vieritys huomioiden
+        const QPoint dropPos = target ? target->toLogical(target->mapFromGlobal(global - grabOffset_)) : QPoint();   // taking scrolling into account
         endDrag();
-        if (!target) return;   // ei paneelin päällä: peruutetaan
+        if (!target) return;   // not over a pane: cancelled
         pane_->dropSelection(key_, target->containerKey(), QPoint(qMax(0, dropPos.x()), qMax(0, dropPos.y())), copy);
     }
 
@@ -259,12 +259,12 @@ protected:
         if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) pane_->openSelection(key_);
         else if (e->key() == Qt::Key_Delete) pane_->deleteSelection(key_);
         else if (e->key() == Qt::Key_F2) pane_->beginRename(key_);
-        else QApplication::sendEvent(pane_, e);   // Ctrl+A, Esc, sivutus: paneeli hoitaa
+        else QApplication::sendEvent(pane_, e);   // Ctrl+A, Esc, paging: the pane handles them
     }
 
     void contextMenuEvent(QContextMenuEvent* e) override { showMenu(e->globalPos()); }
 
-    // Vihje: moduulin QML (tooltip) tai varalla Qt:n oma
+    // Tooltip: the module's QML (tooltip) or Qt's own as a fallback
     bool event(QEvent* e) override {
         if (e->type() == QEvent::ToolTip) {
             if (pane_->objects()->showTooltip(toolTip(), static_cast<QHelpEvent*>(e)->globalPos())) return true;
@@ -274,7 +274,7 @@ protected:
         return QWidget::event(e);
     }
 
-    // Tiedostojen pudotus tiedostonhallinnasta: hyväksytään vain paikalliset tiedostot ja vain tyypeille, joilla accepts_files
+    // Dropping files from a file manager: only local files are accepted and only for types with accepts_files
     static QStringList localFiles(const QMimeData* mime) {
         QStringList files;
         if (!mime || !mime->hasUrls()) return files;
@@ -282,7 +282,7 @@ protected:
         return files;
     }
 
-    // Jos tämä olio ei ota tiedostoja vastaan, pudotus välitetään paneelille (tausta: kansioon tai työpöydälle pudottaminen)
+    // If this object does not accept files, the drop is passed on to the pane (background: dropping into the folder or onto the desktop)
     void dragEnterEvent(QDragEnterEvent* e) override {
         if (localFiles(e->mimeData()).isEmpty()) return;
         if (!pane_->objects()->acceptsFiles(key_)) {
@@ -346,12 +346,12 @@ private:
     void showMenu(const QPoint& globalPos) {
         if (!pane_->isSelected(key_)) pane_->select(key_);
         pane_->objects()->popupMenu(globalPos, pane_->objects()->itemMenu(key_), [this, pane = pane_, key = key_](int, const MenuEntry& entry) {
-            if (entry.id == "delete") pane->deleteSelection(key);   // valinta kokonaisuudessaan
+            if (entry.id == "delete") pane->deleteSelection(key);   // the whole selection
             else pane->objects()->triggerItemMenu(key, entry);
         });
     }
 
-    // Pitkä painallus ei raahannut: avaa valikon kuin oikea painike; vapautus ei enää muuta valintaa
+    // A long press did not drag: opens the menu like a right click; the release no longer changes the selection
     void onLongPress() {
         if (!pressed_ || dragging_) return;
         pressed_ = false;
@@ -364,7 +364,7 @@ private:
         pane_->setDragActive(true);
         QWidget* top = pane_->objects()->shell();
         const qreal dpr = devicePixelRatioF();
-        QPixmap pm(size() * dpr);   // haamu piirretään itse: QML-tilassa widget on läpinäkyvä
+        QPixmap pm(size() * dpr);   // the ghost is drawn here: in QML mode the widget is transparent
         pm.setDevicePixelRatio(dpr);
         pm.fill(Qt::transparent);
         {
@@ -372,7 +372,7 @@ private:
             render(gp, true);
         }
         const int count = int(pane_->selection().size());
-        if (count > 1) {   // laskuri kertoo, montako oliota raahataan
+        if (count > 1) {   // the counter tells how many objects are being dragged
             QPainter p(&pm);
             p.setRenderHint(QPainter::Antialiasing);
             const qreal r = pm.devicePixelRatio();
@@ -385,7 +385,7 @@ private:
         }
         QString iconUrl;
         if (const SceneItem* item = pane_->objects()->scene()->find(key_)) iconUrl = pane_->objects()->iconDataUrl(*item, pane_->onDark());
-        ghost_ = pane_->objects()->createGhost(iconUrl, name_, count, size());   // moduulin QML (dragghost); varalla haamu piirretään itse
+        ghost_ = pane_->objects()->createGhost(iconUrl, name_, count, size());   // the module's QML (dragghost); as a fallback the ghost is drawn here
         if (!ghost_) ghost_ = new DragGhost(pm, top);
         ghost_->show();
         ghost_->raise();
@@ -414,7 +414,7 @@ private:
     bool toggleOnRelease_ = false;
     bool collapseOnRelease_ = false;
     bool fileHover_ = false;
-    bool forwarded_ = false;   // tiedoston raahaus välitetään paneelille
+    bool forwarded_ = false;   // a file drag is passed on to the pane
     QPoint pressGlobal_;
     QTimer longPress_;
     QPoint grabOffset_;
@@ -424,7 +424,7 @@ private:
     bool hoverOk_ = false;
 };
 
-// Vierityspalkki: Qt hoitaa raahauksen, sivutuksen ja näppäimet; QML-tilassa palkki on näkymätön ja QML piirtää sen (iconpane.qml, `scrollbar`)
+// The scroll bar: Qt handles dragging, paging and keys; in QML mode the bar is invisible and the QML draws it (iconpane.qml, `scrollbar`)
 class PaneScrollBar : public QScrollBar {
 public:
     PaneScrollBar(QWidget* parent, std::function<void()> changed) : QScrollBar(Qt::Vertical, parent), changed_(std::move(changed)) {

@@ -16,17 +16,17 @@ import qonduit.client.HostWindow;
 import qonduit.client.Ui;
 
 /**
- * Kirjautumis- ja tervetuloruutu täysruudun näkyminä: ulkoasu on QML:ää (spec/qml/login.qml ja welcome.qml), logiikka tässä luokassa.
- * Moduuli antaa QML:lle tekstit, värit ja tilan ({@code host.data}) ja saa tapahtumat ({@code submit}, {@code toggle}, {@code shutdown});
- * isäntä ei tiedä kirjautumisesta mitään (protokolla luvut 8 ja 13). Tunnukset tarkistaa {@link Handler}.
+ * The login and welcome screens as full-screen views: the look is QML (spec/qml/login.qml and welcome.qml), the logic in this class.
+ * The module gives the QML the texts, colors and state ({@code host.data}) and gets the events ({@code submit}, {@code toggle}, {@code shutdown});
+ * the host knows nothing about logging in (protocol chapters 8 and 13). {@link Handler} checks the credentials.
  *
  * @author petri
  */
 final class LoginUi {
 
-    /** Kirjautumisen ratkaisija: palauttaa virheilmoituksen tai null, jos onnistui. */
+    /** The login resolver: returns an error message, or null if it succeeded. */
     interface Handler {
-        /** @param create true = luo käyttäjä; salasanat ovat tyhjennettäviä taulukoita */
+        /** @param create true = create a user; the passwords are clearable arrays */
         String attempt(boolean create, String username, char[] password, char[] confirm);
     }
 
@@ -42,7 +42,7 @@ final class LoginUi {
     } );
     private HostWindow window;
     private HostWindow welcomeWindow;
-    private HostWindow covered;   // kirjautumisruutu, joka suljetaan, kun tervetuloruutu peittää sen
+    private HostWindow covered;   // the login screen, which is closed when the welcome screen covers it
     private boolean createMode;
     private boolean firstRun;
     private String lastUser;
@@ -55,7 +55,7 @@ final class LoginUi {
         this.texts = texts;
     }
 
-    /** Näyttää kirjautumisruudun; {@code firstRun} = ei vielä käyttäjiä (suoraan luontitilaan). */
+    /** Shows the login screen; {@code firstRun} = no users yet (straight to creation mode). */
     void show(boolean firstRun, String lastUser, Handler handler) {
         closeCovered();
         close();
@@ -82,18 +82,18 @@ final class LoginUi {
         }
     }
 
-    // --- QML:n tiedot ---
+    // --- the QML's data ---
 
-    /** QML-tiedosto spec/qml-kansiosta. */
+    /** A QML file from the spec/qml folder. */
     private static String qml(String name) {
         try (InputStream in = SpecFiles.open( "qml/" + name )) {
             return new String( in.readAllBytes(), StandardCharsets.UTF_8 );
         } catch (IOException ex) {
-            throw new IllegalStateException( "spec/qml/" + name + " puuttuu: " + ex.getMessage(), ex );
+            throw new IllegalStateException( "spec/qml/" + name + " is missing: " + ex.getMessage(), ex );
         }
     }
 
-    /** Tilan mukaiset tekstit ja valinnat (otsikko, painike, linkki, vahvistuskenttä); vaihtuvat kirjautumisen ja luonnin välillä. */
+    /** The texts and choices by the state (title, button, link, confirmation field); they change between login and creation. */
     private Map<String, Object> modeData() {
         String mode = firstRun ? "_first" : createMode ? "_create" : "";
         Map<String, Object> m = new LinkedHashMap<>();
@@ -139,7 +139,7 @@ final class LoginUi {
                 default -> { }
             }
         } );
-        w.onQmlError( "ui", msg -> System.err.println( "QML-virhe (kirjautuminen): " + msg ) );
+        w.onQmlError( "ui", msg -> System.err.println( "QML error (login): " + msg ) );
         window = w;
         w.show();
     }
@@ -154,7 +154,7 @@ final class LoginUi {
         String username = str( input, "username" ).trim();
         char[] password = str( input, "password" ).toCharArray();
         char[] confirm = str( input, "confirm" ).toCharArray();
-        w.setQmlData( "ui", "error", "" );   // vanha virhe pois heti
+        w.setQmlData( "ui", "error", "" );   // the old error away at once
         String error;
         try {
             if (createMode && !Arrays.equals( password, confirm )) error = texts.text( "login.mismatch" );
@@ -165,27 +165,27 @@ final class LoginUi {
             Arrays.fill( password, '\0' );
             Arrays.fill( confirm, '\0' );
         }
-        if (error == null) return;   // onnistui: kutsuja sulkee ruudun
+        if (error == null) return;   // succeeded: the caller closes the screen
         int delay = texts.number( "login.retry_delay" );
         Map<String, Object> failed = new LinkedHashMap<>();
         failed.put( "error", error );
         failed.put( "passwordNonce", ++passwordNonce );
-        if (delay > 0) failed.put( "busy", true );   // tauko väärän salasanan jälkeen hidastaa arvailua
+        if (delay > 0) failed.put( "busy", true );   // a pause after a wrong password slows down guessing
         w.setQmlData( "ui", failed );
         if (delay > 0) timer.schedule( () -> { if (window == w) w.setQmlData( "ui", "busy", false ); }, delay, TimeUnit.MILLISECONDS );
     }
 
     /**
-     * Tervetuloruutu: logo ja tervehdys, häviää itsestään tai klikkauksesta; {@code done} ajetaan sen jälkeen.
-     * Kirjautumisruutu jää alle ja suljetaan vasta, kun tervetuloruutu on häivytetty täysin peittäväksi, jotta työpöytä
-     * (jonka sisältö ladataan sillä aikaa) ei vilahda näkyviin.
+     * The welcome screen: the logo and a greeting, disappears by itself or on a click; {@code done} is run after it.
+     * The login screen stays below and is closed only when the welcome screen has faded to fully opaque, so the desktop
+     * (whose contents are loaded meanwhile) does not flash into view.
      */
     void welcome(String user, Runnable done) {
         closeCovered();
         HostWindow underneath = window;
         window = null;
         covered = underneath;
-        if (welcomeWindow != null) welcomeWindow.close();   // edellinen tervetuloruutu ehti vielä näkyä
+        if (welcomeWindow != null) welcomeWindow.close();   // the previous welcome screen was still showing
         Map<String, Object> data = new LinkedHashMap<>();
         data.put( "colors", QmlTheme.colors() );
         data.put( "greeting", texts.text( "welcome.greeting", "user", user ) );
@@ -195,7 +195,7 @@ final class LoginUi {
                 .fade( texts.number( "welcome.fade_in" ), texts.number( "welcome.hold" ), texts.number( "welcome.fade_out" ) )
                 .dismiss( "any" )
                 .add( Ui.qml( "ui", qml( "welcome.qml" ) ).data( data ).background( TRANSPARENT ) );
-        w.onQmlError( "ui", msg -> System.err.println( "QML-virhe (tervetuloruutu): " + msg ) );
+        w.onQmlError( "ui", msg -> System.err.println( "QML error (welcome screen): " + msg ) );
         w.onDismissed( reason -> {
             if (welcomeWindow == w) welcomeWindow = null;
             if (done != null) done.run();
@@ -208,12 +208,12 @@ final class LoginUi {
         }
     }
 
-    /** Logo data-osoitteena: QML:n hiekkalaatikko ei lue tiedostoja, joten kuva kulkee datana. */
+    /** The logo as a data address: QML's sandbox does not read files, so the image travels as data. */
     private String logoDataUrl() {
         try (InputStream in = SpecFiles.open( texts.text( "welcome.logo" ) )) {
             return "data:image/png;base64," + Base64.getEncoder().encodeToString( in.readAllBytes() );
         } catch (IOException ex) {
-            System.err.println( "Logoa ei voitu lukea: " + ex.getMessage() );
+            System.err.println( "The logo could not be read: " + ex.getMessage() );
             return "";
         }
     }

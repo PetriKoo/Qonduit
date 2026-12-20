@@ -9,26 +9,26 @@ import qonduit.client.WmLayouts;
 import qonduit.client.WmRule;
 
 /**
- * Ikkunanhallinta Javalla: ruudukkoon asettava ("tiling") sääntö muiden ohjelmien ikkunoille. Moduuli seuraa ikkunoita
- * ({@link HostWm#onWindowAdded}) ja asettaa jokaisen ruudukon soluun ({@link HostWm#moveResize}); isäntä hoitaa kehykset,
- * kohdistuksen ja piirron. Ikkunat avautuvat jo oikeassa paikassa, koska säännöt ({@link HostWm#setRules}) antavat niille
- * työpöytäalueen kokoisen aloituskoon.
+ * Window management in Java: a tiling policy that places other programs' windows in a grid. The module follows the windows
+ * ({@link HostWm#onWindowAdded}) and puts each one in a grid cell ({@link HostWm#moveResize}); the host handles frames,
+ * focus and painting. Windows open in the right place at once, because the rules ({@link HostWm#setRules}) give them an
+ * initial size of the desktop area.
  *
- * <p>Suorita isännän ollessa käynnissä: {@code java -cp dist/PKDesktop.jar qonduit.demo.TilingDemo}
+ * <p>Run while the host is running: {@code java -cp java/dist/qonduit.jar qonduit.demo.TilingDemo}
  *
  * @author petri
  */
 public class TilingDemo {
 
     private final HostWm wm;
-    private final List<Long> order = new ArrayList<>();   // tiilitettävät ikkunat saapumisjärjestyksessä
+    private final List<Long> order = new ArrayList<>();   // the tiled windows in order of arrival
 
     TilingDemo(HostWm wm) {
         this.wm = wm;
     }
 
     void start() {
-        wm.setRules( List.of( WmRule.match().windowType( "dialog" ).place( "center" ).toMap() ) );   // valintaikkunat eivät tiility
+        wm.setRules( List.of( WmRule.match().windowType( "dialog" ).place( "center" ).toMap() ) );   // dialogs are not tiled
         wm.onWindowAdded( w -> {
             if (w.type().equals( "normal" ) && !order.contains( w.xid() )) order.add( w.xid() );
             arrange();
@@ -41,7 +41,7 @@ public class TilingDemo {
         wm.subscribe();
     }
 
-    /** Jakaa työpöytäalueen ruudukkoon ({@link WmLayouts#grid}); kehysten koko huomioidaan ({@link HostWm#placeOuter}). */
+    /** Divides the desktop area into a grid ({@link WmLayouts#grid}); the frames' size is taken into account ({@link HostWm#placeOuter}). */
     private void arrange() {
         HostWm.Area area = wm.area();
         if (order.isEmpty() || area.width() == 0) return;

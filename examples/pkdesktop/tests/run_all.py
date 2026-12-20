@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Ajaa PKDesktop-esimerkin kaikki testit: Qonduitin isäntätestit (../../host/tests), PKDesktopin omat testit
-(tests/test_*.py: PKDesktop-moduuli, istunto, käynnistin) ja Java-testit (ConformanceTest, UserStoreTest, SessionTest).
+"""Runs all tests of the PKDesktop example: Qonduit's host tests (../../host/tests), PKDesktop's own tests
+(tests/test_*.py: the PKDesktop module, the session, the launcher) and the Java tests (ConformanceTest, UserStoreTest, SessionTest).
 
-Käyttö (examples/pkdesktop-kansiosta):
-  python3 tests/run_all.py [-j N] [--retries 1] [--build] [--no-java] [--skip osa] [--list] [testinimi ...]
-Valinnat ovat samat kuin Qonduitin ajurissa (../../host/tests/run_all.py); --build ajaa ant jar compile-test
-(rakentaa myös Qonduitin).
+Usage (from the examples/pkdesktop folder):
+  python3 tests/run_all.py [-j N] [--retries 1] [--build] [--no-java] [--skip part] [--list] [testname ...]
+The options are the same as in Qonduit's runner (../../host/tests/run_all.py); --build runs ant jar compile-test
+(builds Qonduit too).
 """
 import importlib.util
 import os
@@ -13,7 +13,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-QROOT = os.path.dirname(os.path.dirname(ROOT))   # Qonduitin juuri (examples/pkdesktop -> ../..)
+QROOT = os.path.dirname(os.path.dirname(ROOT))   # Qonduit's root (examples/pkdesktop -> ../..)
 QONDUIT_TESTS = os.path.join(QROOT, "host", "tests")
 
 spec = importlib.util.spec_from_file_location("qonduit_run_all", os.path.join(QONDUIT_TESTS, "run_all.py"))

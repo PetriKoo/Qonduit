@@ -55,7 +55,7 @@ QString cellText(const QJsonValue& v) {
     if (v.isString()) return v.toString();
     if (v.isDouble()) return QString::number(v.toDouble(), 'g', 15);
     if (v.isBool()) return v.toBool() ? QStringLiteral("true") : QStringLiteral("false");
-    return QString();   // null ja muut
+    return QString();   // null and others
 }
 
 QJsonObject rowData(const QAbstractItemModel* model, int row) {
@@ -66,7 +66,7 @@ QJsonObject rowData(const QAbstractItemModel* model, int row) {
     return obj;
 }
 
-// Taulukon valinta- ja aktivointitapahtumat; kutsutaan aina kun malli vaihtuu
+// The table's selection and activation events; called every time the model changes
 void wireTable(QTableView* view, ManagedWindow* w, const QString& id) {
     QObject::connect(view, &QAbstractItemView::activated, w, [w, view, id](const QModelIndex& idx) {
         if (!idx.isValid()) return;
@@ -84,12 +84,12 @@ void wireTable(QTableView* view, ManagedWindow* w, const QString& id) {
 bool validSelect(const QString& query) {
     QString q = query.trimmed();
     if (q.endsWith(';')) q.chop(1);
-    if (q.contains(';')) return false;   // vain yksi lause
+    if (q.contains(';')) return false;   // only one statement
     static const QRegularExpression select("^\\s*select\\b", QRegularExpression::CaseInsensitiveOption);
     return select.match(q).hasMatch();
 }
 
-// Vaihtaa taulukon mallin ja siivoaa edellisen (myös SQLite-yhteyden)
+// Replaces the table's model and cleans up the previous one (the SQLite connection too)
 void replaceModel(QTableView* view, ManagedWindow* w, const QString& id, QAbstractItemModel* model, const TableSource& src) {
     QAbstractItemModel* old = view->model();
     view->setModel(model);
@@ -122,27 +122,27 @@ bool attachSource(QTableView* view, ManagedWindow* w, const QString& id, const Q
             }
         }
         replaceModel(view, w, id, model, TableSource{});
-        if (rows.size() <= 2000) view->resizeColumnsToContents();   // suuria taulukoita ei mitata (hidasta)
+        if (rows.size() <= 2000) view->resizeColumnsToContents();   // large tables are not measured (slow)
         return true;
     }
 
     if (type == "sqlite") {
         const QString file = ds.value("file").toString();
         const QString query = ds.value("query").toString();
-        if (file.isEmpty()) return fail("bad_window", "data_source: file puuttuu");
-        if (!validSelect(query)) return fail("forbidden_query", "data_source: sallitaan vain yksi SELECT-lause");
+        if (file.isEmpty()) return fail("bad_window", "data_source: file is missing");
+        if (!validSelect(query)) return fail("forbidden_query", "data_source: only one SELECT statement is allowed");
 
-        // Vain välimuistikansion sisällä oleva tiedosto
+        // Only a file inside the cache directory
         const QString cacheCanon = QFileInfo(cacheDir).canonicalFilePath();
         const QString candidate = QFileInfo(file).isAbsolute() ? file : QDir(cacheDir).filePath(file);
-        // Ensin sanallinen tarkistus (ei paljasta ulkopuolisten tiedostojen olemassaoloa), sitten symlinkit kiertävä
+        // First a textual check (does not reveal whether outside files exist), then one that resolves symlinks
         if (cacheCanon.isEmpty() || !QDir::cleanPath(candidate).startsWith(cacheCanon + "/")) {
-            return fail("forbidden_path", "SQLite-tiedoston pitää olla välimuistikansiossa");
+            return fail("forbidden_path", "the SQLite file must be in the cache directory");
         }
         const QString canon = QFileInfo(candidate).canonicalFilePath();
-        if (canon.isEmpty()) return fail("not_found", "SQLite-tiedostoa ei löydy: " + file);
+        if (canon.isEmpty()) return fail("not_found", "SQLite file not found: " + file);
         if (!canon.startsWith(cacheCanon + "/")) {
-            return fail("forbidden_path", "SQLite-tiedoston pitää olla välimuistikansiossa");
+            return fail("forbidden_path", "the SQLite file must be in the cache directory");
         }
 
         static int counter = 0;
@@ -157,7 +157,7 @@ bool attachSource(QTableView* view, ManagedWindow* w, const QString& id, const Q
                 delete model;
                 db = QSqlDatabase();
                 QSqlDatabase::removeDatabase(conn);
-                return fail("bad_query", "SQLite ei aukea: " + msg);
+                return fail("bad_query", "SQLite does not open: " + msg);
             }
             model->setQuery(query, db);
         }
@@ -165,18 +165,18 @@ bool attachSource(QTableView* view, ManagedWindow* w, const QString& id, const Q
             const QString msg = model->lastError().text();
             delete model;
             QSqlDatabase::removeDatabase(conn);
-            return fail("bad_query", "Kysely epäonnistui: " + msg);
+            return fail("bad_query", "Query failed: " + msg);
         }
         w->connNames << conn;
         replaceModel(view, w, id, model, TableSource{file, query, conn});
         return true;
     }
-    return fail("bad_window", "data_source: tuntematon type '" + type + "'");
+    return fail("bad_window", "data_source: unknown type '" + type + "'");
 }
 
-// --- Yleiset ominaisuudet ------------------------------------------------------------------------
+// --- General properties ------------------------------------------------------------------------
 
-// Koko: kokonaisluku (px) tai "NN%" (prosenttia ruudun koosta)
+// Size: an integer (px) or "NN%" (percent of the screen's size)
 struct SizeSpec {
     int px = -1;
     double pct = -1;
@@ -197,11 +197,11 @@ Qt::Alignment parseAlign(const QString& a) {
     return {};
 }
 
-// Nimetty tyyli (teeman mukainen ulkoasu): dynaaminen ominaisuus, jota sovelluksen tyylitiedosto lukee
+// A named style (a look that follows the theme): a dynamic property the application's style sheet reads
 void setStyleClass(QWidget* w, const QString& style) {
     w->setProperty("pkstyle", style);
     if (!qobject_cast<QLabel*>(w) && !qobject_cast<QAbstractButton*>(w) && !qobject_cast<QLineEdit*>(w)) {
-        w->setAttribute(Qt::WA_StyledBackground, true);   // säiliöt (kortti) piirtävät taustansa
+        w->setAttribute(Qt::WA_StyledBackground, true);   // containers (card) draw their background
     }
     if (w->style()) {
         w->style()->unpolish(w);
@@ -209,7 +209,7 @@ void setStyleClass(QWidget* w, const QString& style) {
     }
 }
 
-// Kuva, jonka koko voi olla prosentti ruudusta (päivittyy ruudun koon muuttuessa)
+// An image whose size can be a percentage of the screen (updates when the screen's size changes)
 class ImageLabel : public QLabel {
 public:
     ImageLabel(const QImage& img, const SizeSpec& w, const SizeSpec& h) : img_(img), w_(w), h_(h) { refit(); }
@@ -229,7 +229,7 @@ private:
     int target(const SizeSpec& s, int screenSize) const {
         if (s.px > 0) return s.px;
         if (s.pct > 0) return int(screenSize * s.pct / 100.0);
-        return 100000;   // rajoittamaton
+        return 100000;   // unlimited
     }
     void refit() {
         const QWidget* top = window();
@@ -246,8 +246,8 @@ private:
 bool fillLayout(QWidget* parent, const QString& layoutName, const QJsonArray& comps, Ctx& ctx, int depth);
 
 QWidget* makeWidget(const QJsonObject& c, Ctx& ctx, int depth) {
-    if (depth > kMaxDepth) { ctx.fail("bad_window", "komponentteja liian syvällä"); return nullptr; }
-    if (++ctx.count > kMaxComponents) { ctx.fail("bad_window", "liikaa komponentteja"); return nullptr; }
+    if (depth > kMaxDepth) { ctx.fail("bad_window", "components nested too deep"); return nullptr; }
+    if (++ctx.count > kMaxComponents) { ctx.fail("bad_window", "too many components"); return nullptr; }
 
     ManagedWindow* w = ctx.w;
     const QString type = c.value("type").toString();
@@ -256,8 +256,8 @@ QWidget* makeWidget(const QJsonObject& c, Ctx& ctx, int depth) {
     bool input = false;
 
     auto needId = [&]() {
-        if (id.isEmpty()) { ctx.fail("bad_window", "komponentilta '" + type + "' puuttuu id"); return false; }
-        if (w->widgets.contains(id)) { ctx.fail("bad_window", "kaksoisid: " + id); return false; }
+        if (id.isEmpty()) { ctx.fail("bad_window", "component '" + type + "' has no id"); return false; }
+        if (w->widgets.contains(id)) { ctx.fail("bad_window", "duplicate id: " + id); return false; }
         return true;
     };
 
@@ -352,7 +352,7 @@ QWidget* makeWidget(const QJsonObject& c, Ctx& ctx, int depth) {
         }
         widget = box;
     } else if (type == "clock") {
-        // Kello- tai päivämääräteksti, joka päivittyy itse; format = Qt:n muotoilumerkkijono
+        // A clock or date text that updates itself; format = a Qt format string
         auto* l = new QLabel;
         const QString fmt = c.value("format").toString(Strings::instance().text("clock.time_format"));
         auto update = [l, fmt] {
@@ -367,10 +367,10 @@ QWidget* makeWidget(const QJsonObject& c, Ctx& ctx, int depth) {
         l->setAlignment((ta ? ta : Qt::AlignHCenter) | Qt::AlignVCenter);
         widget = l;
     } else if (type == "qml") {
-        // QML-komponentti (protokolla luku 13): `source` on QML-teksti, `data` alkuarvot (objekti); tapahtumat tulevat nimellä qml_event
+        // A QML component (protocol chapter 13): `source` is the QML text, `data` the initial values (an object); the events come as qml_event
         if (!needId()) return nullptr;
-        if (!c.value("source").isString()) { ctx.fail("bad_qml", "source: QML-teksti puuttuu"); return nullptr; }
-        if (c.contains("data") && !c.value("data").isObject()) { ctx.fail("bad_qml", "data: pitää olla objekti"); return nullptr; }
+        if (!c.value("source").isString()) { ctx.fail("bad_qml", "source: the QML text is missing"); return nullptr; }
+        if (c.contains("data") && !c.value("data").isObject()) { ctx.fail("bad_qml", "data: must be an object"); return nullptr; }
         auto* q = new QmlView(w, id, c.value("data").toObject().toVariantMap());
         QString err;
         if (!q->load(c.value("source").toString(), &err)) {
@@ -382,19 +382,19 @@ QWidget* makeWidget(const QJsonObject& c, Ctx& ctx, int depth) {
             const QColor bg(c.value("background").toString());
             if (bg.isValid()) {
                 q->setClearColor(bg);
-                if (bg.alpha() < 255) q->setAttribute(Qt::WA_TranslucentBackground);   // läpinäkyvä tausta: ikkunan tai näkymän tausta näkyy läpi
+                if (bg.alpha() < 255) q->setAttribute(Qt::WA_TranslucentBackground);   // a transparent background: the window's or view's background shows through
             }
         }
         widget = q;
     } else if (type == "image") {
         const QImage img = Theme::instance().loadImage(c.value("file").toString());
         if (img.isNull()) {
-            ctx.fail("bad_window", "kuvaa ei löydy: " + c.value("file").toString());
+            ctx.fail("bad_window", "image not found: " + c.value("file").toString());
             return nullptr;
         }
         widget = new ImageLabel(img, parseSize(c.value("width")), parseSize(c.value("height")));
     } else {
-        ctx.fail("bad_window", "tuntematon komponenttityyppi '" + type + "'");
+        ctx.fail("bad_window", "unknown component type '" + type + "'");
         return nullptr;
     }
 
@@ -404,7 +404,7 @@ QWidget* makeWidget(const QJsonObject& c, Ctx& ctx, int depth) {
     if (c.contains("visible")) widget->setVisible(c.value("visible").toBool(true));
     if (c.contains("tooltip")) widget->setToolTip(c.value("tooltip").toString());
     if (c.contains("style")) setStyleClass(widget, c.value("style").toString());
-    if (type != "image") {   // kuvan koon määrää ImageLabel itse
+    if (type != "image") {   // ImageLabel decides the image's size itself
         if (const SizeSpec ws = parseSize(c.value("width")); ws.px > 0) widget->setFixedWidth(ws.px);
         if (const SizeSpec hs = parseSize(c.value("height")); hs.px > 0) widget->setFixedHeight(hs.px);
     }
@@ -417,10 +417,10 @@ bool fillLayout(QWidget* parent, const QString& layoutName, const QJsonArray& co
     QBoxLayout* lay = layoutName == "hbox" ? static_cast<QBoxLayout*>(new QHBoxLayout(parent))
                                            : static_cast<QBoxLayout*>(new QVBoxLayout(parent));
     for (const QJsonValue& v : comps) {
-        if (!v.isObject()) return ctx.fail("bad_window", "komponentin pitää olla objekti");
+        if (!v.isObject()) return ctx.fail("bad_window", "a component must be an object");
         const QJsonObject c = v.toObject();
         if (c.value("type").toString() == "spacer") {
-            if (c.contains("size")) lay->addSpacing(qBound(0, c.value("size").toInt(), 2000));   // kiinteä väli
+            if (c.contains("size")) lay->addSpacing(qBound(0, c.value("size").toInt(), 2000));   // a fixed gap
             else lay->addStretch(c.value("stretch").toInt(1));
             continue;
         }
@@ -439,7 +439,7 @@ ManagedWindow::ManagedWindow(ClientConnection* client, const QString& windowId)
     : client_(client), windowId_(windowId) {}
 
 ManagedWindow::~ManagedWindow() {
-    // Mallit ovat jo tuhoutuneet ikkunan mukana; nyt voi sulkea tietokantayhteydet
+    // The models were already destroyed with the window; now the database connections can be closed
     for (const QString& name : std::as_const(connNames)) QSqlDatabase::removeDatabase(name);
 }
 
@@ -479,8 +479,8 @@ QWidget* UiBuilder::build(const QJsonObject& spec, ManagedWindow* w, const QStri
 bool UiBuilder::setProperty(ManagedWindow* w, const QString& id, const QString& prop, const QJsonValue& value,
                             QString* code, QString* error) {
     QWidget* widget = w->widgets.value(id);
-    if (!widget) { *code = "not_found"; *error = "komponenttia ei löydy: " + id; return false; }
-    auto bad = [&]() { *code = "bad_property"; *error = "ominaisuutta '" + prop + "' ei voi asettaa komponentille " + id; return false; };
+    if (!widget) { *code = "not_found"; *error = "component not found: " + id; return false; }
+    auto bad = [&]() { *code = "bad_property"; *error = "property '" + prop + "' cannot be set on component " + id; return false; };
 
     if (prop == "enabled") { widget->setEnabled(value.toBool()); return true; }
     if (prop == "visible") { widget->setVisible(value.toBool()); return true; }
@@ -494,7 +494,7 @@ bool UiBuilder::setProperty(ManagedWindow* w, const QString& id, const QString& 
         if (!ok) *code = prop == "data" || prop == "source" || prop.startsWith("data.") ? "bad_qml" : "bad_property";
         return ok;
     }
-    const QSignalBlocker block(widget);   // ohjelmallinen muutos ei laukaise tapahtumia moduulille
+    const QSignalBlocker block(widget);   // a programmatic change does not trigger events for the module
     if (prop == "text") {
         if (auto* l = qobject_cast<QLabel*>(widget)) l->setText(value.toString());
         else if (auto* b = qobject_cast<QAbstractButton*>(widget)) b->setText(value.toString());
@@ -535,17 +535,17 @@ bool UiBuilder::setProperty(ManagedWindow* w, const QString& id, const QString& 
 bool UiBuilder::setTable(ManagedWindow* w, const QString& id, const QJsonObject& ds, const QString& cacheDir,
                          QString* code, QString* error) {
     auto* view = qobject_cast<QTableView*>(w->widgets.value(id));
-    if (!view) { *code = "not_found"; *error = "taulukkoa ei löydy: " + id; return false; }
+    if (!view) { *code = "not_found"; *error = "table not found: " + id; return false; }
     return attachSource(view, w, id, ds, cacheDir, code, error);
 }
 
 bool UiBuilder::refreshTable(ManagedWindow* w, const QString& id, QString* code, QString* error) {
     auto* view = qobject_cast<QTableView*>(w->widgets.value(id));
-    if (!view) { *code = "not_found"; *error = "taulukkoa ei löydy: " + id; return false; }
+    if (!view) { *code = "not_found"; *error = "table not found: " + id; return false; }
     const TableSource src = w->tables.value(id);
     auto* model = qobject_cast<QSqlQueryModel*>(view->model());
-    if (src.connection.isEmpty() || !model) return true;   // inline-taulukossa ei ole mitä päivittää
-    // Vanha kysely vapautetaan ensin: muuten uusi kysely jää vanhan lukulukon (WAL-tilassa vanhan tilannekuvan) alle
+    if (src.connection.isEmpty() || !model) return true;   // an inline table has nothing to refresh
+    // The old query is released first: otherwise the new query would stay under the old one's read lock (in WAL mode the old snapshot)
     model->clear();
     model->setQuery(src.query, QSqlDatabase::database(src.connection));
     if (model->lastError().isValid()) { *code = "bad_query"; *error = model->lastError().text(); return false; }

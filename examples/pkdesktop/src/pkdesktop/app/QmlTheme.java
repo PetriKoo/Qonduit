@@ -4,8 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Teeman arvot QML:lle: värit muodossa #AARRGGBB (theme.xml käyttää muotoa #RRGGBBAA) ja mitat. Puuttuvalle teemalle on oletukset,
- * jotta QML:n {@code host.data.colors} on aina täysi.
+ * The theme's values for QML: colors in the form #AARRGGBB (theme.xml uses the form #RRGGBBAA) and dimensions. A missing theme has defaults,
+ * so the QML's {@code host.data.colors} is always full.
  *
  * @author petri
  */
@@ -26,7 +26,7 @@ final class QmlTheme {
                 for (Map.Entry<?, ?> e : m.entrySet()) out.put( String.valueOf( e.getKey() ), argb( String.valueOf( e.getValue() ) ) );
             }
         } catch (Exception ex) {
-            System.err.println( "Teeman värien luku epäonnistui: " + ex );
+            System.err.println( "Reading the theme's colors failed: " + ex );
         }
         return out;
     }
@@ -40,7 +40,7 @@ final class QmlTheme {
             Map<String, Object> theme = UiSettings.theme();
             if (theme != null && theme.get( "metrics" ) instanceof Map<?, ?> m && m.get( key ) instanceof Number n) return n.longValue();
         } catch (Exception ex) {
-            // oletus
+            // default
         }
         return fallback;
     }

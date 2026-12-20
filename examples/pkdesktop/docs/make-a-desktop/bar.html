@@ -32,7 +32,7 @@
 <h2>Step 1 – Let the module hear the QML</h2>
 <p>The host passes on every QML event it does not understand itself. The Java library needs one method to receive them. This is an edit of the library, not of Studio: three small patches of <code>../../java/src/qonduit/client/HostUi.java</code>. (If you already applied the "taskbar window menu" edits of the companion guide, which contain the same method, skip these three.)</p>
 <p class="file">File <code>../../java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>import java.util.function.Consumer;</code>:</p><pre><code class="java">import java.util.function.BiConsumer;</code></pre>
-<p class="file">File <code>../../java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>/** Käynnistä-valikon kohta valittu (kohdan {@code id}). */</code>:</p><pre><code class="java">    private BiConsumer&lt;String, Object&gt; onShellQmlEvent = (name, value) -&gt; { };
+<p class="file">File <code>../../java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>/** A start menu item was chosen (the item&#x27;s {@code id}). */</code>:</p><pre><code class="java">    private BiConsumer&lt;String, Object&gt; onShellQmlEvent = (name, value) -&gt; { };
 
     /** An event from the QML of the taskbar that the host does not handle itself, e.g. {@code host.send(&quot;palette&quot;)}: its name and value. */
     public void onShellQmlEvent(BiConsumer&lt;String, Object&gt; handler) { this.onShellQmlEvent = handler; }</code></pre>

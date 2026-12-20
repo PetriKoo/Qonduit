@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""QML-ponnahdusikkunat oikealla X11-syötteellä (xdotool): Käynnistä-valikko sulkeutuu ulkopuolisesta napsautuksesta, nuolinäppäimet liikuttavat
-valintaa, kirjoittaminen hakee valikosta ja Esc tyhjentää haun ennen sulkemista. Isäntä on itse ikkunanhallinta, jolloin Qt ei anna ponnahdusikkunalle
-näppäinkohdistusta; PopupGuard välittää näppäimet QML:lle (host.keyPressed). Xephyr-näytöllä.
+"""QML popups with real X11 input (xdotool): the Start menu closes on an outside click, the arrow keys move
+the selection, typing searches the menu and Esc clears the search before closing. The host is the window manager itself, so Qt does not give the popup
+key focus; PopupGuard passes the keys to the QML (host.keyPressed). On a Xephyr display.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_popupkeys.py
+Usage (from the project's root):  python3 host/tests/test_popupkeys.py
 """
 import os
 import shutil
@@ -26,7 +26,7 @@ def src(name):
 def main():
     missing = [t for t in ["Xephyr", "xdotool"] if not shutil.which(t)]
     if missing or not os.path.exists(HOST):
-        print("OHITETAAN (puuttuu: " + ", ".join(missing or [HOST]) + ")")
+        print("SKIPPED (missing: " + ", ".join(missing or [HOST]) + ")")
         return 0
     s = Session()
     try:
@@ -37,59 +37,59 @@ def main():
             m = c.expect("debug_qml", 2)
             return m.get("value") if m else None
 
-        c.send({"action": "set_shell_qml", "target": "taskbar", "source": src("taskbar.qml"), "data": {"locale": "fi", "timeFormat": "HH:mm", "dateFormat": "d.M."}})
+        c.send({"action": "set_shell_qml", "target": "taskbar", "source": src("taskbar.qml"), "data": {"locale": "en", "timeFormat": "HH:mm", "dateFormat": "d.M."}})
         c.send({"action": "set_shell_qml", "target": "startmenu", "source": src("startmenu.qml")})
         c.send({"action": "set_start_menu", "items": [
-            {"type": "item", "id": "a", "label": "Alfa"}, {"type": "item", "id": "b", "label": "Beeta"},
-            {"type": "submenu", "label": "Ryhmä", "items": [{"type": "item", "id": "g", "label": "Gamma"}]}]})
+            {"type": "item", "id": "a", "label": "Alpha"}, {"type": "item", "id": "b", "label": "Beta"},
+            {"type": "submenu", "label": "Group", "items": [{"type": "item", "id": "g", "label": "Gamma"}]}]})
         time.sleep(0.5)
 
         def open_menu():
             c.send({"action": "debug_qml_invoke", "window_id": "@taskbar", "object": "start", "method": "click"})
             return wait_for(lambda: q("current") is not None)
 
-        check(open_menu(), "valikko avautuu")
+        check(open_menu(), "the menu opens")
         s.x("xdotool", "mousemove", "800", "400")
         time.sleep(0.2)
         s.x("xdotool", "click", "1")
-        check(wait_for(lambda: q("current") is None), "ulkopuolinen napsautus sulkee valikon")
+        check(wait_for(lambda: q("current") is None), "an outside click closes the menu")
 
-        check(open_menu(), "valikko avautuu uudelleen")
+        check(open_menu(), "the menu opens again")
         s.x("xdotool", "key", "Down")
-        check(wait_for(lambda: q("current") == 1), "nuoli alas siirtää valintaa (oikea X11-näppäin)", q("current"))
+        check(wait_for(lambda: q("current") == 1), "arrow down moves the selection (a real X11 key)", q("current"))
         s.x("xdotool", "type", "gam")
-        check(wait_for(lambda: q("query") == "gam"), "kirjoittaminen asettaa haun", q("query"))
+        check(wait_for(lambda: q("query") == "gam"), "typing sets the search", q("query"))
         s.x("xdotool", "key", "BackSpace")
-        check(wait_for(lambda: q("query") == "ga"), "Backspace poistaa merkin", q("query"))
+        check(wait_for(lambda: q("query") == "ga"), "Backspace removes a character", q("query"))
         s.x("xdotool", "key", "Escape")
-        check(wait_for(lambda: q("query") == ""), "Esc tyhjentää haun", q("query"))
-        check(q("current") is not None, "valikko jäi auki")
+        check(wait_for(lambda: q("query") == ""), "Esc clears the search", q("query"))
+        check(q("current") is not None, "the menu stayed open")
         s.x("xdotool", "key", "Escape")
-        check(wait_for(lambda: q("current") is None), "toinen Esc sulkee valikon")
+        check(wait_for(lambda: q("current") is None), "a second Esc closes the menu")
 
-        check(open_menu(), "valikko avautuu kolmannen kerran")
-        s.x("xdotool", "type", "beet")
-        wait_for(lambda: q("query") == "beet")
+        check(open_menu(), "the menu opens a third time")
+        s.x("xdotool", "type", "beta")
+        wait_for(lambda: q("query") == "beta")
         s.x("xdotool", "key", "Return")
         e = c.expect("menu_action", 3)
-        check(e and e["id"] == "b", "Enter valitsee haun tuloksen ja lähettää toiminnon", e)
+        check(e and e["id"] == "b", "Enter chooses the search result and sends the action", e)
 
-        # kontekstivalikko oikealla napsautuksella: kaikki rivit näkyvät (ikkunan korkeus seuraa sisältöä) ja nuoli liikuttaa valintaa
+        # a context menu with a right click: all rows show (the window's height follows the content) and the arrow moves the selection
         c.send({"action": "set_shell_qml", "target": "contextmenu", "source": src("contextmenu.qml")})
         c.send({"action": "set_shell_qml", "target": "iconpane", "source": src("iconpane.qml")})
         c.send({"action": "define_type", "type": "t", "icon": "subprogram.png", "menu": [
-            {"type": "item", "id": "open", "label": "Avaa"}, {"type": "item", "id": "x", "label": "Toinen"}, {"type": "separator"},
-            {"type": "item", "id": "y", "label": "Kolmas"}, {"type": "item", "id": "z", "label": "Neljäs"}]})
-        c.send({"action": "item_add", "item_id": "a", "type": "t", "name": "Alku", "x": 20, "y": 20})
+            {"type": "item", "id": "open", "label": "Open"}, {"type": "item", "id": "x", "label": "Second"}, {"type": "separator"},
+            {"type": "item", "id": "y", "label": "Third"}, {"type": "item", "id": "z", "label": "Fourth"}]})
+        c.send({"action": "item_add", "item_id": "a", "type": "t", "name": "Start", "x": 20, "y": 20})
         time.sleep(0.8)
         s.x("xdotool", "mousemove", "50", "45")
         time.sleep(0.3)
         s.x("xdotool", "click", "3")
-        check(wait_for(lambda: (q("height", "@contextmenu") or 0) > 120), "kontekstivalikon korkeus sisältää kaikki rivit", q("height", "@contextmenu"))
+        check(wait_for(lambda: (q("height", "@contextmenu") or 0) > 120), "the context menu's height contains all rows", q("height", "@contextmenu"))
         s.x("xdotool", "key", "Down")
-        check(wait_for(lambda: q("current", "@contextmenu") == 1), "nuoli alas liikuttaa kontekstivalikon valintaa", q("current", "@contextmenu"))
+        check(wait_for(lambda: q("current", "@contextmenu") == 1), "arrow down moves the context menu's selection", q("current", "@contextmenu"))
         s.x("xdotool", "key", "Escape")
-        check(wait_for(lambda: q("current", "@contextmenu") is None), "Esc sulkee kontekstivalikon")
+        check(wait_for(lambda: q("current", "@contextmenu") is None), "Esc closes the context menu")
     finally:
         s.close()
     return R.summary()

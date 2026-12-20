@@ -17,7 +17,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 /**
- * Työpöydän tallennus XML-tiedostoon ja lataus sieltä.
+ * Saving the desktop to an XML file and loading it from there.
  *
  * @author petri
  */
@@ -67,43 +67,43 @@ public final class DesktopStorage {
         }
     }
 
-    /** Lataa tiedoston sisällön juureen. Palauttaa false, jos tiedostoa ei ole tai se on rikki. */
+    /** Loads the file's contents into the root. Returns false if the file does not exist or is broken. */
     public static boolean load(Path file, DesktopContainer root) {
         if (!Files.exists( file )) return false;
         try (InputStream in = Files.newInputStream( file )) {
             return load( in, root );
         } catch (Exception ex) {
-            System.err.println( "Työpöydän lataus epäonnistui: " + ex );
+            System.err.println( "Loading the desktop failed: " + ex );
             return false;
         }
     }
 
-    /** Lataa määrittelyn mukana tulevan esimerkkityöpöydän (spec/demo.xml). */
+    /** Loads the example desktop shipped with the definition (spec/demo.xml). */
     public static boolean loadDemo(DesktopContainer root) {
         try (InputStream in = SpecFiles.open( "demo.xml" )) {
             return load( in, root );
         } catch (Exception ex) {
-            System.err.println( "Esimerkkityöpöydän lataus epäonnistui: " + ex );
+            System.err.println( "Loading the example desktop failed: " + ex );
             return false;
         }
     }
 
-    /** Lataa virrasta juureen. Virheellinen sisältö ei jää osittain juureen. */
+    /** Loads from a stream into the root. Invalid content does not stay partly in the root. */
     public static boolean load(InputStream in, DesktopContainer root) {
         try {
             Document doc = SpecFiles.parseXml( in );
-            // Luetaan ensin väliaikaiseen säiliöön, ettei virhe jätä juurta puolitiehen
+            // Read first into a temporary container, so an error does not leave the root half-done
             DesktopContainer temp = new DesktopContainer( "temp", root.getType() );
             read( doc.getDocumentElement(), temp );
             for (DesktopItem item : temp.getChildren()) root.addChild( item );
             return true;
         } catch (Exception ex) {
-            System.err.println( "Työpöydän lataus epäonnistui: " + ex );
+            System.err.println( "Loading the desktop failed: " + ex );
             return false;
         }
     }
 
-    /** Lukee elementin &lt;item&gt;-lapset säiliöön (SPEC.md luku 5). */
+    /** Reads the element's &lt;item&gt; children into the container (SPEC.md chapter 5). */
     public static void read(Element parent, DesktopContainer target) {
         for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
             if (!(n instanceof Element e) || !e.getTagName().equals( "item" )) continue;
@@ -113,8 +113,8 @@ public final class DesktopStorage {
                 if (c instanceof Element ce && ce.getTagName().equals( "item" )) hasItems = true;
             }
             String typeId = e.getAttribute( "type" );
-            ItemType type = ItemType.byId( typeId );
-            if (type == null) {   // tuntematon tyyppi: säilytetään data
+            ItemType type = ItemType.bySavedId( typeId );   // an earlier id gives the current type (SPEC.md 4.7)
+            if (type == null) {   // an unknown type: the data is kept
                 type = hasItems ? ItemType.container( typeId, "" ) : ItemType.of( typeId, "" );
             }
 
@@ -122,7 +122,9 @@ public final class DesktopStorage {
             item.getProperties().clear();
             for (Node c = e.getFirstChild(); c != null; c = c.getNextSibling()) {
                 if (c instanceof Element pe && pe.getTagName().equals( "prop" )) {
-                    item.getProperties().put( pe.getAttribute( "key" ), pe.getAttribute( "value" ) );
+                    String key = type.currentFieldName( pe.getAttribute( "key" ) );
+                    if (!key.equals( pe.getAttribute( "key" ) ) && item.getProperties().containsKey( key )) key = pe.getAttribute( "key" );   // both saved: keep both
+                    item.getProperties().put( key, pe.getAttribute( "value" ) );
                 }
             }
             if (e.hasAttribute( "x" ) && e.hasAttribute( "y" )) {

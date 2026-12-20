@@ -1,15 +1,15 @@
-"""Yhteys Qonduit-isäntään (protocol.md): kättely, komennot, ikkunat ja tapahtumasilmukka.
+"""Connection to the Qonduit host (protocol.md): handshake, commands, windows and the event loop.
 
     import qonduit
     from qonduit import ui
 
-    with qonduit.connect("Hei") as host:
-        win = host.window("main", "Hei maailma").size(320, 160)
-        win.add(ui.label("Hei maailma!", id="greeting"), ui.button("hello", "Paina minua"))
+    with qonduit.connect("Hello") as host:
+        win = host.window("main", "Hello world").size(320, 160)
+        win.add(ui.label("Hello world!", id="greeting"), ui.button("hello", "Press me"))
 
         @win.on_click("hello")
         def clicked(event):
-            win.set_text("greeting", "Painettu!")
+            win.set_text("greeting", "Pressed!")
 
         win.on_close(host.stop)
         win.show()
@@ -33,15 +33,15 @@ __all__ = ["PROTOCOL_VERSION", "HostUnavailable", "HandshakeError", "default_soc
 
 
 class HostUnavailable(ConnectionError):
-    """Isäntään ei saatu yhteyttä (isäntä ei ole käynnissä tai socket on väärä)."""
+    """Could not connect to the host (the host is not running or the socket is wrong)."""
 
 
 class HandshakeError(ConnectionError):
-    """Isäntä hylkäsi kättelyn (esim. eri pääversio)."""
+    """The host rejected the handshake (e.g. a different major version)."""
 
 
 def default_socket():
-    """Socketin oletuspolku: ympäristömuuttuja QONDUIT_SOCKET, muuten $XDG_RUNTIME_DIR/qonduit/qonduit.sock."""
+    """The default socket path: the environment variable QONDUIT_SOCKET, otherwise $XDG_RUNTIME_DIR/qonduit/qonduit.sock."""
     env = os.environ.get("QONDUIT_SOCKET")
     if env:
         return env
@@ -50,21 +50,21 @@ def default_socket():
 
 
 def connect(app, title=None, socket_path=None):
-    """Yhdistää isäntään ja kättelee. Palauttaa Host-olion (käytä with-lauseessa tai kutsu close())."""
+    """Connects to the host and does the handshake. Returns a Host (use it in a with statement or call close())."""
     path = socket_path or default_socket()
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         s.connect(path)
     except OSError as ex:
         s.close()
-        raise HostUnavailable("Qonduitiin ei saatu yhteyttä (%s). Onko isäntä käynnissä? %s" % (path, ex)) from ex
+        raise HostUnavailable("Could not connect to Qonduit (%s). Is the host running? %s" % (path, ex)) from ex
     host = Host(s)
     host.send({"action": "hello", "protocol_version": PROTOCOL_VERSION, "app": app, "title": title or app})
     reply = host._read()
     if reply is None or reply.get("event") != "welcome":
         host.close()
-        msg = reply.get("message") if reply else "isäntä katkaisi yhteyden"
-        raise HandshakeError("Kättely epäonnistui: %s" % msg)
+        msg = reply.get("message") if reply else "the host closed the connection"
+        raise HandshakeError("Handshake failed: %s" % msg)
     host.client_id = reply.get("client_id")
     host.cache_dir = reply.get("cache_dir", "")
     host.host_info = reply.get("host", {})
@@ -73,7 +73,7 @@ def connect(app, title=None, socket_path=None):
 
 
 def connect_with_retry(app, timeout=10.0, title=None, socket_path=None):
-    """Kuten connect, mutta yrittää uudelleen, kunnes isäntä vastaa tai aika loppuu (esim. isännän käynnistyessä)."""
+    """Like connect, but retries until the host answers or the time runs out (e.g. while the host is starting)."""
     end = time.monotonic() + timeout
     while True:
         try:
@@ -85,7 +85,7 @@ def connect_with_retry(app, timeout=10.0, title=None, socket_path=None):
 
 
 class Event:
-    """Käyttäjän toiminta ikkunassa (user_action, protocol.md luku 3.4)."""
+    """A user action in a window (user_action, protocol.md chapter 3.4)."""
 
     def __init__(self, raw):
         self.raw = raw
@@ -95,22 +95,22 @@ class Event:
         self.form_state = raw.get("form_state") or {}
 
     def text(self, id):
-        """Syöttökentän teksti form_statesta ("" jos puuttuu)."""
+        """An input field's text from form_state ("" if missing)."""
         v = self.form_state.get(id)
         return "" if v is None else str(v)
 
     def bool(self, id):
-        """Valintaruudun tila form_statesta."""
+        """A checkbox's state from form_state."""
         return self.form_state.get(id) is True
 
     @property
     def value(self):
-        """Tapahtuman arvo (text_submitted, checkbox_toggled, selection_changed, qml_event...)."""
+        """The event's value (text_submitted, checkbox_toggled, selection_changed, qml_event...)."""
         return self.raw.get("value")
 
     @property
     def row(self):
-        """Taulukon rivi sanakirjana sarake -> arvo (table_row_activated, table_selection_changed)."""
+        """A table row as a dict column -> value (table_row_activated, table_selection_changed)."""
         return {k: ("" if v is None else str(v)) for k, v in (self.raw.get("row") or {}).items()}
 
     @property
@@ -122,36 +122,36 @@ class Event:
 
 
 class Host:
-    """Yhteys isäntään. Luo connect()-funktiolla. Käsittelijät ajetaan run()-silmukan säikeessä; send() on säieturvallinen."""
+    """A connection to the host. Create it with connect(). The handlers run in the run() loop's thread; send() is thread-safe."""
 
     def __init__(self, sock):
         self._sock = sock
         self._in = sock.makefile("rb")
         self._lock = threading.Lock()
         self._windows = {}
-        self._replies = {}            # message_id / prompt_id -> käsittelijä
-        self._handlers = {}           # event -> [käsittelijä]
+        self._replies = {}            # message_id / prompt_id -> handler
+        self._handlers = {}           # event -> [handler]
         self._ids = itertools.count(1)
         self._stopped = False
-        self._on_error = lambda code, message, raw: print("Qonduit-virhe: %s: %s" % (code, message), file=sys.stderr)
+        self._on_error = lambda code, message, raw: print("Qonduit error: %s: %s" % (code, message), file=sys.stderr)
         self.client_id = None
         self.cache_dir = ""
         self.host_info = {}
         self.host_protocol = ""
 
-    # --- yhteys ---
+    # --- connection ---
 
     def send(self, message):
-        """Lähettää komennon (yksi JSON-rivi)."""
+        """Sends a command (one JSON line)."""
         data = (json.dumps(message, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
         with self._lock:
             try:
                 self._sock.sendall(data)
             except OSError as ex:
-                raise ConnectionError("Yhteys isäntään katkesi") from ex
+                raise ConnectionError("The connection to the host was lost") from ex
 
     def run(self):
-        """Käsittelee tapahtumia, kunnes yhteys päättyy, isäntä sulkeutuu (shutdown) tai stop() kutsutaan."""
+        """Handles events until the connection ends, the host closes (shutdown) or stop() is called."""
         while True:
             try:
                 m = self._read()
@@ -165,7 +165,7 @@ class Host:
                 return
 
     def stop(self):
-        """Lopettaa moduulin siististi: run() palaa. Turvallinen kutsua käsittelijästä."""
+        """Ends the module cleanly: run() returns. Safe to call from a handler."""
         self._stopped = True
         try:
             self._sock.shutdown(socket.SHUT_RDWR)
@@ -186,14 +186,14 @@ class Host:
         self.close()
         return False
 
-    # --- ikkunat ja kysymykset ---
+    # --- windows and questions ---
 
     def window(self, id, title):
-        """Uusi ikkuna; luodaan isäntään vasta Window.show()-kutsulla."""
+        """A new window; created in the host only by Window.show()."""
         return Window(self, id, title)
 
     def message_box(self, title, text, kind="info", buttons=("ok",), on_result=None):
-        """Viestiruutu (kind: info, question, warning, error); on_result saa painetun napin (ok, cancel, yes, no)."""
+        """A message box (kind: info, question, warning, error); on_result gets the pressed button (ok, cancel, yes, no)."""
         mid = "m%d" % next(self._ids)
         if on_result:
             self._replies[mid] = on_result
@@ -202,7 +202,7 @@ class Host:
         return mid
 
     def prompt(self, title, text, default="", on_result=None):
-        """Tekstikysymys; on_result saa vastauksen tai None, jos käyttäjä perui."""
+        """A text question; on_result gets the answer, or None if the user cancelled."""
         pid = "p%d" % next(self._ids)
         if on_result:
             self._replies[pid] = on_result
@@ -210,25 +210,25 @@ class Host:
         return pid
 
     def request_shutdown(self, confirm=True):
-        """Pyytää sammuttamaan työpöydän (confirm: näytä varmistus)."""
+        """Asks to shut the desktop down (confirm: show a confirmation)."""
         self.send({"action": "request_shutdown", "confirm": confirm})
 
-    # --- muut tapahtumat ---
+    # --- other events ---
 
     def on(self, event, handler=None):
-        """Käsittelijä mille tahansa isännän tapahtumalle (esim. item_open, wm_window, theme...); saa viestin sanakirjana.
-        Voi käyttää myös dekoraattorina: @host.on("item_open")."""
+        """A handler for any host event (e.g. item_open, wm_window_added, shell_qml_event...); gets the message as a dict.
+        Can also be used as a decorator: @host.on("item_open")."""
         def register(h):
             self._handlers.setdefault(event, []).append(h)
             return h
         return register(handler) if handler else register
 
     def on_error(self, handler):
-        """Isännän virheilmoitukset: handler(code, message, raw). Oletus tulostaa stderriin."""
+        """The host's error messages: handler(code, message, raw). The default prints to stderr."""
         self._on_error = handler
         return handler
 
-    # --- sisäinen ---
+    # --- internal ---
 
     def _read(self):
         line = self._in.readline()
@@ -260,7 +260,7 @@ class Host:
             self._on_error(m.get("code"), m.get("message"), m)
         for h in self._handlers.get(event, []):
             h(m)
-        return event != "shutdown"   # isäntä sulkeutuu: run() palaa
+        return event != "shutdown"   # the host is closing: run() returns
 
     def _register(self, w):
         self._windows[w.id] = w
@@ -270,7 +270,7 @@ class Host:
 
 
 class Window:
-    """Moduulin ikkuna. Rakenna size/add-kutsuilla, liitä käsittelijät ja kutsu show()."""
+    """A window of the module. Build it with size/add, attach handlers and call show()."""
 
     def __init__(self, host, id, title):
         self.host = host
@@ -284,19 +284,19 @@ class Window:
         self._on_close = []
         self.shown = False
 
-    # --- rakentaminen ---
+    # --- building ---
 
     def size(self, width, height):
         self.width, self.height = width, height
         return self
 
     def center(self, center=True):
-        """Avautuu työpöytäalueen keskelle (esim. valintaikkunat)."""
+        """Opens in the middle of the desktop area (e.g. dialogs)."""
         self._center = center
         return self
 
     def layout(self, layout):
-        """vbox (oletus) tai hbox."""
+        """vbox (default) or hbox."""
         self._layout = layout
         return self
 
@@ -305,7 +305,7 @@ class Window:
         return self
 
     def show(self):
-        """Luo ikkunan isäntään."""
+        """Creates the window in the host."""
         m = {"action": "create_window", "window_id": self.id, "title": self.title, "width": self.width,
              "height": self.height, "layout": self._layout, "components": self._components}
         if self._center:
@@ -315,10 +315,10 @@ class Window:
         self.shown = True
         return self
 
-    # --- tapahtumat (kaikki käyvät myös dekoraattoreina: @win.on_click("ok")) ---
+    # --- events (all work as decorators too: @win.on_click("ok")) ---
 
     def on(self, action_type, target_id, handler=None):
-        """Käsittelijä tietyn tyyppiselle tapahtumalle tietystä komponentista; handler(event)."""
+        """A handler for an event of a given type from a given component; handler(event)."""
         def register(h):
             self._handlers[(action_type, target_id)] = h
             return h
@@ -328,11 +328,11 @@ class Window:
         return self.on("button_click", button_id, handler)
 
     def on_submit(self, input_id, handler=None):
-        """Enter tekstikentässä."""
+        """Enter in a text field."""
         return self.on("text_submitted", input_id, handler)
 
     def on_change(self, input_id, handler=None):
-        """Tekstin muutos (komponentissa notify_changes=True)."""
+        """A change of the text (the component needs notify_changes=True)."""
         return self.on("text_changed", input_id, handler)
 
     def on_toggle(self, checkbox_id, handler=None):
@@ -342,37 +342,37 @@ class Window:
         return self.on("selection_changed", combo_id, handler)
 
     def on_row_activated(self, table_id, handler=None):
-        """Taulukon rivi kaksoisklikattu tai Enter."""
+        """A table row was double-clicked or Enter was pressed."""
         return self.on("table_row_activated", table_id, handler)
 
     def on_row_selected(self, table_id, handler=None):
         return self.on("table_selection_changed", table_id, handler)
 
     def on_qml_event(self, qml_id, handler=None):
-        """QML:n host.send(nimi, arvo): handler(nimi, arvo)."""
+        """The QML's host.send(name, value): handler(name, value)."""
         def register(h):
             self.on("qml_event", qml_id, lambda e: h(e.raw.get("name"), e.value))
             return h
         return register(handler) if handler else register
 
     def on_qml_error(self, qml_id, handler=None):
-        """QML:n ajonaikainen virhe: handler(viesti)."""
+        """A QML run-time error: handler(message)."""
         def register(h):
             self.on("qml_error", qml_id, lambda e: h(e.raw.get("message")))
             return h
         return register(handler) if handler else register
 
     def on_close(self, handler=None):
-        """Ajetaan, kun käyttäjä sulkee ikkunan; handler() tai handler(reason)."""
+        """Run when the user closes the window; handler() or handler(reason)."""
         def register(h):
             self._on_close.append(h)
             return h
         return register(handler) if handler else register
 
-    # --- komennot ---
+    # --- commands ---
 
     def set(self, target_id, property, value):
-        """Asettaa komponentin ominaisuuden (text, checked, items, selected, enabled, visible, tooltip, focus, data...)."""
+        """Sets a component's property (text, checked, items, selected, enabled, visible, tooltip, focus, data...)."""
         self._command("set_property", target_id=target_id, property=property, value=value)
 
     def set_text(self, target_id, text):
@@ -390,34 +390,34 @@ class Window:
             self._command("set_title", title=title)
 
     def set_table(self, table_id, columns, rows):
-        """Vaihtaa pienen taulukon sisällön."""
+        """Replaces the contents of a small table."""
         self._command("set_table", target_id=table_id, data_source=ui.inline_source(columns, rows))
 
     def set_sqlite_table(self, table_id, file, query):
-        """Vaihtaa taulukon SQLite-lähteeksi (tiedosto isännän välimuistikansiossa)."""
+        """Switches a table to an SQLite source (a file in the host's cache directory)."""
         self._command("set_table", target_id=table_id, data_source=ui.sqlite_source(file, query))
 
     def refresh_table(self, table_id):
-        """Ajaa SQLite-taulukon kyselyn uudelleen."""
+        """Runs the SQLite table's query again."""
         self._command("refresh_table", target_id=table_id)
 
     def set_qml_data(self, qml_id, data=None, **values):
-        """Päivittää QML:n host.data-arvoja: annetut avaimet muuttuvat, muut säilyvät, None poistaa avaimen."""
+        """Updates the QML's host.data values: the given keys change, the others stay, None removes a key."""
         merged = dict(data or {}, **values)
         self.set(qml_id, "data", merged)
 
     def set_qml(self, qml_id, source):
-        """Korvaa QML-komponentin lähdekoodin."""
+        """Replaces the QML component's source."""
         self.set(qml_id, "source", source)
 
     def close(self):
-        """Sulkee ikkunan."""
+        """Closes the window."""
         if self.shown:
             self._command("close_window")
         self.shown = False
         self.host._unregister(self)
 
-    # --- sisäinen ---
+    # --- internal ---
 
     def _command(self, action, **fields):
         m = {"action": action, "window_id": self.id}
@@ -436,7 +436,7 @@ class Window:
 
 
 def _accepts_argument(fn):
-    """Ottaako käsittelijä yhden argumentin (on_close: handler() tai handler(reason))."""
+    """Whether the handler takes one argument (on_close: handler() or handler(reason))."""
     try:
         params = inspect.signature(fn).parameters.values()
     except (TypeError, ValueError):

@@ -12,10 +12,10 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
 
 /**
- * Hakee kielestä riippumattoman määrittelyn tiedostot (kansio spec/) tässä järjestyksessä: ensin käyttäjän oma kansio
- * ({@code ~/.config/pkdesktop/spec/}, tai {@code $XDG_CONFIG_HOME/pkdesktop/spec/}; {@code PKDESKTOP_USER_SPEC} korvaa polun), sitten luokkapolulta
- * (jarissa), sitten työhakemiston spec/-kansiosta (ajo projektin juuresta). Käyttäjä voi siis ohittaa yksittäisen tiedoston
- * (esim. {@code theme.xml} tai {@code qml/windowframe.qml}) kopioimalla sen omaan kansioonsa ja muokkaamalla; muut tiedostot tulevat entiseen tapaan.
+ * Looks up the files of the language-independent definition (the spec/ folder) in this order: first the user's own folder
+ * ({@code ~/.config/pkdesktop/spec/}, or {@code $XDG_CONFIG_HOME/pkdesktop/spec/}; {@code PKDESKTOP_USER_SPEC} replaces the path), then from the class path
+ * (in the jar), then from the working directory's spec/ folder (running from the project's root). So the user can override a single file
+ * (e.g. {@code theme.xml} or {@code qml/windowframe.qml}) by copying it to their own folder and editing it; the other files come as before.
  *
  * @author petri
  */
@@ -25,27 +25,32 @@ public final class SpecFiles {
 
     private static final java.util.Set<String> announced = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /** Käyttäjän oma spec-kansio (ei tarvitse olla olemassa). */
+    /** The user's own spec folder (does not need to exist). */
     public static Path userDir() {
         String override = System.getenv( "PKDESKTOP_USER_SPEC" );
         if (override != null && !override.isBlank()) return Path.of( override );
         String cfg = System.getenv( "XDG_CONFIG_HOME" );
         if (cfg != null && !cfg.isBlank()) return Path.of( cfg, "pkdesktop", "spec" );
-        String home = System.getenv( "HOME" );   // Javan user.home ei seuraa HOME-muuttujaa
+        String home = System.getenv( "HOME" );   // Java's user.home does not follow the HOME variable
         return Path.of( home != null && !home.isBlank() ? home : System.getProperty( "user.home" ), ".config", "pkdesktop", "spec" );
     }
 
-    /** Tiedoston osoite tai null, jos sitä ei löydy. */
+    /** The file's address, or null if it is not found. */
     public static URL url(String relative) {
-        if (!relative.contains( ".." ) && !relative.startsWith( "/" )) {   // käyttäjän oma tiedosto ohittaa valmiin
+        if (!relative.contains( ".." ) && !relative.startsWith( "/" )) {   // the user's own file overrides the shipped one
             Path user = userDir().resolve( relative );
             if (Files.isRegularFile( user )) {
                 try {
-                    if (announced.add( relative )) System.err.println( "Käytetään käyttäjän omaa tiedostoa: " + user );
+                    if (announced.add( relative )) System.err.println( "Using the user's own file: " + user );
                     return user.toUri().toURL();
                 } catch (MalformedURLException ex) { }
             }
         }
+        return shippedUrl( relative );
+    }
+
+    /** The shipped file's address (the jar or the spec folder, not the user's own file), or null if it is not found. */
+    public static URL shippedUrl(String relative) {
         URL u = SpecFiles.class.getResource( "/spec/" + relative );
         if (u != null) return u;
         Path p = Path.of( "spec", relative );
@@ -63,7 +68,7 @@ public final class SpecFiles {
         return u.openStream();
     }
 
-    /** XML:n jäsennys turvallisesti (DOCTYPE kielletty). */
+    /** Parsing XML safely (DOCTYPE forbidden). */
     public static Document parseXml(InputStream in) throws Exception {
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         f.setFeature( XMLConstants.FEATURE_SECURE_PROCESSING, true );

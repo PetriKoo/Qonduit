@@ -1,24 +1,24 @@
 import QtQuick
 import QtQuick.Controls
 
-// Käynnistä-valikko (Qonduit-isäntä, TaskBar Shell.cpp:ssä): ponnahdusikkuna tehtäväpalkin yläpuolella. Valikon rakenteen antaa isäntä
-// (host.data.items: moduulien valikko-osat tai isännän oletusvalikko); alivalikot avautuvat paikallaan (▸/▾). Näppäimet: ↑ ↓ liikkuu,
-// Enter valitsee, → avaa ja ← sulkee alivalikon, Esc tyhjentää haun tai sulkee valikon. Kirjoittaminen hakee kaikista valikon kohdista (alivalikot mukaan lukien); Backspace poistaa merkin. Tapahtumat isännälle: choose {ref}, close. Rivillä voi olla kuvake (icon = data-URL);
-// pitkä valikko vierittyy (host.data.maxHeight = suurin korkeus px).
-// Jos tätä tiedostoa ei löydy, isäntä käyttää Qt:n QMenu-valikkoa.
+// Start menu (Qonduit host, TaskBar in Shell.cpp): a popup above the taskbar. The host gives the menu's structure
+// (host.data.items: the modules' menu parts or the host's default menu); submenus open in place (▸/▾). Keys: ↑ ↓ move,
+// Enter chooses, → opens and ← closes a submenu, Esc clears the search or closes the menu. Typing searches all menu entries (including submenus); Backspace removes a character. Events to the host: choose {ref}, close. A row can have an icon (icon = data URL);
+// a long menu scrolls (host.data.maxHeight = the largest height in px).
+// If this file is not found, the host uses Qt's QMenu.
 Rectangle {
     id: root
     readonly property var d: host.data
     readonly property var c: d.colors
     readonly property color base: Qt.rgba(Qt.color(c.taskbar_bg).r, Qt.color(c.taskbar_bg).g, Qt.color(c.taskbar_bg).b, 1)
-    property var flat: []                // näkyvät rivit: {kind, label, enabled, ref, depth, submenu, key}
+    property var flat: []                // the visible rows: {kind, label, enabled, ref, depth, submenu, key}
     property var expanded: ({})
     property string query: ""
     property int current: -1
-    readonly property bool hasLeading: flat.some(r => r.icon !== "")   // kuvakkeille varataan yhteinen sarake
+    readonly property bool hasLeading: flat.some(r => r.icon !== "")   // a shared column is reserved for icons
     property int itemsNonce: -1
     width: 320
-    height: Math.min(list.height + 12, d.maxHeight !== undefined ? d.maxHeight : 640)   // pitkä valikko vierittyy
+    height: Math.min(list.height + 12, d.maxHeight !== undefined ? d.maxHeight : 640)   // a long menu scrolls
     color: base
     border.color: c.taskbar_border
     border.width: 1
@@ -27,9 +27,9 @@ Rectangle {
 
     function build() {
         const out = []
-        if (query !== "") {   // haku: kaikki osuvat valittavat kohdat tasaisena listana
+        if (query !== "") {   // search: all matching selectable entries as a flat list
             const q = query.toLowerCase()
-            out.push({ kind: "header", label: "Haku: " + query, enabled: true, ref: -1, depth: 0, submenu: false, key: "q", icon: "", open: false })
+            out.push({ kind: "header", label: "Search: " + query, enabled: true, ref: -1, depth: 0, submenu: false, key: "q", icon: "", open: false })
             let found = 0
             function scan(items) {
                 for (let i = 0; i < items.length; ++i) {
@@ -41,7 +41,7 @@ Rectangle {
                 }
             }
             scan(d.items)
-            if (found === 0) out.push({ kind: "header", label: "Ei tuloksia", enabled: true, ref: -1, depth: 0, submenu: false, key: "q-", icon: "", open: false })
+            if (found === 0) out.push({ kind: "header", label: "No results", enabled: true, ref: -1, depth: 0, submenu: false, key: "q-", icon: "", open: false })
             flat = out
             return
         }
@@ -84,7 +84,7 @@ Rectangle {
         if (flat[i].submenu) toggle(i); else host.send("choose", { ref: flat[i].ref })
     }
 
-    // Näppäimet: sama käsittelijä sekä QML:n omille Keys-tapahtumille että isännän välittämille (host.keyPressed; ponnahdusikkuna ei saa Qt:ltä näppäinkohdistusta)
+    // Keys: the same handler for both QML's own Keys events and those passed by the host (host.keyPressed; a popup gets no key focus from Qt)
     function handleKey(key, text, mods) {
         if (key === Qt.Key_Escape) { if (query !== "") setQuery(""); else host.send("close") }
         else if (key === Qt.Key_Down) move(1)
@@ -134,7 +134,7 @@ Rectangle {
                 width: list.width
                 height: modelData.kind === "separator" ? 9 : (modelData.kind === "header" ? 30 : 34)
 
-                Rectangle {   // erotin
+                Rectangle {   // separator
                     visible: modelData.kind === "separator"
                     anchors.verticalCenter: parent.verticalCenter
                     x: 6
@@ -142,7 +142,7 @@ Rectangle {
                     height: 1
                     color: c.taskbar_border
                 }
-                Text {   // otsikko
+                Text {   // header
                     visible: modelData.kind === "header"
                     anchors.verticalCenter: parent.verticalCenter
                     x: 12
@@ -153,12 +153,12 @@ Rectangle {
                     font.bold: true
                     elide: Text.ElideRight
                 }
-                Rectangle {   // valittava rivi
+                Rectangle {   // a selectable row
                     visible: modelData.kind === "item" || modelData.kind === "submenu"
                     anchors.fill: parent
                     radius: 6
                     color: root.current === index && modelData.enabled ? c.taskbar_hover : "transparent"
-                    Image {   // kuvake (data-URL)
+                    Image {   // icon (data URL)
                         visible: modelData.icon !== ""
                         source: modelData.icon
                         x: 10 + modelData.depth * 18
@@ -196,7 +196,7 @@ Rectangle {
                         enabled: modelData.enabled
                         onEntered: root.current = index
                         onClicked: root.activate(index)
-                        function click() { clicked(null) }   // testit kutsuvat click()-metodia kuten painikkeen
+                        function click() { clicked(null) }   // the tests call click() like on a button
                         Accessible.name: modelData.label
                     }
                 }

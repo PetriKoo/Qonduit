@@ -12,14 +12,14 @@ class ClientConnection;
 class FrameWindow;
 class QWidget;
 
-/// Taulukon SQLite-lähde, jotta yhteys voidaan sulkea ja kysely ajaa uudelleen.
+/// A table's SQLite source, so the connection can be closed and the query run again.
 struct TableSource {
     QString file;
     QString query;
-    QString connection;   // tyhjä, jos lähde on inline
+    QString connection;   // empty if the source is inline
 };
 
-/// Moduulin yksi ikkuna: sen komponentit, syöttökentät ja taulukot.
+/// One window of a module: its components, input fields and tables.
 class ManagedWindow : public QObject {
     Q_OBJECT
 public:
@@ -29,19 +29,19 @@ public:
     ClientConnection* client() const { return client_; }
     const QString& windowId() const { return windowId_; }
 
-    /// Kaikkien syöttökomponenttien nykyiset arvot (protokolla 3.4).
+    /// The current values of all input components (protocol 3.4).
     QJsonObject formState() const;
 
-    /// Lähettää moduulille `user_action`-tapahtuman.
+    /// Sends the module a `user_action` event.
     void emitUserAction(const QString& actionType, const QString& targetId, const QJsonObject& extra = {});
 
-    QPointer<FrameWindow> sub;   // tavallinen ikkuna
-    QPointer<QWidget> screen;      // täysruudun näkymä (ScreenWidget), jos tämä ei ole ikkuna
+    QPointer<FrameWindow> sub;   // an ordinary window
+    QPointer<QWidget> screen;      // a full-screen view (ScreenWidget) if this is not a window
     QHash<QString, QPointer<QWidget>> widgets;
     QStringList inputIds;
-    QString autofocus;   // komponentti, johon kohdistus siirretään näkymän avautuessa
+    QString autofocus;   // the component that gets the focus when the view opens
     QHash<QString, TableSource> tables;
-    QStringList connNames;   // avoinna olevat SQLite-yhteydet, suljetaan ikkunan mukana
+    QStringList connNames;   // the open SQLite connections, closed with the window
     bool closedByModule = false;
 
 private:
@@ -49,8 +49,8 @@ private:
     QString windowId_;
 };
 
-/// Rakentaa Qt-komponentit protokollan JSON-kuvauksesta (protocol.md luku 3 ja 5).
-/// Virheissä palautetaan false/null ja `code` + `error` kertovat syyn.
+/// Builds the Qt components from the protocol's JSON description (protocol.md chapters 3 and 5).
+/// On errors false/null is returned and `code` + `error` tell the reason.
 namespace UiBuilder {
 
 QWidget* build(const QJsonObject& windowSpec, ManagedWindow* w, const QString& cacheDir, QString* code, QString* error);

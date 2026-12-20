@@ -11,9 +11,9 @@ import pkdesktop.SpecFiles;
 import qonduit.client.Menu;
 
 /**
- * Lukee PKDesktopin valikot määrittelykansiosta (spec/menus.xml) ja rakentaa niistä isännän valikkomuodon.
- * Käynnistä-valikon kohdat voivat olla vain kirjautuneelle ({@code session="required"}), ja {@code {user}}
- * korvataan käyttäjän tunnuksella.
+ * Reads PKDesktop's menus from the definition folder (spec/menus.xml) and builds the host's menu format from them.
+ * Start menu entries can be only for a logged-in user ({@code session="required"}), and {@code {user}}
+ * is replaced with the user's name.
  *
  * @author petri
  */
@@ -29,7 +29,7 @@ final class MenuSettings {
         this.launchers = launchers;
     }
 
-    /** Lataa valikot; null, jos tiedostoa ei ole tai se on virheellinen. */
+    /** Loads the menus; null if the file does not exist or is invalid. */
     static MenuSettings load() {
         try {
             if (SpecFiles.url( "menus.xml" ) == null) return null;
@@ -45,14 +45,14 @@ final class MenuSettings {
             }
             return new MenuSettings( start, desktop, Launchers.load() );
         } catch (Exception ex) {
-            System.err.println( "Valikkojen luku epäonnistui (spec/menus.xml): " + ex );
+            System.err.println( "Reading the menus failed (spec/menus.xml): " + ex );
             return null;
         }
     }
 
     List<Launchers.Launcher> launchers() { return launchers; }
 
-    /** Käynnistä-valikko; {@code user} on null, kun ketään ei ole kirjautunut. */
+    /** The Start menu; {@code user} is null when nobody is logged in. */
     List<Map<String, Object>> startMenu(String user) {
         return startMenu == null ? List.of() : build( startMenu, user );
     }
@@ -65,7 +65,7 @@ final class MenuSettings {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
             if (!(n instanceof Element e)) continue;
-            if ("required".equals( e.getAttribute( "session" ) ) && user == null) continue;   // vain kirjautuneelle
+            if ("required".equals( e.getAttribute( "session" ) ) && user == null) continue;   // only for a logged-in user
             String label = e.getAttribute( "label" ).replace( "{user}", user == null ? "" : user );
             switch (e.getTagName()) {
                 case "header" -> out.add( Menu.header( label ) );
@@ -76,13 +76,13 @@ final class MenuSettings {
                 case "launchers" -> {
                     for (int i = 0; i < launchers.size(); i++) out.add( Menu.item( "launch:" + i, launchers.get( i ).name() ) );
                 }
-                default -> System.err.println( "Tuntematon valikon osa: " + e.getTagName() );
+                default -> System.err.println( "Unknown menu part: " + e.getTagName() );
             }
         }
         return tidy( out );
     }
 
-    // Poistaa turhat erottimet (alusta, lopusta ja peräkkäiset), joita ehdolliset kohdat voivat jättää
+    // Removes needless separators (at the start, at the end and consecutive ones) that conditional entries can leave
     private static List<Map<String, Object>> tidy(List<Map<String, Object>> in) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> m : in) {
@@ -94,7 +94,7 @@ final class MenuSettings {
         return out;
     }
 
-    /** Tyypin valikko isännän muotoon. */
+    /** A type's menu in the host's format. */
     static List<Map<String, Object>> typeMenu(List<pkdesktop.ItemType.MenuItem> items) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (pkdesktop.ItemType.MenuItem i : items) {

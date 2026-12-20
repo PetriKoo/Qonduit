@@ -37,10 +37,10 @@ bool PopupGuard::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::ShortcutOverride:
     case QEvent::KeyPress:
     case QEvent::KeyRelease: {
-        // Vain natiivit näppäimet (ikkunaan saapuvat); suoraan widgetille lähetetyt (testit) kulkevat QML:n omille Keys-käsittelijöille
+        // Only native keys (arriving at the window); those sent straight to the widget (tests) go to the QML's own Keys handlers
         auto* win = qobject_cast<QWindow*>(watched);
         if (!win || !QByteArray(win->metaObject()->className()).contains("QWidgetWindow")) return false;
-        if (event->type() == QEvent::ShortcutOverride) { event->accept(); return true; }   // pikanäppäimet eivät saa nielaista valikon näppäimiä
+        if (event->type() == QEvent::ShortcutOverride) { event->accept(); return true; }   // shortcuts must not swallow the menu's keys
         if (event->type() == QEvent::KeyPress) {
             auto* ke = static_cast<QKeyEvent*>(event);
             if (auto* qv = qobject_cast<QmlView*>(popup_.data())) qv->injectKey(ke->key(), ke->text(), int(ke->modifiers()));

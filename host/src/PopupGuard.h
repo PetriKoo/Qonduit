@@ -1,7 +1,7 @@
 #pragma once
-// QML-ponnahdusikkunan (Qt::Popup) sulkeminen ja näppäimistö: Qt:n oma ponnahdustila ei aina toimi, kun isäntä on itse ikkunanhallinta (näppäimet menevät
-// pääikkunalle eikä ulkopuolinen napsautus sulje ikkunaa). Suojaaja katsoo sovelluksen tapahtumia: ulkopuolinen hiiren painallus sulkee ikkunan (painallus
-// ja vapautus nielaistaan, kuten Qt:n ponnahdusikkunassa) ja natiivit näppäimet välitetään QML:lle `host.keyPressed`-signaalina (QQuickWindow ei saa ponnahdusikkunassa aktiivista kohdistusta). Suojaaja poistuu ikkunan mukana.
+// Closing and the keyboard of a QML popup (Qt::Popup): Qt's own popup mode does not always work when the host is the window manager itself (the keys go
+// to the main window and an outside click does not close the window). The guard watches the application's events: an outside mouse press closes the window (the press
+// and release are swallowed, as in Qt's popup) and native keys are passed to the QML as the `host.keyPressed` signal (QQuickWindow gets no active focus in a popup). The guard goes away with the window.
 #include <QObject>
 #include <QPointer>
 

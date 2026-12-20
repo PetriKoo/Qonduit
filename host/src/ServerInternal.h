@@ -1,7 +1,7 @@
 #pragma once
-// Serverin yhteiset sisäiset määritykset: include-rivit ja testikomentojen konteksti (DebugCtx).
-// Jako: Server.cpp (palvelin, yhteys, viestien jako), ServerWindows.cpp (ikkunat, näkymät, ikkunanhallinta, viesti- ja kysymysikkunat, oliokomennot),
-// ServerDebug.cpp (testikomentojen jako ja yleiset tila- ja valikkokomennot), ServerDebugQml.cpp (QML-näkymien ohjaus), ServerDebugPane.cpp (ikonipaneelin ja syötteiden ohjaus).
+// The server's shared internal definitions: include lines and the test commands' context (DebugCtx).
+// Split: Server.cpp (the server, the connection, dispatching messages), ServerWindows.cpp (windows, views, window management, message and question windows, object commands),
+// ServerDebug.cpp (dispatching test commands and the general state and menu commands), ServerDebugQml.cpp (controlling QML views), ServerDebugPane.cpp (controlling the icon pane and input).
 #include "Server.h"
 
 #include "ItemPane.h"
@@ -45,7 +45,7 @@
 #include "QmlView.h"
 #include "Server.h"
 
-/// Yhden testikomennon konteksti: kohdemoduuli (client_id), olio-työpöytä sekä avainten ja QML-kohteiden haku.
+/// The context of one test command: the target module (client_id), the object desktop and looking up keys and QML items.
 struct DebugCtx {
     ClientConnection* self;
     ClientConnection* tc;

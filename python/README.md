@@ -50,4 +50,4 @@ To put one in the start menu, create `~/.config/qonduit/modules/inventory-python
 {"name": "Inventory (Python)", "command": ["python3", "/path/to/python/examples/inventory.py"]}
 ```
 
-The examples' user interface is in Finnish. Test against the real host: `python3 host/tests/test_python_client.py`.
+Test against the real host: `python3 host/tests/test_python_client.py`.

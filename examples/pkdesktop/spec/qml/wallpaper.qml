@@ -1,17 +1,17 @@
 import QtQuick
 import QtQuick.Shapes
 
-// Työpöydän taustakuva (Qonduit-isäntä, Desktop): liukuväri hehkuineen tai kuva teeman (spec/theme.xml, luku 9) mukaan. Moduuli lähettää tämän `set_shell_qml`-viestillä
-// (target wallpaper, protokolla 13.6). host.data.wallpaper: type (gradient | image), mode (fill | fit | center | tile), from, to, glows [{x, y, radius, color}]
-// (x, y ja radius suhteessa ruudun leveyteen ja korkeuteen; säde suhteessa suurempaan sivuun), image (data-URL, kun type on image). Kuvan päälle ei piirretä hehkuja.
-// Läpinäkyvä hiirelle; ikkunat ja ikonit piirtyvät tämän päälle. Ilman tätä isäntä piirtää taustan itse.
+// The desktop's wallpaper (Qonduit host, Desktop): a gradient with glows or an image according to the theme (spec/theme.xml, chapter 9). The module sends this with the `set_shell_qml` message
+// (target wallpaper, protocol 13.6). host.data.wallpaper: type (gradient | image), mode (fill | fit | center | tile), from, to, glows [{x, y, radius, color}]
+// (x, y and radius relative to the screen's width and height; the radius relative to the larger side), image (data URL when type is image). No glows are drawn over an image.
+// Transparent to the mouse; the windows and icons are drawn over this. Without this the host draws the background itself.
 Item {
     id: root
     readonly property var wp: host.data.wallpaper ? host.data.wallpaper : ({ type: "gradient", mode: "fill", from: "#000000", to: "#000000", glows: [], image: "" })
     readonly property real big: Math.max(width, height)
     readonly property bool showImage: wp.type === "image" && wp.image !== ""
 
-    Shape {   // perusväri: vinosti ylänurkasta alanurkkaan
+    Shape {   // base color: diagonally from the top corner to the bottom corner
         anchors.fill: parent
         ShapePath {
             strokeWidth: -1
@@ -24,7 +24,7 @@ Item {
         }
     }
 
-    Repeater {   // hehkut
+    Repeater {   // glows
         model: root.showImage ? [] : root.wp.glows
         delegate: Shape {
             required property var modelData
@@ -45,7 +45,7 @@ Item {
         }
     }
 
-    Image {   // kuva
+    Image {   // image
         objectName: "image"
         visible: root.showImage
         anchors.fill: parent

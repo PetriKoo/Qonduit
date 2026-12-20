@@ -26,7 +26,7 @@ const char* kWatcherService = "org.kde.StatusNotifierWatcher";
 const char* kWatcherPath = "/StatusNotifierWatcher";
 const char* kItemIface = "org.kde.StatusNotifierItem";
 
-// a(iiay): kuva ARGB32 verkkotavujärjestyksessä
+// a(iiay): an image as ARGB32 in network byte order
 struct IconPix {
     int w = 0, h = 0;
     QByteArray data;
@@ -45,7 +45,7 @@ const QDBusArgument& operator>>(const QDBusArgument& a, IconPix& p) {
     return a;
 }
 
-// (sa(iiay)ss): kuvake, kuvat, otsikko, teksti
+// (sa(iiay)ss): icon, images, title, text
 struct ToolTip {
     QString icon;
     IconPixList pixmaps;
@@ -105,7 +105,7 @@ MenuEntry toEntry(const MenuNode& n) {
         e.check = toggle == "radio" ? "radio" : "check";
         e.checked = n.props.value("toggle-state", 0).toInt() == 1;
     }
-    // Kuvake: icon-data (PNG-tavut) tai icon-name (teeman kuvake)
+    // Icon: icon-data (PNG bytes) or icon-name (a theme icon)
     const QByteArray png = n.props.value("icon-data").toByteArray();
     if (!png.isEmpty() && png.size() < 256 * 1024) {
         e.icon = "data:image/png;base64," + QString::fromLatin1(png.toBase64());
@@ -119,7 +119,7 @@ MenuEntry toEntry(const MenuNode& n) {
             e.icon = "data:image/png;base64," + QString::fromLatin1(out.toBase64());
         }
     }
-    // Pikanäppäin: aas, esim. [["Control", "q"]] -> "Ctrl+Q"
+    // Shortcut: aas, e.g. [["Control", "q"]] -> "Ctrl+Q"
     const QVariant sc = n.props.value("shortcut");
     if (sc.canConvert<QDBusArgument>()) {
         const QList<QStringList> combos = qdbus_cast<QList<QStringList>>(sc.value<QDBusArgument>());
@@ -147,7 +147,7 @@ Q_DECLARE_METATYPE(IconPix)
 Q_DECLARE_METATYPE(IconPixList)
 Q_DECLARE_METATYPE(ToolTip)
 
-// --- StatusNotifierWatcher-adapteri --------------------------------------------------------------
+// --- StatusNotifierWatcher adapter --------------------------------------------------------------
 
 class WatcherAdaptor : public QDBusAbstractAdaptor {
     Q_OBJECT
@@ -188,7 +188,7 @@ TrayHost::~TrayHost() = default;
 bool TrayHost::start() {
     if (running_) return true;
     if (!bus_.isConnected()) return false;
-    // Oma isäntänimi: ohjelmat tarkistavat, että jokin isäntä on rekisteröitynä
+    // Our own host name: programs check that some host is registered
     const QString hostName = QString("org.kde.StatusNotifierHost-%1").arg(QCoreApplication::applicationPid());
     bus_.registerService(hostName);
     hosts_ << hostName;
@@ -205,7 +205,7 @@ bool TrayHost::start() {
     } else {
         delete adaptor_;
         adaptor_ = nullptr;
-        startClientMode();   // toinen watcher (työpöytäympäristö) on jo olemassa
+        startClientMode();   // another watcher (a desktop environment) already exists
     }
     running_ = true;
     return true;
@@ -241,7 +241,7 @@ void TrayHost::registerHost(const QString& service) {
 void TrayHost::registerItem(const QString& arg, const QString& sender) {
     QString service = arg, path = "/StatusNotifierItem";
     if (arg.startsWith('/')) {
-        service = sender;   // vain polku: palvelu on lähettäjä
+        service = sender;   // only a path: the service is the sender
         path = arg;
     } else if (const int i = arg.indexOf('/'); i > 0) {
         service = arg.left(i);
@@ -273,7 +273,7 @@ void TrayHost::addItem(const QString& service, const QString& path) {
     items_.append(item);
     byKey_.insert(key, item.id);
     connectItemSignals(item);
-    if (watcher_) watcher_->addWatchedService(service);   // palvelun katoaminen poistaa kuvakkeen
+    if (watcher_) watcher_->addWatchedService(service);   // the service disappearing removes the icon
     fetch(items_.last());
 }
 
@@ -296,13 +296,13 @@ TrayHost::Item* TrayHost::find(int id) {
 }
 
 void TrayHost::connectItemSignals(const Item& item) {
-    // Mikä tahansa muutossignaali: haetaan ominaisuudet uudelleen (yksinkertaista ja riittävän nopeaa)
+    // Any change signal: the properties are fetched again (simple and fast enough)
     for (const char* sig : {"NewIcon", "NewAttentionIcon", "NewOverlayIcon", "NewTitle", "NewStatus", "NewToolTip"})
         bus_.connect(item.service, item.path, kItemIface, sig, this, SLOT(onItemChanged()));
 }
 
 void TrayHost::onItemChanged() {
-    // Signaalin lähettäjä on yksilöllinen väylänimi; kuvakkeen palvelu voi olla tunnettu nimi
+    // The signal's sender is a unique bus name; the icon's service can be a well-known name
     const QString sender = QDBusContext::message().service();
     for (Item& it : items_) {
         if (it.service == sender || (bus_.interface() && bus_.interface()->serviceOwner(it.service).value() == sender)) fetch(it);
@@ -327,7 +327,7 @@ void TrayHost::fetch(Item& item) {
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, key](QDBusPendingCallWatcher* cw) {
         QDBusPendingReply<QVariantMap> r = *cw;
         cw->deleteLater();
-        if (r.isError()) { removeItem(key); return; }   // ei toteuta rajapintaa: pois listalta
+        if (r.isError()) { removeItem(key); return; }   // does not implement the interface: off the list
         applyProps(key, r.value());
     });
 }
@@ -339,10 +339,10 @@ QString TrayHost::iconFor(const QVariantMap& props, const QString& themePath) co
     if (!name.isEmpty()) {
         if (!themePath.isEmpty() && !QIcon::themeSearchPaths().contains(themePath)) QIcon::setThemeSearchPaths(QIcon::themeSearchPaths() << themePath);
         QIcon icon = QIcon::fromTheme(name);
-        if (icon.isNull() && QFileInfo::exists(name)) icon = QIcon(name);   // joillakin kuvake on tiedostopolku
+        if (icon.isNull() && QFileInfo::exists(name)) icon = QIcon(name);   // for some the icon is a file path
         if (!icon.isNull()) img = icon.pixmap(32, 32).toImage();
     }
-    if (img.isNull()) {   // IconPixmap: valitaan suurin
+    if (img.isNull()) {   // IconPixmap: the largest is chosen
         const QVariant v = props.value(attention ? "AttentionIconPixmap" : "IconPixmap");
         IconPixList list = v.canConvert<QDBusArgument>() ? qdbus_cast<IconPixList>(v.value<QDBusArgument>()) : v.value<IconPixList>();
         IconPix best;
@@ -358,7 +358,7 @@ QString TrayHost::iconFor(const QVariantMap& props, const QString& themePath) co
         }
     }
     if (img.isNull()) return {};
-    // Peitekuvake (OverlayIconName / OverlayIconPixmap, esim. tilamerkki) oikeaan alakulmaan puolikokoisena
+    // An overlay icon (OverlayIconName / OverlayIconPixmap, e.g. a status mark) in the bottom-right corner at half size
     {
         QImage overlay;
         const QString oname = props.value("OverlayIconName").toString();
@@ -404,7 +404,7 @@ void TrayHost::applyProps(const QString& key, const QVariantMap& props) {
     const QVariant menu = props.value("Menu");
     item->menuPath = menu.canConvert<QDBusObjectPath>() ? menu.value<QDBusObjectPath>().path() : menu.toString();
     if (item->menuPath == "/") item->menuPath.clear();
-    if (!item->menuPath.isEmpty() && !item->menuWatched) {   // valikon päivitys, kun se on auki
+    if (!item->menuPath.isEmpty() && !item->menuWatched) {   // updating the menu while it is open
         item->menuWatched = true;
         bus_.connect(item->service, item->menuPath, "com.canonical.dbusmenu", "LayoutUpdated", this, SLOT(onMenuLayoutUpdated()));
     }
@@ -414,16 +414,16 @@ void TrayHost::applyProps(const QString& key, const QVariantMap& props) {
 QVariantList TrayHost::model() const {
     QVariantList out;
     for (const Item& it : items_) {
-        if (it.props.isEmpty()) continue;   // tietoja ei ole vielä haettu
+        if (it.props.isEmpty()) continue;   // the data has not been fetched yet
         const QString status = it.props.value("Status").toString();
-        if (status == "Passive") continue;   // piilotettu
+        if (status == "Passive") continue;   // hidden
         QString title = it.props.value("Title").toString();
         QString tip = title;
         const QVariant tt = it.props.value("ToolTip");
         if (tt.canConvert<QDBusArgument>()) {
             const ToolTip t = qdbus_cast<ToolTip>(tt.value<QDBusArgument>());
             if (!t.title.isEmpty()) tip = t.title;
-            if (!t.text.isEmpty()) tip += "\n" + QString(t.text).remove(QRegularExpression("<[^>]*>"));   // ohjelma voi antaa HTMLää
+            if (!t.text.isEmpty()) tip += "\n" + QString(t.text).remove(QRegularExpression("<[^>]*>"));   // the program can give HTML
         }
         if (title.isEmpty()) title = it.props.value("Id").toString();
         if (tip.isEmpty()) tip = title;
@@ -431,7 +431,7 @@ QVariantList TrayHost::model() const {
         out.append(QVariantMap{{"id", it.id}, {"appId", it.props.value("Id").toString()}, {"category", category}, {"title", title}, {"tip", tip},
                                {"icon", it.iconUrl}, {"status", status}, {"hasMenu", !it.menuPath.isEmpty()}});
     }
-    // Järjestys: ApplicationStatus, Communications, SystemServices, Hardware, muut; kunkin ryhmän sisällä rekisteröintijärjestys
+    // Order: ApplicationStatus, Communications, SystemServices, Hardware, others; within each group the registration order
     auto rank = [](const QString& c) { return c == "ApplicationStatus" ? 0 : c == "Communications" ? 1 : c == "SystemServices" ? 2 : c == "Hardware" ? 3 : 4; };
     std::stable_sort(out.begin(), out.end(), [&](const QVariant& a, const QVariant& b) {
         return rank(a.toMap().value("category").toString()) < rank(b.toMap().value("category").toString());
@@ -447,7 +447,7 @@ void TrayHost::callItem(const Item& item, const QString& method, const QVariantL
 
 void TrayHost::activate(int id, const QPoint& pos) {
     if (Item* it = find(id)) {
-        if (it->props.value("ItemIsMenu").toBool() && !it->menuPath.isEmpty()) { contextMenu(id, pos); return; }   // vain valikko: avataan se
+        if (it->props.value("ItemIsMenu").toBool() && !it->menuPath.isEmpty()) { contextMenu(id, pos); return; }   // a menu only: it is opened
         callItem(*it, "Activate", {pos.x(), pos.y()});
     }
 }
@@ -464,13 +464,13 @@ void TrayHost::contextMenu(int id, const QPoint& pos) {
     Item* it = find(id);
     if (!it) return;
     if (!it->menuPath.isEmpty()) fetchMenu(*it, pos);
-    else callItem(*it, "ContextMenu", {pos.x(), pos.y()});   // ohjelma näyttää oman valikkonsa
+    else callItem(*it, "ContextMenu", {pos.x(), pos.y()});   // the program shows its own menu
 }
 
 void TrayHost::fetchMenu(const Item& item, const QPoint& pos) {
     const int id = item.id;
     const QString service = item.service, path = item.menuPath;
-    // AboutToShow ennen asettelun hakua: ohjelma voi päivittää valikkonsa
+    // AboutToShow before fetching the layout: the program can update its menu
     QDBusMessage about = QDBusMessage::createMethodCall(service, path, "com.canonical.dbusmenu", "AboutToShow");
     about << 0;
     bus_.asyncCall(about);
@@ -488,7 +488,7 @@ void TrayHost::fetchMenu(const Item& item, const QPoint& pos) {
             if (!c.props.value("visible", true).toBool()) continue;
             entries.append(toEntry(c));
         }
-        // Peräkkäiset ja reunojen erottimet pois
+        // Consecutive separators and those at the edges are removed
         QList<MenuEntry> clean;
         for (const MenuEntry& e : entries) {
             if (e.kind == MenuEntry::Kind::Separator && (clean.isEmpty() || clean.last().kind == MenuEntry::Kind::Separator)) continue;

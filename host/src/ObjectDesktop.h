@@ -27,38 +27,38 @@ class QTimer;
 class QWidget;
 class Shell;
 
-/// Moduulin määrittelemä olion tyyppi (protocol.md luku 7.2).
+/// An object type defined by a module (protocol.md chapter 7.2).
 struct TypeDef {
     QString id;
     QString label;
     QString icon;
     bool container = false;
     bool creatable = false;
-    bool acceptsFiles = false;   // ikonille voi pudottaa tiedostoja tiedostonhallinnasta (item_files_dropped)
-    QStringList accepts;   // tyhjä = kaikki
-    bool hasMenu = false;               // moduuli on määritellyt ikonin valikon (muuten oletus: Avaa, Poista)
-    QList<MenuEntry> menu;              // ikonin valikko
-    QList<MenuEntry> backgroundMenu;    // säiliön tyhjän kohdan omat kohdat (säiliötyypit)
+    bool acceptsFiles = false;   // files can be dropped on the icon from a file manager (item_files_dropped)
+    QStringList accepts;   // empty = all
+    bool hasMenu = false;               // the module has defined the icon's menu (otherwise the default: Open, Delete)
+    QList<MenuEntry> menu;              // the icon's menu
+    QList<MenuEntry> backgroundMenu;    // the container's own entries for an empty spot (container types)
 };
 
-/// Yksi olio työpöydällä. `key` on isännän sisäinen yksilöivä tunniste ("<client>:<id>").
+/// One object on the desktop. `key` is the host's internal unique identifier ("<client>:<id>").
 struct SceneItem {
     QString key;
-    QString id;           // moduulin oma tunniste
-    QString parentKey;    // Scene::rootKey() tai säiliön key
+    QString id;           // the module's own identifier
+    QString parentKey;    // Scene::rootKey() or the container's key
     QString type;
     QString name;
     QString status;
-    qint64 seq = 0;       // paikka vanhemman järjestyksessä (mitätöi vanhat järjestysmerkinnät siirrossa ja poistossa)
-    QString tooltip;      // vihjeteksti (tyhjä = "tyyppi: nimi")
-    QString icon;         // olion oma kuvake (moduulin määrittelemä tai tiedostonimi); tyhjä = tyypin kuvake
+    qint64 seq = 0;       // the place in the parent's order (invalidates old order entries on move and removal)
+    QString tooltip;      // tooltip text (empty = "type: name")
+    QString icon;         // the object's own icon (defined by the module or a file name); empty = the type's icon
     ClientConnection* owner = nullptr;
     bool hasPos = false;
-    bool hidden = false;  // ei näy missään paneelissa (esim. toisen näytön työpöytäsäiliö)
+    bool hidden = false;  // not shown in any pane (e.g. another display's desktop container)
     QPoint pos;
 };
 
-/// Oliotyöpöydän tietomalli: tyypit, oliot ja säiliöiden sisältö. Ei tunne käyttöliittymää.
+/// The object desktop's data model: types, objects and the containers' contents. Knows nothing about the user interface.
 class Scene : public QObject {
     Q_OBJECT
 public:
@@ -85,11 +85,11 @@ public:
     bool updateItem(ClientConnection* client, const QString& id, const QJsonObject& changes, QString* code, QString* error);
     void setTooltip(ClientConnection* client, const QString& id, const QString& text);
     void setHidden(ClientConnection* client, const QString& id, bool hidden);
-    /// Säiliön oman moduulin olioiden järjestys: annetut ensin annetussa järjestyksessä (loput säilyttävät järjestyksensä niiden edellä); `autoLayout` poistaa kiinteät paikat.
+    /// The order of a container's objects of its own module: the given ones first in the given order (the rest keep their order ahead of them); `autoLayout` removes fixed positions.
     bool arrange(ClientConnection* client, const QString& parentId, const QStringList& ids, bool autoLayout, QString* code, QString* error);
     void removeAllOf(ClientConnection* client);
 
-    /// Paikalliset pudotussäännöt: tyyppi hyväksytään, sama moduuli eikä sykliä.
+    /// Local drop rules: the type is accepted, the same module and no cycle.
     bool accepts(const QString& containerKey, const QString& itemKey) const;
     bool isSelfOrDescendant(const QString& ancestorKey, const QString& key) const;
 
@@ -103,39 +103,39 @@ private:
     void removeRecursive(const QString& key);
 
     QHash<QString, SceneItem> items_;
-    // vanhemman key -> lasten järjestys. Merkintä on voimassa vain, jos olio on vielä olemassa samassa vanhemmassa samalla
-    // `seq`-arvolla: poisto ja siirto ovat siis O(1) ja lista siivotaan laiskasti (children()).
+    // parent key -> the order of the children. An entry is valid only if the object still exists in the same parent with the same
+    // `seq` value: removal and moving are thus O(1) and the list is cleaned lazily (children()).
     struct OrderEntry {
         QString key;
         qint64 seq;
     };
     mutable QHash<QString, QList<OrderEntry>> order_;
-    QHash<ClientConnection*, int> counts_;   // olioiden määrä moduulia kohden (itemCount ilman läpikäyntiä)
+    QHash<ClientConnection*, int> counts_;   // the number of objects per module (itemCount without a scan)
     qint64 nextSeq_ = 1;
     QHash<ClientConnection*, QHash<QString, TypeDef>> types_;
 };
 
-/// Mikä tyyppi voidaan luoda valikosta tiettyyn säiliöön.
+/// Which type can be created from the menu in a given container.
 struct Creatable {
     ClientConnection* client;
     TypeDef def;
 };
 
-/// Tyhjän kohdan valikon kohta: "Uusi <tyyppi>…" (luonti) tai moduulin oma kohta.
+/// An entry of the empty-spot menu: "New <type>…" (creation) or the module's own entry.
 struct BackgroundItem {
     MenuEntry entry;
     bool create = false;
     ClientConnection* client = nullptr;
-    QString typeId;   // luontikohdille
+    QString typeId;   // for creation entries
 };
 
-/// Yksi pudotettava olio ja sen paikka kohteessa.
+/// One object being dropped and its position in the target.
 struct DropItem {
     QString key;
     QPoint pos;
 };
 
-/// Oliotyöpöydän ohjain: yhdistää tietomallin, paneelit (ikonit ja säiliöikkunat) ja moduulit.
+/// The object desktop's controller: connects the data model, the panes (icons and container windows) and the modules.
 class ObjectDesktop : public QObject {
     Q_OBJECT
 public:
@@ -145,57 +145,57 @@ public:
     ItemPane* rootPane() const { return rootPane_; }
     Shell* shell() const { return shell_; }
 
-    // --- moduulin komennot (palauttavat false ja asettavat code/error virheessä) ---
+    // --- module commands (return false and set code/error on an error) ---
     bool defineType(ClientConnection* client, const QJsonObject& m, QString* code, QString* error);
-    /// Moduulin oma kuvake (define_icon): kuvadata base64:nä, nimi on tyyppien ja olioiden `icon`-kenttien tunniste.
+    /// The module's own icon (define_icon): the image data as base64, the name is the identifier of the types' and objects' `icon` fields.
     bool defineIcon(ClientConnection* client, const QJsonObject& m, QString* code, QString* error);
-    /// Mistä olion kuvake tulee: module, file tai placeholder (testaus).
+    /// Where the object's icon comes from: module, file or placeholder (testing).
     QString iconSource(const SceneItem& item) const;
     bool addItem(ClientConnection* client, const QJsonObject& m, QString* code, QString* error);
     bool removeItem(ClientConnection* client, const QJsonObject& m, QString* code, QString* error);
     bool moveItem(ClientConnection* client, const QJsonObject& m, QString* code, QString* error);
     bool updateItem(ClientConnection* client, const QJsonObject& m, QString* code, QString* error);
     bool arrangeItems(ClientConnection* client, const QJsonObject& m, QString* code, QString* error);
-    /// Ikonikoon muutospyyntö (Ctrl+pyörä paneelilla): `icon_zoom`-tapahtuma moduuleille, joilla on tyyppejä.
+    /// An icon size change request (Ctrl+wheel on a pane): the `icon_zoom` event for modules that have types.
     void requestZoom(int direction);
     void dropResult(ClientConnection* client, const QJsonObject& m);
     void clientGone(ClientConnection* client);
 
-    // --- käyttöliittymän pyynnöt ---
+    // --- user interface requests ---
     void openItem(const QString& key);
     void requestDrop(const QString& itemKey, const QString& targetKey, const QPoint& pos, bool copy);
-    /// Usean olion pudotus: ensimmäinen on raahattu (ensisijainen) olio. Kaikkien pitää kelvata kohteelle; omistajittain yksi item_drop.
+    /// A drop of several objects: the first is the dragged (primary) object. All must be acceptable to the target; one item_drop per owner.
     void requestDrop(const QList<DropItem>& items, const QString& targetKey, bool copy);
     void requestDelete(const QString& key);
     void requestDelete(const QStringList& keys);
-    /// Leikepöydän pikanäppäimet paneelilla: `clipboard_request` (op copy/cut: valitut oliot omistajittain; op paste: säiliö, jonka omistajalle pyyntö menee).
+    /// The clipboard shortcuts on a pane: `clipboard_request` (op copy/cut: the selected objects per owner; op paste: the container whose owner gets the request).
     void requestClipboard(const QString& op, const QStringList& keys, const QString& containerKey);
-    /// Voiko olion ikonille pudottaa tiedostoja (tyypin `accepts_files`).
+    /// Whether files can be dropped on the object's icon (the type's `accepts_files`).
     bool acceptsFiles(const QString& key) const;
-    /// Voiko säiliön (työpöydän tai säiliöikkunan) taustalle pudottaa tiedostoja tiedostonhallinnasta: säiliötyypin `accepts_files` tai työpöydällä moduulin `desktop_options`.
+    /// Whether files can be dropped from a file manager on a container's (the desktop's or a container window's) background: the container type's `accepts_files` or on the desktop the module's `desktop_options`.
     bool acceptsBackgroundFiles(const QString& containerKey) const;
-    /// Tiedostot pudotettiin säiliön taustalle (`background_files_dropped`).
+    /// Files were dropped on a container's background (`background_files_dropped`).
     void sendBackgroundFilesDropped(const QString& containerKey, const QStringList& paths, const QPoint& pos);
-    /// Moduuli ottaa vastaan tiedostoja työpöydän taustalle (`desktop_options`).
+    /// The module accepts files on the desktop background (`desktop_options`).
     void setDesktopFilesOwner(ClientConnection* client, bool on);
     bool hasDesktopFilesOwner(ClientConnection* client) const;
-    /// Näyttö saa oman työpöydän: moduulin säiliö (`container_id`) näytetään näytön ikonipaneelina (päänäytöllä juuri). Tyhjä säiliö poistaa.
+    /// A display gets its own desktop: the module's container (`container_id`) is shown as the display's icon pane (on the primary display the root). An empty container removes it.
     bool setMonitorDesktop(ClientConnection* client, const QString& monitor, const QString& containerId, QString* code, QString* error);
     void removeMonitorDesktops(ClientConnection* client);
-    /// Ulkoa (tiedostonhallinnasta) pudotetut tiedostot oliolle: item_files_dropped moduulille.
+    /// Files dropped from outside (a file manager) on an object: item_files_dropped to the module.
     void sendFilesDropped(const QString& key, const QStringList& paths);
-    /// Nimen vaihtopyyntö moduulille (item_rename_request); nimi muuttuu vasta, kun moduuli vahvistaa item_updatella.
+    /// A rename request to the module (item_rename_request); the name changes only when the module confirms it with item_update.
     void requestRename(const QString& key, const QString& name);
-    /// Avaa nimen muokkauksen ikonin kohdalla (ikonin paneelissa).
+    /// Opens the name editor at the icon (in the icon's pane).
     void beginRename(const QString& key);
-    /// Säiliön paneeli (työpöytä tai avoin säiliöikkuna), tai null.
+    /// A container's pane (the desktop or an open container window), or null.
     ItemPane* paneFor(const QString& containerKey) const;
     QList<Creatable> creatableIn(const QString& containerKey) const;
     void createWithPrompt(const Creatable& what, const QString& containerKey, const QPoint& pos, QWidget* dialogParent);
     void sendCreateRequest(ClientConnection* client, const QString& parentId, const QString& type, const QString& name, const QPoint& pos);
     ItemPane* paneAt(const QPoint& globalPos) const;
 
-    // --- valikot (protokolla luku 10) ---
+    // --- menus (protocol chapter 10) ---
     QList<MenuEntry> itemMenu(const QString& itemKey) const;
     void triggerItemMenu(const QString& itemKey, const MenuEntry& entry);
     QList<BackgroundItem> backgroundItems(const QString& containerKey) const;
@@ -204,34 +204,34 @@ public:
     QString iconPaneQml() const;
     QVariantMap iconPaneData() const;
     QList<ItemPane*> allPanes() const;
-    /// Avoin kontekstivalikko QML:nä (testaus; null, jos ei ole).
+    /// The open context menu as QML (testing; null if there is none).
     QmlView* contextMenuView() const { return contextMenu_; }
-    /// Näyttää kontekstivalikon `globalPos`-kohdassa: moduulin QML ponnahdusikkunana (ei-modaali) tai varalla QMenu. Valinnasta kutsutaan `onTriggered(ref, entry)`,
-    /// jossa `ref` on valittavan (Item-)kohdan järjestysnumero syvyyshaussa.
+    /// Shows a context menu at `globalPos`: the module's QML as a popup (non-modal) or a QMenu as a fallback. A choice calls `onTriggered(ref, entry)`,
+    /// where `ref` is the ordinal number of the selectable (Item) entry in a depth-first search.
     void popupMenu(const QPoint& globalPos, const QList<MenuEntry>& entries, std::function<void(int, const MenuEntry&)> onTriggered);
     QmlView* nameDialogView() const;
-    /// Peittävä QML-näkymä kuoren päällä (raahauksen haamu, vihje): läpinäkyvä, hiiri menee sen läpi. Palauttaa null, jos target-QML:ää ei ole tai se ei lataudu.
-    /// `size` tyhjä = juuriolion koko.
+    /// A covering QML view on top of the shell (the drag ghost, a tooltip): transparent, the mouse goes through it. Returns null if there is no target QML or it does not load.
+    /// `size` empty = the root object's size.
     QmlView* createOverlay(const QString& target, const QVariantMap& data, const QSize& size = QSize());
-    /// QML-vihje (target tooltip) hiiren kohdalle; palauttaa false, jos QML:ää ei ole (silloin Qt:n oma vihje).
+    /// A QML tooltip (target tooltip) at the mouse; returns false if there is no QML (then Qt's own tooltip).
     bool showTooltip(const QString& text, const QPoint& globalPos);
     void hideTooltip();
-    /// Raahauksen haamu (target dragghost): kuvake, nimi ja lukumäärä; null, jos QML:ää ei ole.
+    /// The drag ghost (target dragghost): icon, name and count; null if there is no QML.
     QmlView* createGhost(const QString& iconUrl, const QString& name, int count, const QSize& size);
     QmlView* ghostView() const { return ghostView_; }
     QmlView* tooltipView() const { return tooltipView_; }
-    /// Testaus: säiliöikkunan tilarivin QML-näkymä (null, jos ikkuna ei ole auki tai tilarivi on varavaihtoehto).
+    /// Testing: the QML view of a container window's status bar (null if the window is not open or the status bar is the fallback).
     QmlView* statusView(const QString& containerKey) const;
     QString renameQml() const;
     QVariantMap renameData() const;
-    /// Testaus: avoin nimen muokkaus QML-näkymänä.
+    /// Testing: the open name editor as a QML view.
     QmlView* renameView() const;
     QPixmap iconPixmap(const SceneItem& item, bool onDark);
-    /// Olion kuvake PNG-data-URLina (QML-näkymille); välimuistissa.
+    /// The object's icon as a PNG data URL (for QML views); cached.
     QString iconDataUrl(const SceneItem& item, bool onDark);
     void notify(const QString& text);
 
-    // --- testaus ---
+    // --- testing ---
     QJsonObject debugScene() const;
     QStringList openContainers() const;
 
@@ -258,7 +258,7 @@ private:
         QString containerKey;
         QPointer<ItemPane> pane;
     };
-    QHash<QString, MonitorDesktop> monitorDesktops_;   // näytön nimi -> työpöytä
+    QHash<QString, MonitorDesktop> monitorDesktops_;   // display name -> desktop
     struct Pending {
         QString itemKey;
         QPointer<QTimer> timer;

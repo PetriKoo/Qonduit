@@ -62,7 +62,7 @@
 
 <h2>Step 3 – A menu item with a check mark</h2>
 <p>"Always on top" and "On all workspaces" are switches, so their menu items need a check mark that shows the current state. The host's menu parser accepts the fields <code>check</code> and <code>checked</code>; the Java menu helper class needs a small method to set them:</p>
-<p class="file">File <code>../../java/src/qonduit/client/Menu.java</code></p><p class="file">Insert this just before the line <code>/** Kopio kohdasta, joka näkyy mutta on harmaana (ei valittavissa). */</code>:</p><pre><code class="java">    /** A copy of the item with a check mark; {@code checked} is the current state (re-send the menu to change it). */
+<p class="file">File <code>../../java/src/qonduit/client/Menu.java</code></p><p class="file">Insert this just before the line <code>/** A copy of the item that is shown but greyed out (not selectable). */</code>:</p><pre><code class="java">    /** A copy of the item with a check mark; {@code checked} is the current state (re-send the menu to change it). */
     public static Map&lt;String, Object&gt; check(Map&lt;String, Object&gt; entry, boolean checked) {
         Map&lt;String, Object&gt; m = new LinkedHashMap&lt;&gt;( entry );
         m.put( &quot;check&quot;, &quot;check&quot; );
@@ -77,7 +77,7 @@
 <p><strong>4a. An import</strong> for the two-argument callbacks:</p>
 <p class="file">File <code>../../java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>import java.util.function.Consumer;</code>:</p><pre><code class="java">import java.util.function.BiConsumer;</code></pre>
 <p><strong>4b. The methods.</strong> <code>TaskInfo</code> carries what the host tells about the window; <code>onTaskMenu</code> subscribes; <code>popupTaskMenu</code> shows your menu; <code>taskCommand</code> commands the window:</p>
-<p class="file">File <code>../../java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>/** Käynnistä-valikon kohta valittu (kohdan {@code id}). */</code>:</p><pre><code class="java">    // --- window menu (protocol chapter 14) ---
+<p class="file">File <code>../../java/src/qonduit/client/HostUi.java</code></p><p class="file">Insert this just before the line <code>/** A start menu item was chosen (the item&#x27;s {@code id}). */</code>:</p><pre><code class="java">    // --- window menu (protocol chapter 14) ---
 
     /** What the host tells about a window when the user right-clicks its taskbar button or title bar. {@code xid} and {@code workspace} exist only for other programs&#x27; windows. */
     public record TaskInfo(int taskId, String title, boolean minimized, boolean maximized, boolean active, boolean above, boolean sticky,
@@ -167,7 +167,7 @@
             boolean extra = extraKeys != null &amp;&amp; p.load( extraKeys );
             if (base || extra) p.run();
         } catch (Exception ex) {
-            System.err.println( &quot;Ikkunanhallinnan asetusten luku epäonnistui (spec/keys.xml): &quot; + ex );
+            System.err.println( &quot;Reading the window management settings failed (spec/keys.xml): &quot; + ex );
         }
     }</code></pre><p class="file">Replace with:</p><pre><code class="java">    static WmPolicy start(HostClient host, String extraKeys, Map&lt;String, java.util.function.Consumer&lt;String&gt;&gt; custom) {
         try {
@@ -179,7 +179,7 @@
                 return p;
             }
         } catch (Exception ex) {
-            System.err.println( &quot;Ikkunanhallinnan asetusten luku epäonnistui (spec/keys.xml): &quot; + ex );
+            System.err.println( &quot;Reading the window management settings failed (spec/keys.xml): &quot; + ex );
         }
         return null;
     }
@@ -455,7 +455,7 @@ python3 docs/check_guide_code.py --e2e</code></pre>
 <ul class="check">
 <li>Right-click on the taskbar button and on the title bar both open your menu.</li>
 <li>Every item works, including Move with real arrow keys and Force close with confirmation.</li>
-<li><code>python3 docs/check_guide_code.py --e2e</code> reports <code>30 läpi, 0 epäonnistui</code> (the test tools print Finnish: "passed, failed").</li>
+<li><code>python3 docs/check_guide_code.py --e2e</code> reports <code>30 passed, 0 failed</code>.</li>
 <li>You can explain why the arrow keys are grabbed only during the mode, and why the same <code>menu_action</code> event needs a branch.</li>
 </ul>
 <div class="pager"><a href="window-operations.html">← Window operations</a><a href="panel.html">Panel →</a></div>

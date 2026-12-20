@@ -1,7 +1,7 @@
 #pragma once
-// Shell.cpp:n osien (Desktop, Splash, TaskBar, Shell) yhteiset include-rivit.
-// Jako: Desktop.cpp (taustakuva ja MDI-alue), Splash.cpp, TaskBar.cpp (palkki, tehtävät, kello, QML-sync), TaskBarTray.cpp (ilmoitusalue),
-// TaskBarStartMenu.cpp (Käynnistä-valikko), Shell.cpp (kuori, ikkunat, sammutus, väylät).
+// The shared include lines of Shell.cpp's parts (Desktop, Splash, TaskBar, Shell).
+// Split: Desktop.cpp (the wallpaper and the MDI area), Splash.cpp, TaskBar.cpp (the bar, tasks, clock, QML sync), TaskBarTray.cpp (the notification area),
+// TaskBarStartMenu.cpp (the start menu), Shell.cpp (the shell, windows, shutdown, buses).
 #include "Shell.h"
 
 #include "ItemPane.h"

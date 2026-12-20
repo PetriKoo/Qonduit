@@ -1,8 +1,8 @@
 import QtQuick
 
-// Säiliöikkunan tilarivi (Qonduit-isäntä, ContainerView): moduulin asettama teksti olion `status`-kentästä (esim. tilauksen yhteenveto "Tuotteita: 3   Yhteensä: 13,50 €").
-// Moduuli lähettää tämän `set_shell_qml`-viestillä (target statusbar, protokolla 13.6). host.data: text, colors (panel_bg, panel_text, field_border, accent);
-// moduulin data voi antaa `height` (px, oletus 26). Rivi piilotetaan, kun teksti on tyhjä. Ilman tätä isäntä käyttää QLabelia.
+// A container window's status line (Qonduit host, ContainerView): the text set by the module from the object's `status` field (e.g. an order's summary "Products: 3   Total: 13.50 €").
+// The module sends this with the `set_shell_qml` message (target statusbar, protocol 13.6). host.data: text, colors (panel_bg, panel_text, field_border, accent);
+// the module's data can give `height` (px, default 26). The row is hidden when the text is empty. Without this the host uses a QLabel.
 Rectangle {
     id: root
     readonly property var d: host.data

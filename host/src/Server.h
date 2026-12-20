@@ -15,7 +15,7 @@ class QInputDialog;
 class QMessageBox;
 class Shell;
 
-/// Yksi moduuliyhteys: lukee protokollan viestit riveittäin ja omistaa moduulin ikkunat.
+/// One module connection: reads the protocol's messages line by line and owns the module's windows.
 class ClientConnection : public QObject {
     Q_OBJECT
 public:
@@ -25,14 +25,14 @@ public:
     int clientId() const { return id_; }
     const QString& app() const { return app_; }
 
-    /// Lähettää tapahtuman moduulille (yksi JSON-rivi).
+    /// Sends an event to the module (one JSON line).
     void send(const QJsonObject& message);
     bool helloDone() const { return hello_; }
     bool monitorsSubscribed() const { return monitorsSubscribed_; }
     void sendShutdown();
 
 public slots:
-    /// Isännän omien näkymien QML-virhe moduulille, joka asetti QML:n (`shell_qml_error`).
+    /// A QML error in the host's own views for the module that set the QML (`shell_qml_error`).
     void shellQmlError(const QString& target, const QString& message);
 
 private slots:
@@ -61,8 +61,8 @@ private:
     void fail(const QString& code, const QString& message);
     ManagedWindow* windowFor(const QJsonObject& m);
     void teardown();
-    QMetaObject::Connection wmKeyConn_;   // pikanäppäinten tapahtumat (wm_set_keys)
-    QMetaObject::Connection wmConn_;   // tilaus ikkunatapahtumiin (wm_subscribe)
+    QMetaObject::Connection wmKeyConn_;   // the shortcut events (wm_set_keys)
+    QMetaObject::Connection wmConn_;   // the subscription to window events (wm_subscribe)
 
     class Server* server_;
     QLocalSocket* socket_;
@@ -75,10 +75,10 @@ private:
     QHash<QString, ManagedWindow*> windows_;
     QList<QPointer<QMessageBox>> boxes_;
     QList<QPointer<QInputDialog>> prompts_;
-    QList<QPointer<class QmlDialog>> qmlDialogs_;   // moduulin QML:llä näytetyt viesti- ja kysymysikkunat
+    QList<QPointer<class QmlDialog>> qmlDialogs_;   // message and question windows shown with the module's QML
 };
 
-/// Kuuntelee moduuliyhteyksiä Unix-socketissa.
+/// Listens for module connections on a Unix socket.
 class Server : public QObject {
     Q_OBJECT
 public:

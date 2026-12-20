@@ -1,34 +1,34 @@
 #!/usr/bin/env python3
-"""Pienin mahdollinen Qonduit-moduuli Pythonilla: ikkuna, jossa on teksti ja painike. Painallus päivittää tekstin.
+"""The smallest possible Qonduit module in Python: a window with a text and a button. Pressing the button updates the text.
 
-Suorita isännän ollessa käynnissä:  python3 python/examples/hello.py
+Run while the host is running:  python3 python/examples/hello.py
 """
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # qonduit-paketti ilman asennusta
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # the qonduit package without installing
 import qonduit  # noqa: E402
 from qonduit import ui  # noqa: E402
 
 
 def main():
-    with qonduit.connect("HelloPython") as host:                     # 1. yhdistä isäntään
+    with qonduit.connect("HelloPython") as host:                     # 1. connect to the host
         clicks = 0
 
-        win = host.window("main", "Hei Python").size(320, 160)       # 2. kuvaa ikkuna: otsikko, koko, sisältö
-        win.add(ui.label("Hei maailma!", id="greeting"),
-                ui.button("hello", "Paina minua"))
+        win = host.window("main", "Hello Python").size(320, 160)     # 2. describe the window: title, size, contents
+        win.add(ui.label("Hello world!", id="greeting"),
+                ui.button("hello", "Press me"))
 
-        @win.on_click("hello")                                       # 3. reagoi käyttäjään
+        @win.on_click("hello")                                       # 3. react to the user
         def clicked(event):
             nonlocal clicks
             clicks += 1
-            win.set_text("greeting", "Painettu %d kertaa" % clicks)
+            win.set_text("greeting", "Pressed %d times" % clicks)
 
-        win.on_close(host.stop)                                      # ikkunan sulkeminen päättää moduulin
+        win.on_close(host.stop)                                      # closing the window ends the module
 
-        win.show()                                                   # 4. näytä ikkuna
-        host.run()                                                   # 5. käsittele tapahtumat, kunnes yhteys päättyy
+        win.show()                                                   # 4. show the window
+        host.run()                                                   # 5. handle events until the connection ends
 
 
 if __name__ == "__main__":

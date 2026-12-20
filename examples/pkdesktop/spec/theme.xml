@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Qonduit-työpöydän teema: värit, mitat, ajat, fontti ja taustakuva. Muoto: ../../protocol.md luku 9.
-  PKDesktop-moduuli lähettää tämän isännälle käynnistyessään (set_theme). Arvot ovat samat kuin isännän sisäänrakennetut
-  oletukset, joten tiedoston muokkaaminen riittää ulkoasun muuttamiseen (ei C++-muutoksia). Värit: #RRGGBB, #RRGGBBAA,
-  rgb(r,g,b) tai rgba(r,g,b,a) (a = 0..1). Puuttuva arvo = oletus.
+  The Qonduit desktop's theme: colors, dimensions, times, font and wallpaper. Format: ../../protocol.md chapter 9.
+  The PKDesktop module sends this to the host when it starts (set_theme). The values are the same as the host's built-in
+  defaults, so editing the file is enough to change the look (no C++ changes). Colors: #RRGGBB, #RRGGBBAA,
+  rgb(r,g,b) or rgba(r,g,b,a) (a = 0..1). A missing value = the default.
 -->
 <pkdesktop-theme version="1">
   <colors
@@ -46,10 +46,10 @@
       splash_fade_out="900"
       splash_hold="1300"
   />
-  <!-- Tehtäväpalkin osat päälle/pois -->
+  <!-- Taskbar parts on/off -->
   <flags taskbar_visible="true" taskbar_start="true" taskbar_windows="true" taskbar_clock="true"/>
-  <font family="" size="0"/>   <!-- family tyhjä = järjestelmän oletus; size 0 = oletus (pt) -->
-  <!-- type: gradient | image; kuva haetaan nimellä (spec/wallpapers tai välimuistikansio/wallpapers); mode: fill | fit | center | tile -->
+  <font family="" size="0"/>   <!-- family empty = the system default; size 0 = default (pt) -->
+  <!-- type: gradient | image; the image is looked up by name (spec/wallpapers or cache folder/wallpapers); mode: fill | fit | center | tile -->
   <wallpaper type="gradient" mode="fill" file="" from="#090D1FFF" to="#1E1B4BFF">
     <glow x="0.18" y="0.22" radius="0.55" color="#38BDF846"/>
     <glow x="0.85" y="0.85" radius="0.6" color="#6366F155"/>

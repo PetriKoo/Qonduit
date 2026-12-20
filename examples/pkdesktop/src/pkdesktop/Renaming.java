@@ -6,9 +6,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Olioiden ja kenttien uudelleennimeämisen säännöt (SPEC.md 2.9): nimien normalisointi ja tarkistus sekä kentän nimeäminen
- * uudelleen kenttäjärjestystä säilyttäen. Tyypin määrittelyyn kuuluvia kenttiä (types.xml:n {@code <field>}, kysymykset ja
- * yhteenvedot) ei voi nimetä uudelleen, koska säännöt viittaavat niihin nimellä.
+ * The rules of renaming objects and fields (SPEC.md 2.9): normalizing and checking names, and renaming a field
+ * while keeping the field order. Fields that belong to a type's definition (types.xml's {@code <field>}, the prompts and
+ * the summaries) cannot be renamed, because the rules refer to them by name.
  *
  * @author petri
  */
@@ -17,15 +17,15 @@ public final class Renaming {
     public static final int MAX_ITEM_NAME = 128;
     public static final int MAX_FIELD_NAME = 64;
 
-    /** Kentän uudelleennimeämisen tulos. */
+    /** The result of renaming a field. */
     public enum Result { OK, UNCHANGED, INVALID, MISSING, RESERVED, EXISTS }
 
     private Renaming() { }
 
-    /** Olion nimi trimmattuna, tai null, jos se on tyhjä, liian pitkä tai sisältää ohjausmerkkejä. */
+    /** The object's name trimmed, or null if it is empty, too long or contains control characters. */
     public static String itemName(String input) { return clean( input, MAX_ITEM_NAME ); }
 
-    /** Kentän nimi trimmattuna, tai null, jos se on virheellinen (kuten {@link #itemName}, enintään 64 merkkiä). */
+    /** The field's name trimmed, or null if it is invalid (like {@link #itemName}, at most 64 characters). */
     public static String fieldName(String input) { return clean( input, MAX_FIELD_NAME ); }
 
     private static String clean(String input, int max) {
@@ -36,7 +36,7 @@ public final class Renaming {
         return s;
     }
 
-    /** Kentät, jotka kuuluvat jonkin tyypin määrittelyyn (oletuskentät, pudotuskysymykset, yhteenvedot): kiinteitä. */
+    /** The fields that belong to some type's definition (default fields, drop prompts, summaries): fixed. */
     public static Set<String> reservedFields() {
         Set<String> set = new LinkedHashSet<>();
         for (ItemType t : ItemType.all()) {
@@ -48,13 +48,13 @@ public final class Renaming {
         return set;
     }
 
-    /** Voiko kentän nimen vaihtaa (ei kuulu tyypin määrittelyyn). */
+    /** Whether the field's name can be changed (does not belong to a type's definition). */
     public static boolean canRename(String field) { return !reservedFields().contains( field ); }
 
     /**
-     * Nimeää olion kentän uudelleen niin, että kenttien järjestys säilyy ja arvo seuraa mukana. Järjestys tarkistuksessa:
-     * uusi nimi virheellinen, vanhaa kenttää ei ole, nimi ei muutu, vanha tai uusi nimi kuuluu tyypin määrittelyyn,
-     * uusi nimi on jo käytössä.
+     * Renames an object's field so that the order of the fields is kept and the value follows. The order of the checks:
+     * the new name is invalid, the old field does not exist, the name does not change, the old or the new name belongs to a type's definition,
+     * the new name is already in use.
      */
     public static Result renameField(DesktopItem item, String oldName, String newName) {
         String to = fieldName( newName );

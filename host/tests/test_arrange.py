@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Ikonien järjestäminen (item_arrange) ja ikonikoon muutospyyntö (icon_zoom, Ctrl+pyörä): annettu järjestys, automaattinen asettelu (kiinteät paikat pois), virheet,
-vain oman moduulin oliot, zoom-tapahtuma moduuleille. Ajaa isännän ilman näyttöä.
+"""Arranging icons (item_arrange) and the icon size change request (icon_zoom, Ctrl+wheel): the given order, automatic layout (fixed positions removed), errors,
+only the module's own objects, the zoom event for modules. Runs the host without a display.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_arrange.py
+Usage (from the project's root):  python3 host/tests/test_arrange.py
 """
 import os
 import sys
@@ -23,7 +23,7 @@ def scene(c):
 def main():
     with running_host() as (sock, cache, run):
         c = Client(sock)
-        c.hello("järjestys")
+        c.hello("order")
         c.send({"action": "define_type", "type": "t", "icon": "subprogram.png"})
         c.send({"action": "define_type", "type": "k", "container": True, "icon": "group.png"})
         for i, name in enumerate(["Cc", "Aa", "Bb", "Dd"]):
@@ -32,58 +32,58 @@ def main():
         for n in ["z", "y", "x"]:
             c.send({"action": "item_add", "item_id": n, "type": "t", "name": n, "parent_id": "K"})
         time.sleep(0.4)
-        check(scene(c)["order"]["desktop"] == ["Cc", "Aa", "Bb", "Dd", "K"], "alkujärjestys on lisäysjärjestys", scene(c)["order"])
+        check(scene(c)["order"]["desktop"] == ["Cc", "Aa", "Bb", "Dd", "K"], "the initial order is the order of addition", scene(c)["order"])
 
         c.send({"action": "item_arrange", "ids": ["Aa", "Bb", "Cc"]})
         time.sleep(0.2)
         o = scene(c)["order"]["desktop"]
-        check(o == ["Dd", "K", "Aa", "Bb", "Cc"], "annetut siirtyvät loppuun annetussa järjestyksessä, loput säilyvät edellä", o)
+        check(o == ["Dd", "K", "Aa", "Bb", "Cc"], "the given ones move to the end in the given order, the rest stay ahead", o)
         it = {i["item_id"]: i for i in scene(c)["items"]}
-        check("x" in it["Aa"] and it["Aa"]["x"] == 120, "ilman auto-valintaa kiinteät paikat säilyvät", it["Aa"])
+        check("x" in it["Aa"] and it["Aa"]["x"] == 120, "without the auto choice fixed positions stay", it["Aa"])
 
         c.send({"action": "item_arrange", "ids": ["Cc", "Bb", "Aa", "Dd", "K"], "auto": True})
         time.sleep(0.2)
         s = scene(c)
-        check(s["order"]["desktop"] == ["Cc", "Bb", "Aa", "Dd", "K"], "kaikki järjestyksessä", s["order"]["desktop"])
+        check(s["order"]["desktop"] == ["Cc", "Bb", "Aa", "Dd", "K"], "all in order", s["order"]["desktop"])
         it = {i["item_id"]: i for i in s["items"]}
-        check(all("x" not in it[n] for n in ["Cc", "Bb", "Aa", "Dd", "K"]), "auto: kiinteät paikat poistuvat (automaattinen asettelu)", it["Aa"])
+        check(all("x" not in it[n] for n in ["Cc", "Bb", "Aa", "Dd", "K"]), "auto: fixed positions are removed (automatic layout)", it["Aa"])
 
-        # säiliön sisällä
+        # inside a container
         c.send({"action": "item_arrange", "parent_id": "K", "ids": ["x", "y", "z"], "auto": True})
         time.sleep(0.2)
-        check(scene(c)["order"]["K"] == ["x", "y", "z"], "säiliön lapset järjestyvät", scene(c)["order"].get("K"))
+        check(scene(c)["order"]["K"] == ["x", "y", "z"], "the container's children are ordered", scene(c)["order"].get("K"))
 
-        # virheet
+        # errors
         def err(**m):
             c.send(dict({"action": "item_arrange"}, **m))
             return c.expect("error", 1)
-        e = err(ids=["ei-ole"])
-        check(e and e["code"] == "not_found", "tuntematon olio hylätään", e)
+        e = err(ids=["missing"])
+        check(e and e["code"] == "not_found", "an unknown object is rejected", e)
         e = err(ids=["x"])
-        check(e and e["code"] == "bad_request", "olio toisessa säiliössä hylätään", e)
+        check(e and e["code"] == "bad_request", "an object in another container is rejected", e)
         e = err(ids="Aa")
-        check(e and e["code"] == "bad_request", "ids pitää olla lista", e)
-        e = err(ids=["Aa"], parent_id="ei-ole")
-        check(e and e["code"] in ("not_found", "bad_parent"), "tuntematon säiliö hylätään", e)
+        check(e and e["code"] == "bad_request", "ids must be a list", e)
+        e = err(ids=["Aa"], parent_id="missing")
+        check(e and e["code"] in ("not_found", "bad_parent"), "an unknown container is rejected", e)
 
-        # toisen moduulin oliot eivät kuulu tälle
+        # another module's objects do not belong to this one
         d = Client(sock)
-        d.hello("toinen")
+        d.hello("second")
         d.send({"action": "define_type", "type": "u"})
         d.send({"action": "item_add", "item_id": "Ö", "type": "u", "name": "Ö"})
         time.sleep(0.2)
         c.send({"action": "item_arrange", "ids": ["Ö"]})
-        check(c.expect("error", 1)["code"] == "not_found", "toisen moduulin oliota ei voi järjestää")
+        check(c.expect("error", 1)["code"] == "not_found", "another module's object cannot be arranged")
 
-        # Ctrl+pyörä: icon_zoom kaikille moduuleille, joilla on tyyppejä; tavallinen pyörä ei
+        # Ctrl+wheel: icon_zoom for all modules that have types; an ordinary wheel does not
         c.send({"action": "debug_wheel", "delta": 120, "ctrl": True})
         z = c.expect("icon_zoom", 2)
-        check(z and z["direction"] == 1, "Ctrl+pyörä ylös: icon_zoom +1", z)
-        check(d.expect("icon_zoom", 2) is not None, "myös toinen moduuli saa sen")
+        check(z and z["direction"] == 1, "Ctrl+wheel up: icon_zoom +1", z)
+        check(d.expect("icon_zoom", 2) is not None, "the other module gets it too")
         c.send({"action": "debug_wheel", "delta": -120, "ctrl": True})
-        check(c.expect("icon_zoom", 2)["direction"] == -1, "Ctrl+pyörä alas: icon_zoom −1")
+        check(c.expect("icon_zoom", 2)["direction"] == -1, "Ctrl+wheel down: icon_zoom −1")
         c.send({"action": "debug_wheel", "delta": 120})
-        check(c.expect("icon_zoom", 0.6) is None, "tavallinen pyörä ei lähetä zoomia")
+        check(c.expect("icon_zoom", 0.6) is None, "an ordinary wheel does not send a zoom")
     return R.summary()
 
 

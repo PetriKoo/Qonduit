@@ -81,7 +81,7 @@ xwininfo -root -tree | grep -E &quot;qonduit|probe&quot;</code></pre>
 </table>
 <p>A combination is modifiers (<code>Ctrl</code>, <code>Alt</code>, <code>Shift</code>, <code>Super</code>) plus one key (<code>a</code>–<code>z</code>, <code>0</code>–<code>9</code>, <code>F1</code>–<code>F12</code>, <code>Return</code>, <code>Tab</code>, <code>Left</code>…). Try it: add a line to <code>keys.xml</code> that starts a web browser (use any program you have):</p>
 <pre><code class="xml">&lt;key combo=&quot;Super+b&quot; action=&quot;launch&quot; arg=&quot;firefox&quot;/&gt;</code></pre>
-<p>Restart the nested desktop, press <kbd>Super</kbd>+<kbd>b</kbd> inside it. If nothing happens and the log says <em>Pikanäppäimet jo toisen ohjelman käytössä</em> ("hotkeys already in use by another program"), another program has grabbed that combination.</p>
+<p>Restart the nested desktop, press <kbd>Super</kbd>+<kbd>b</kbd> inside it. If nothing happens and the log says <em>Shortcuts already used by another program</em>, another program has grabbed that combination.</p>
 <div class="why">Why can a window manager have hotkeys when the keyboard goes to the focused program? Because of an X11 feature called a <em>key grab</em>: a client may ask the server to deliver a given key combination to <em>it</em>, whichever window has the focus. The host grabs your combinations on the root window (also with Caps Lock and Num Lock on, so they never "stop working"). The price: while a combination is grabbed no program can use it - choose combinations with <kbd>Super</kbd>, which applications rarely use. The same mechanism powers the arrow keys of the "Move" mode in chapter 7.</div>
 
 <h2>Step 4 – Rules for other programs' windows: <code>windows.xml</code></h2>

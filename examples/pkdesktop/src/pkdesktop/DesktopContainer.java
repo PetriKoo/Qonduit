@@ -5,8 +5,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Olio, joka voi sisältää muita olioita (ryhmä, tilaus, kansio).
- * Hyväksyttävät tyypit tulevat säiliön tyypiltä; tyhjä joukko hyväksyy kaiken.
+ * An object that can contain other objects (a group, an order, a folder).
+ * The accepted types come from the container's type; an empty set accepts everything.
  *
  * @author petri
  */
@@ -24,7 +24,7 @@ public class DesktopContainer extends DesktopItem {
 
     public void removeChild(DesktopItem item) { children.remove( item ); }
 
-    /** Järjestää lapset annetun vertailijan mukaan (vakaa). */
+    /** Sorts the children by the given comparator (stable). */
     public void sortChildren(java.util.Comparator<DesktopItem> order) { children.sort( order ); }
 
     public boolean acceptsType(ItemType t) {
@@ -33,7 +33,7 @@ public class DesktopContainer extends DesktopItem {
 
     public boolean accepts(DesktopItem item) { return acceptsType( item.getType() ); }
 
-    /** Onko olio tämän säiliön sisällä millä tahansa syvyydellä. */
+    /** Whether the object is inside this container at any depth. */
     public boolean containsDeep(DesktopItem item) {
         for (DesktopItem child : children) {
             if (child == item) return true;
@@ -42,7 +42,7 @@ public class DesktopContainer extends DesktopItem {
         return false;
     }
 
-    /** Syväkopio: myös sisältö kopioidaan. */
+    /** A deep copy: the contents are copied too. */
     @Override
     public DesktopContainer copy() {
         DesktopContainer c = new DesktopContainer( getName(), getType() );

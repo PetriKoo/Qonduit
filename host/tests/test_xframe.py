@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Muiden ohjelmien X11-ikkunat moduulin QML-kehyksellä (windowframe): xterm saa QML-otsikkopalkin, otsikko ja aktiivisuus päivittyvät, kehyksen mitat
-näkyvät wm-kuvauksessa, suurenna/pienennä/sulje-painikkeet toimivat (sulku lähettää WM_DELETE_WINDOW), kehyksetön sääntö ohittaa kehyksen. Xephyr-näytöllä.
+"""Other programs' X11 windows with the module's QML frame (windowframe): xterm gets a QML title bar, the title and activity are updated, the frame's dimensions
+show in the wm description, the maximize/minimize/close buttons work (closing sends WM_DELETE_WINDOW), a frameless rule overrides the frame. On a Xephyr display.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_xframe.py
+Usage (from the project's root):  python3 host/tests/test_xframe.py
 """
 import os
 import re
@@ -27,98 +27,98 @@ def qget(c, win, obj, prop):
 def main():
     missing = [t for t in ["Xephyr", "xterm", "xdotool", "wmctrl", "xprop"] if not shutil.which(t)]
     if missing or not os.path.exists(HOST):
-        print("OHITETAAN (puuttuu: " + ", ".join(missing or [HOST]) + ")")
+        print("SKIPPED (missing: " + ", ".join(missing or [HOST]) + ")")
         return 0
     s = Session()
     try:
         with open(os.path.join(SPEC, "qml", "windowframe.qml"), encoding="utf-8") as f:
             s.c.send({"action": "set_shell_qml", "target": "windowframe", "source": f.read()})
         time.sleep(0.4)
-        p = xterm(s, "kehystetty")
-        w = wait_for(lambda: s.win("kehystetty"))
-        check(w is not None and w["decorated"] is True, "xterm tulee hallintaan ja on kehystetty", w)
-        check(w and w["frame"]["top"] > 20 and w["frame"]["left"] > 0, "kehyksen mitat näkyvät (otsikkopalkki + reunus)", w and w["frame"])
-        check(wait_for(lambda: qget(s.c, "@frame:kehystetty", "title", "text") == "kehystetty"), "QML-otsikkopalkki näyttää ikkunan otsikon")
-        check(qget(s.c, "@frame:kehystetty", "", "d")["active"] is True, "uusi ikkuna on aktiivinen")
+        p = xterm(s, "framed")
+        w = wait_for(lambda: s.win("framed"))
+        check(w is not None and w["decorated"] is True, "xterm comes under management and is framed", w)
+        check(w and w["frame"]["top"] > 20 and w["frame"]["left"] > 0, "the frame's dimensions show (title bar + border)", w and w["frame"])
+        check(wait_for(lambda: qget(s.c, "@frame:framed", "title", "text") == "framed"), "the QML title bar shows the window's title")
+        check(qget(s.c, "@frame:framed", "", "d")["active"] is True, "a new window is active")
 
-        s.x("xdotool", "search", "--name", "kehystetty", "set_window", "--name", "uusi otsikko")
-        check(wait_for(lambda: qget(s.c, "@frame:uusi otsikko", "title", "text") == "uusi otsikko"), "otsikon vaihto päivittää palkin")
+        s.x("xdotool", "search", "--name", "framed", "set_window", "--name", "new title")
+        check(wait_for(lambda: qget(s.c, "@frame:new title", "title", "text") == "new title"), "a title change updates the bar")
 
-        # ohjelma muuttaa itse oman ikkunansa kokoa (esim. GTK-pääte kirjaimiin sovittaessa): kehys seuraa, eikä asiakkaan alle jää tyhjää aluetta.
-        # xterm sovittaa koon kirjainruudukkoon, joten lopullinen koko voi poiketa pyydetystä: kehyksen ja asiakkaan koon pitää silti täsmätä.
-        time.sleep(1.3)   # hallintaan ottamisen jälkeinen asettelu (noin sekunti) ei saa sekoittua ohjelman omaan koonmuutokseen
-        s.x("xdotool", "search", "--name", "uusi otsikko", "windowsize", "520", "330")
+        # the program resizes its own window itself (e.g. a GTK terminal fitting to characters): the frame follows, and no empty area is left below the client.
+        # xterm fits the size to the character grid, so the final size can differ from the requested one: the frame's and the client's size must still match.
+        time.sleep(1.3)   # the layout after taking under management (about a second) must not get mixed with the program's own resize
+        s.x("xdotool", "search", "--name", "new title", "windowsize", "520", "330")
 
         def client_size():
-            m = re.search(r"Geometry: (\d+)x(\d+)", s.x("xdotool", "search", "--name", "uusi otsikko", "getwindowgeometry"))
+            m = re.search(r"Geometry: (\d+)x(\d+)", s.x("xdotool", "search", "--name", "new title", "getwindowgeometry"))
             return (int(m.group(1)), int(m.group(2))) if m else None
 
         def synced():
-            w_ = s.win("uusi otsikko")
+            w_ = s.win("new title")
             return w_ is not None and client_size() == (w_["width"], w_["height"]) and w_["width"] > 400
-        check(wait_for(synced, 5), "ohjelman oma koonmuutos: kehys ja asiakasikkuna pysyvät samankokoisina", (client_size(), {k: (s.win("uusi otsikko") or {}).get(k) for k in ("width", "height")}))
+        check(wait_for(synced, 5), "the program's own resize: the frame and the client window stay the same size", (client_size(), {k: (s.win("new title") or {}).get(k) for k in ("width", "height")}))
 
-        # suurenna ja palauta
-        s.c.send({"action": "debug_qml_invoke", "window_id": "@frame:uusi otsikko", "object": "btn:maximize", "method": "click"})
-        check(wait_for(lambda: (s.win("uusi otsikko") or {}).get("state") == "maximized"), "suurennuspainike suurentaa X11-ikkunan")
-        s.c.send({"action": "debug_qml_invoke", "window_id": "@frame:uusi otsikko", "object": "btn:maximize", "method": "click"})
-        check(wait_for(lambda: (s.win("uusi otsikko") or {}).get("state") == "normal"), "uusi painallus palauttaa sen")
+        # maximize and restore
+        s.c.send({"action": "debug_qml_invoke", "window_id": "@frame:new title", "object": "btn:maximize", "method": "click"})
+        check(wait_for(lambda: (s.win("new title") or {}).get("state") == "maximized"), "the maximize button maximizes the X11 window")
+        s.c.send({"action": "debug_qml_invoke", "window_id": "@frame:new title", "object": "btn:maximize", "method": "click"})
+        check(wait_for(lambda: (s.win("new title") or {}).get("state") == "normal"), "a new press restores it")
 
-        # pienennä
-        s.c.send({"action": "debug_qml_invoke", "window_id": "@frame:uusi otsikko", "object": "btn:minimize", "method": "click"})
-        check(wait_for(lambda: (s.win("uusi otsikko") or {}).get("state") == "minimized"), "pienennyspainike pienentää ikkunan")
-        s.c.send({"action": "debug_wm_activate", "xid": s.win("uusi otsikko")["xid"]})
-        check(wait_for(lambda: (s.win("uusi otsikko") or {}).get("state") == "normal"), "aktivointi palauttaa pienennetyn")
+        # minimize
+        s.c.send({"action": "debug_qml_invoke", "window_id": "@frame:new title", "object": "btn:minimize", "method": "click"})
+        check(wait_for(lambda: (s.win("new title") or {}).get("state") == "minimized"), "the minimize button minimizes the window")
+        s.c.send({"action": "debug_wm_activate", "xid": s.win("new title")["xid"]})
+        check(wait_for(lambda: (s.win("new title") or {}).get("state") == "normal"), "activation restores a minimized one")
 
-        # huomiopyyntö (_NET_WM_STATE_DEMANDS_ATTENTION) ja koko ruutu (_NET_WM_STATE_FULLSCREEN)
+        # attention request (_NET_WM_STATE_DEMANDS_ATTENTION) and full screen (_NET_WM_STATE_FULLSCREEN)
         with open(os.path.join(SPEC, "qml", "taskbar.qml"), encoding="utf-8") as f:
             s.c.send({"action": "set_shell_qml", "target": "taskbar", "source": f.read(), "data": {"locale": "fi", "timeFormat": "HH:mm", "dateFormat": "d.M."}})
-        xterm(s, "toinen")
-        wait_for(lambda: s.win("toinen"))
-        # 1) WM_HINTS-urgency: xterm asettaa sen äänimerkistä (bellIsUrgent)
-        s.app("xterm", "-T", "kello", "-xrm", "XTerm*bellIsUrgent: true", "-e", "sh", "-c", "sleep 1.5; printf '\\a'; sleep 60")
-        wait_for(lambda: s.win("kello"))
-        xterm(s, "peittävä")   # uusin ikkuna on aktiivinen, joten kello ei ole
-        wait_for(lambda: s.win("peittävä"))
-        check(wait_for(lambda: (s.win("kello") or {}).get("urgent") is True, 8), "WM_HINTS-urgency merkitsee ikkunan (urgent)")
+        xterm(s, "second")
+        wait_for(lambda: s.win("second"))
+        # 1) WM_HINTS urgency: xterm sets it on the bell (bellIsUrgent)
+        s.app("xterm", "-T", "bell", "-xrm", "XTerm*bellIsUrgent: true", "-e", "sh", "-c", "sleep 1.5; printf '\\a'; sleep 60")
+        wait_for(lambda: s.win("bell"))
+        xterm(s, "covering")   # the newest window is active, so bell is not
+        wait_for(lambda: s.win("covering"))
+        check(wait_for(lambda: (s.win("bell") or {}).get("urgent") is True, 8), "WM_HINTS urgency marks the window (urgent)")
         def task_urgent(title):
             s.c.send({"action": "debug_qml", "window_id": "@taskbar", "object": "", "property": "tasks"})
             m = s.c.expect("debug_qml", 1.5)
             return [t["urgent"] for t in (m or {}).get("value") or [] if t["title"] == title]
-        check(wait_for(lambda: task_urgent("kello") == [True]), "tehtäväpalkin painike saa urgent-tilan")
-        s.c.send({"action": "debug_wm_activate", "xid": s.win("kello")["xid"]})
-        check(wait_for(lambda: (s.win("kello") or {}).get("urgent") is False and task_urgent("kello") == [False]), "aktivointi kuittaa huomiopyynnön")
-        # 2) _NET_WM_STATE_DEMANDS_ATTENTION (ClientMessage juureen)
+        check(wait_for(lambda: task_urgent("bell") == [True]), "the taskbar button gets the urgent state")
+        s.c.send({"action": "debug_wm_activate", "xid": s.win("bell")["xid"]})
+        check(wait_for(lambda: (s.win("bell") or {}).get("urgent") is False and task_urgent("bell") == [False]), "activation acknowledges the attention request")
+        # 2) _NET_WM_STATE_DEMANDS_ATTENTION (a ClientMessage to the root)
         import xcffib, xcffib.xproto as xp, struct
         conn = xcffib.connect(s.display)
         root = conn.get_setup().roots[0].root
         def atom(name):
             return conn.core.InternAtom(False, len(name), name).reply().atom
-        target = s.win("uusi otsikko")["xid"]
+        target = s.win("new title")["xid"]
         def state_msg(action, name):
             ev = struct.pack("BBHII", 33, 32, 0, target, atom("_NET_WM_STATE")) + struct.pack("5I", action, atom(name), 0, 1, 0)
             conn.core.SendEvent(False, root, xp.EventMask.SubstructureRedirect | xp.EventMask.SubstructureNotify, ev)
             conn.flush()
         state_msg(1, "_NET_WM_STATE_DEMANDS_ATTENTION")
-        check(wait_for(lambda: (s.win("uusi otsikko") or {}).get("urgent") is True), "_NET_WM_STATE_DEMANDS_ATTENTION merkitsee ikkunan")
+        check(wait_for(lambda: (s.win("new title") or {}).get("urgent") is True), "_NET_WM_STATE_DEMANDS_ATTENTION marks the window")
         state_msg(0, "_NET_WM_STATE_DEMANDS_ATTENTION")
-        check(wait_for(lambda: (s.win("uusi otsikko") or {}).get("urgent") is False), "poisto kuittaa sen")
+        check(wait_for(lambda: (s.win("new title") or {}).get("urgent") is False), "removing acknowledges it")
         xid = hex(target)
         s.x("wmctrl", "-i", "-r", xid, "-b", "add,fullscreen")
-        check(wait_for(lambda: (s.win("uusi otsikko") or {}).get("state") == "maximized"), "fullscreen täyttää työpöytäalueen (suurennus)")
+        check(wait_for(lambda: (s.win("new title") or {}).get("state") == "maximized"), "fullscreen fills the desktop area (maximize)")
         s.x("wmctrl", "-i", "-r", xid, "-b", "remove,fullscreen")
-        check(wait_for(lambda: (s.win("uusi otsikko") or {}).get("state") == "normal"), "fullscreenin poisto palauttaa ikkunan")
+        check(wait_for(lambda: (s.win("new title") or {}).get("state") == "normal"), "removing fullscreen restores the window")
 
-        # kehyksetön sääntö
-        s.c.send({"action": "wm_set_rules", "rules": [{"match": {"title_contains": "alasti"}, "decorated": False}]})
+        # a frameless rule
+        s.c.send({"action": "wm_set_rules", "rules": [{"match": {"title_contains": "bare"}, "decorated": False}]})
         s.c.expect("wm_rules", 1)
-        xterm(s, "alasti")
-        w2 = wait_for(lambda: s.win("alasti"))
-        check(w2 is not None and w2["decorated"] is False and qget(s.c, "@frame:alasti", "title", "text") is None, "sääntö decorated=false ohittaa QML-kehyksen", w2)
+        xterm(s, "bare")
+        w2 = wait_for(lambda: s.win("bare"))
+        check(w2 is not None and w2["decorated"] is False and qget(s.c, "@frame:bare", "title", "text") is None, "the rule decorated=false overrides the QML frame", w2)
 
-        # sulku lähettää WM_DELETE_WINDOW: xterm päättyy
-        s.c.send({"action": "debug_qml_invoke", "window_id": "@frame:uusi otsikko", "object": "btn:close", "method": "click"})
-        check(wait_for(lambda: s.win("uusi otsikko") is None, 6) and wait_for(lambda: p.poll() is not None, 6), "sulkupainike sulkee ikkunan ja ohjelma saa WM_DELETE_WINDOWin")
+        # closing sends WM_DELETE_WINDOW: xterm ends
+        s.c.send({"action": "debug_qml_invoke", "window_id": "@frame:new title", "object": "btn:close", "method": "click"})
+        check(wait_for(lambda: s.win("new title") is None, 6) and wait_for(lambda: p.poll() is not None, 6), "the close button closes the window and the program gets WM_DELETE_WINDOW")
     finally:
         s.close()
     return R.summary()

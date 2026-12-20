@@ -15,9 +15,9 @@ import qonduit.client.HostWm;
 import qonduit.client.WmLayouts;
 
 /**
- * Ikkunanhallinnan politiikka Javalla: pikanäppäimet ja työtilat luetaan tiedostosta spec/keys.xml, ja moduuli toteuttaa
- * toiminnot (työtilan vaihto, siirto, sulkeminen, suurennus, kiertäminen, asettelut ruudukkoon tai pääikkuna + pino) isännän
- * yleisillä komennoilla ({@link HostWm}). Isäntä hoitaa vain mekanismin: näppäinkaappauksen, piilotuksen ja kehykset.
+ * The window management policy in Java: the shortcuts and workspaces are read from the file spec/keys.xml, and the module implements
+ * the actions (switching workspace, moving, closing, maximizing, cycling, layouts in a grid or master + stack) with the host's
+ * general commands ({@link HostWm}). The host handles only the mechanism: key grabbing, hiding and the frames.
  *
  * @author petri
  */
@@ -30,11 +30,11 @@ final class WmPolicy {
     private final HostClient host;
     private final HostWm wm;
     private final Map<String, Binding> bindings = new LinkedHashMap<>();
-    private final List<Long> order = new ArrayList<>();            // ikkunat saapumisjärjestyksessä
-    private final Map<Integer, String> layouts = new java.util.HashMap<>();   // työtila -> asettelu
+    private final List<Long> order = new ArrayList<>();            // the windows in the order of arrival
+    private final Map<Integer, String> layouts = new java.util.HashMap<>();   // workspace -> layout
     private int count = 1;
     private List<String> names = List.of();
-    private final Map<String, java.util.function.Consumer<String>> custom;   // moduulin omat toiminnot (action -> arg)
+    private final Map<String, java.util.function.Consumer<String>> custom;   // the module's own actions (action -> arg)
 
     private WmPolicy(HostClient host, Map<String, java.util.function.Consumer<String>> custom) {
         this.custom = custom;
@@ -42,14 +42,14 @@ final class WmPolicy {
         this.wm = host.wm();
     }
 
-    /** Käynnistää politiikan, jos spec/keys.xml löytyy. Virhe tiedostossa ei estä käynnistystä. */
+    /** Starts the policy if spec/keys.xml is found. An error in the file does not prevent starting. */
     static void start(HostClient host) {
         start( host, null, Map.of() );
     }
 
     /**
-     * Kuten {@link #start(HostClient)}, mutta lukee perusnäppäinten lisäksi tiedoston {@code extraKeys} (esim. keys-session.xml) ja toteuttaa niiden
-     * toiminnot {@code custom}-kartan käsittelijöillä (toiminnon nimi -> argumentti).
+     * Like {@link #start(HostClient)}, but reads besides the basic keys the file {@code extraKeys} (e.g. keys-session.xml) and implements their
+     * actions with the handlers of the {@code custom} map (action name -> argument).
      */
     static void start(HostClient host, String extraKeys, Map<String, java.util.function.Consumer<String>> custom) {
         try {
@@ -58,7 +58,7 @@ final class WmPolicy {
             boolean extra = extraKeys != null && p.load( extraKeys );
             if (base || extra) p.run();
         } catch (Exception ex) {
-            System.err.println( "Ikkunanhallinnan asetusten luku epäonnistui (spec/keys.xml): " + ex );
+            System.err.println( "Reading the window management settings failed (spec/keys.xml): " + ex );
         }
     }
 
@@ -95,7 +95,7 @@ final class WmPolicy {
         wm.onAreaChanged( a -> relayoutAll() );
         wm.onWorkspaceChanged( ws -> relayoutAll() );
         wm.onKey( this::onKey );
-        wm.onKeyFailed( ids -> System.err.println( "Pikanäppäimet jo toisen ohjelman käytössä: " + ids.stream().map( id -> bindings.get( id ).combo() ).toList() ) );
+        wm.onKeyFailed( ids -> System.err.println( "Shortcuts already used by another program: " + ids.stream().map( id -> bindings.get( id ).combo() ).toList() ) );
         Map<String, String> keys = new LinkedHashMap<>();
         bindings.forEach( (id, b) -> keys.put( id, b.combo() ) );
         wm.setWorkspaces( count, names );
@@ -103,7 +103,7 @@ final class WmPolicy {
         wm.subscribe();
     }
 
-    // --- toiminnot ---
+    // --- actions ---
 
     private void onKey(String id) {
         Binding b = bindings.get( id );
@@ -135,7 +135,7 @@ final class WmPolicy {
             default -> {
                 java.util.function.Consumer<String> h = custom.get( b.action() );
                 if (h != null) h.accept( b.arg() );
-                else System.err.println( "Tuntematon pikanäppäintoiminto: " + b.action() );
+                else System.err.println( "Unknown shortcut action: " + b.action() );
             }
         }
     }
@@ -153,7 +153,7 @@ final class WmPolicy {
         return null;
     }
 
-    /** Nykyisen työtilan näkyvät ikkunat saapumisjärjestyksessä. */
+    /** The current workspace's visible windows in the order of arrival. */
     private List<HostWm.Window> inWorkspace(int ws) {
         List<HostWm.Window> list = new ArrayList<>();
         for (long xid : order) {
@@ -181,13 +181,13 @@ final class WmPolicy {
         try {
             new ProcessBuilder( command.trim().split( "\\s+" ) ).inheritIO().start();
         } catch (IOException ex) {
-            System.err.println( "Ohjelman käynnistys epäonnistui (" + command + "): " + ex.getMessage() );
+            System.err.println( "Starting the program failed (" + command + "): " + ex.getMessage() );
         }
     }
 
-    // --- asettelu ---
+    // --- layout ---
 
-    /** Asettelee nykyisen työtilan tavalliset ikkunat valitun asettelun mukaan (float = ei tee mitään). */
+    /** Lays out the current workspace's ordinary windows by the chosen layout (float = does nothing). */
     private void relayoutAll() {
         int ws = wm.workspaces().index();
         String layout = layouts.getOrDefault( ws, "float" );
@@ -196,7 +196,7 @@ final class WmPolicy {
         for (HostWm.Window w : inWorkspace( ws )) if (w.type().equals( "normal" ) && w.decorated() && w.state().equals( "normal" )) tiled.add( w );
         List<HostWm.Rect> cells = layout.equals( "grid" ) ? WmLayouts.grid( tiled.size(), wm.area() ) : WmLayouts.mainStack( tiled.size(), wm.area(), 0.6 );
         for (int i = 0; i < tiled.size(); i++) {
-            wm.placeOuter( tiled.get( i ), cells.get( i ) );   // geometria ei päivity tapahtumina, joten asetetaan aina
+            wm.placeOuter( tiled.get( i ), cells.get( i ) );   // the geometry is not updated as events, so it is always set
         }
     }
 }

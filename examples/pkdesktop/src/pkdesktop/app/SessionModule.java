@@ -15,15 +15,15 @@ import qonduit.client.HostClient;
 import qonduit.client.Menu;
 
 /**
- * PKDesktop tavallisena työpöytäympäristönä: ei kirjautumista eikä olio-mallia, vaan käyttäjän oikea kotikansio.
+ * PKDesktop as an ordinary desktop environment: no login and no object model, but the user's real home folder.
  * <ul>
- *   <li>Käynnistä-valikko tulee asennetuista ohjelmista ({@code .desktop}-tiedostot, freedesktop.org), luokittain ({@link AppEntries});
- *       valikko päivittyy, kun ohjelmia asennetaan tai poistetaan</li>
- *   <li>työpöydällä ovat työpöytäkansion ({@code XDG_DESKTOP_DIR}, esim. ~/Työpöytä) sisältö, ja ne toimivat ({@link FolderDesktop})</li>
- *   <li>{@code ~/.config/autostart}in ohjelmat käynnistetään istunnon alussa</li>
+ *   <li>the Start menu comes from the installed programs ({@code .desktop} files, freedesktop.org), by category ({@link AppEntries});
+ *       the menu is updated when programs are installed or removed</li>
+ *   <li>the desktop has the contents of the desktop folder ({@code XDG_DESKTOP_DIR}, e.g. ~/Työpöytä), and they work ({@link FolderDesktop})</li>
+ *   <li>the programs of {@code ~/.config/autostart} are started at the beginning of the session</li>
  * </ul>
- * Käynnistys: {@code java -jar dist/PKDesktop.jar --session} (valinta {@code --no-autostart} ohittaa automaattisen käynnistyksen).
- * Kansiot: ympäristömuuttujat {@code HOME}, {@code XDG_CONFIG_HOME}, {@code XDG_DATA_HOME}, {@code XDG_DATA_DIRS}, {@code XDG_CONFIG_DIRS}.
+ * Starting: {@code java -jar dist/PKDesktop.jar --session} (the option {@code --no-autostart} skips the autostart).
+ * Folders: the environment variables {@code HOME}, {@code XDG_CONFIG_HOME}, {@code XDG_DATA_HOME}, {@code XDG_DATA_DIRS}, {@code XDG_CONFIG_DIRS}.
  *
  * @author petri
  */
@@ -48,7 +48,7 @@ public final class SessionModule {
     private final ScreenSettings texts;
     private final ShellSettings settings;
     private final IconZoom zoom;
-    private final Map<String, AppEntries.Entry> apps = new HashMap<>();   // valikon kohdan tunniste -> ohjelma
+    private final Map<String, AppEntries.Entry> apps = new HashMap<>();   // menu entry identifier -> program
     private FolderDesktop folders;
     private DirWatcher appWatcher;
     private Dialogs dialogs;
@@ -68,7 +68,7 @@ public final class SessionModule {
         run( args );
     }
 
-    /** Suorittaa istunnon, kunnes isäntä sulkeutuu. */
+    /** Runs the session until the host closes. */
     public static void run(String[] args) throws Exception {
         boolean autostart = true;
         for (String a : args) if (a.equals( "--no-autostart" )) autostart = false;
@@ -121,7 +121,7 @@ public final class SessionModule {
                 try (var sub = java.nio.file.Files.list( dir )) {
                     for (Path d : (Iterable<Path>) sub.filter( java.nio.file.Files::isDirectory )::iterator) appWatcher.watch( d, true );
                 } catch (IOException ex) {
-                    // alikansioita ei seurata
+                    // subfolders are not watched
                 }
             }
         }
@@ -132,7 +132,7 @@ public final class SessionModule {
         }
     }
 
-    /** Taustapalvelut, joita ohjelmat odottavat: ilmoitusdaemoni ja polkit-agentti. */
+    /** Background services the programs expect: a notification daemon and a polkit agent. */
     private void startServices() {
         Thread t = new Thread( () -> {
             SessionTools.ensureNotificationDaemon( launchEnv( env ) );
@@ -165,9 +165,9 @@ public final class SessionModule {
         if (appWatcher != null) appWatcher.close();
     }
 
-    // --- Käynnistä-valikko ---
+    // --- the Start menu ---
 
-    /** Lukee asennetut ohjelmat uudelleen ja lähettää valikon. */
+    /** Reads the installed programs again and sends the menu. */
     private synchronized void refreshStartMenu() {
         List<AppEntries.Entry> entries = AppEntries.scan( AppEntries.applicationDirs( env, home ), DESKTOP_NAME, locale );
         java.text.Collator collator = java.text.Collator.getInstance( locale );
@@ -204,7 +204,7 @@ public final class SessionModule {
     private synchronized void menuAction(String id) {
         if (id.equals( "home" )) {
             String err = FileOps.openFolder( home, launchEnv( env ) );
-            if (err != null) System.err.println( "Kotikansion avaus epäonnistui: " + err );
+            if (err != null) System.err.println( "Opening the home folder failed: " + err );
             return;
         }
         if (id.startsWith( "power:" )) {
@@ -214,12 +214,12 @@ public final class SessionModule {
         AppEntries.Entry e = apps.get( id );
         if (e == null) return;
         String err = AppEntries.launch( e, List.of(), launchEnv( env ) );
-        if (err != null) System.err.println( "Ohjelman käynnistys epäonnistui (" + e.name() + "): " + err );
+        if (err != null) System.err.println( "Starting the program failed (" + e.name() + "): " + err );
     }
 
-    // --- virta, komennot ja pikanäppäintoiminnot ---
+    // --- power, commands and shortcut actions ---
 
-    /** Virranhallinta: lukitus ja keskeytys heti, uudelleenkäynnistys ja sammutus varmistuksen jälkeen. */
+    /** Power management: lock and suspend at once, restart and shutdown after confirmation. */
     private void powerAction(String action) {
         switch (action) {
             case "run" -> runDialog();
@@ -231,7 +231,7 @@ public final class SessionModule {
         }
     }
 
-    /** Pikanäppäimen {@code session}-toiminto (spec/keys-session.xml). */
+    /** The shortcut's {@code session} action (spec/keys-session.xml). */
     private void sessionAction(String arg) {
         synchronized (this) {
             switch (arg) {
@@ -240,7 +240,7 @@ public final class SessionModule {
                 case "files" -> report( FileOps.openFolder( home, launchEnv( env ) ) );
                 default -> {
                     if (SessionTools.known( arg )) report( SessionTools.perform( arg, launchEnv( env ) ) );
-                    else System.err.println( "Tuntematon session-toiminto: " + arg );
+                    else System.err.println( "Unknown session action: " + arg );
                 }
             }
         }
@@ -250,7 +250,7 @@ public final class SessionModule {
         if (error != null) dialogs.message( texts.text( "session.error_title" ), error, "error", List.of( "ok" ), r -> { } );
     }
 
-    /** Alt+F2: kysyy komennon (tai ohjelman nimen) ja suorittaa sen kotikansiossa. */
+    /** Alt+F2: asks for a command (or a program's name) and runs it in the home folder. */
     private void runDialog() {
         dialogs.prompt( texts.text( "session.run" ).replace( "…", "" ), texts.text( "session.run_prompt" ), "", answer -> {
             if (answer == null || answer.isBlank()) return;
@@ -267,7 +267,7 @@ public final class SessionModule {
         } );
     }
 
-    // --- taustakuva ---
+    // --- wallpaper ---
 
     private void chooseWallpaper() {
         dialogs.prompt( texts.text( "session.wallpaper_choose" ).replace( "…", "" ), texts.text( "session.wallpaper_prompt" ), settings.get( "wallpaper" ) == null ? "" : settings.get( "wallpaper" ), answer -> {
@@ -278,7 +278,7 @@ public final class SessionModule {
         } );
     }
 
-    /** Vaihtaa taustakuvan: kuva kopioidaan isännän välimuistiin (isäntä lukee kuvat nimellä) ja valinta muistetaan. */
+    /** Changes the wallpaper: the image is copied to the host's cache (the host reads images by name) and the choice is remembered. */
     private synchronized void setWallpaper(Path image) {
         String name = image.getFileName() == null ? "" : image.getFileName().toString().toLowerCase( Locale.ROOT );
         String ext = name.contains( "." ) ? name.substring( name.lastIndexOf( '.' ) + 1 ) : "";
@@ -290,9 +290,9 @@ public final class SessionModule {
             Path dir = Path.of( host.cacheDir(), "wallpapers" );
             java.nio.file.Files.createDirectories( dir );
             try (var old = java.nio.file.Files.list( dir )) {
-                for (Path p : (Iterable<Path>) old.filter( x -> x.getFileName().toString().startsWith( "taustakuva-" ) )::iterator) java.nio.file.Files.deleteIfExists( p );
+                for (Path p : (Iterable<Path>) old.filter( x -> x.getFileName().toString().startsWith( "wallpaper-" ) || x.getFileName().toString().startsWith( "taustakuva-" ) )::iterator) java.nio.file.Files.deleteIfExists( p );
             }
-            String file = "taustakuva-" + System.currentTimeMillis() + "." + ext;
+            String file = "wallpaper-" + System.currentTimeMillis() + "." + ext;
             java.nio.file.Files.copy( image, dir.resolve( file ) );
             host.ui().setTheme( Map.of( "wallpaper", Map.of( "type", "image", "file", file, "mode", "fill" ) ) );
             settings.set( "wallpaper", image.toAbsolutePath().toString() );
@@ -314,22 +314,22 @@ public final class SessionModule {
     private void startAutostart() {
         for (AppEntries.Entry e : AppEntries.autostart( env, home, DESKTOP_NAME, locale )) {
             String err = AppEntries.launch( e, List.of(), launchEnv( env ) );
-            if (err != null) System.err.println( "Automaattinen käynnistys epäonnistui (" + e.name() + "): " + err );
+            if (err != null) System.err.println( "Autostart failed (" + e.name() + "): " + err );
         }
     }
 
-    // --- apuja ---
+    // --- helpers ---
 
-    /** Käynnistettävien ohjelmien ympäristöön lisättävät muuttujat: ohjelmat tietävät olevansa PKDesktopissa. */
+    /** The variables added to the environment of the programs started: the programs know they are in PKDesktop. */
     static Map<String, String> launchEnv(Map<String, String> env) {
         Map<String, String> m = new HashMap<>();
         m.put( "XDG_CURRENT_DESKTOP", DESKTOP_NAME );
         m.put( "XDG_SESSION_DESKTOP", DESKTOP_NAME );
-        m.put( "_JAVA_AWT_WM_NONREPARENTING", "1" );   // Java/Swing-ohjelmat (esim. NetBeans) eivät tunne ikkunanhallintaa ja jättäisivät ikkunan sisällön tyhjäksi
+        m.put( "_JAVA_AWT_WM_NONREPARENTING", "1" );   // Java/Swing programs (e.g. NetBeans) do not know the window manager and would leave the window's content empty
         return m;
     }
 
-    /** Isännän kuvakeviite: absoluuttinen polku {@code path:}, kuvaketeeman nimi {@code theme:}, muuten annettu oletusnimi. */
+    /** The host's icon reference: an absolute path {@code path:}, an icon theme name {@code theme:}, otherwise the given default name. */
     static String iconRef(String icon, String fallbackTheme) {
         if (icon != null && icon.startsWith( "/" ) && java.nio.file.Files.isRegularFile( Path.of( icon ) )) return "path:" + icon;
         if (icon != null && ICON_NAME.matcher( icon ).matches()) return "theme:" + icon;

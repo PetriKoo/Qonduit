@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tehtäväpalkki ja Käynnistä-valikko QML:nä (protokolla 13.6, set_shell_qml): QML ja data tulevat moduulilta socketin yli, isäntä ei lue
-niitä itse. Tarkistaa virheet, kellon, ikkunapainikkeet, Käynnistä-valikon avautumisen ja valinnan sekä paluun widgetteihin yhteyden katketessa.
+"""The taskbar and the start menu as QML (protocol 13.6, set_shell_qml): the QML and the data come from the module over the socket, the host does not read
+them itself. Checks errors, the clock, the window buttons, opening and choosing in the start menu and the return to the widgets when the connection is lost.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_taskbar.py
+Usage (from the project's root):  python3 host/tests/test_taskbar.py
 """
 import os
 import re
@@ -53,98 +53,98 @@ def err_of(c, msg):
 def main():
     with running_host() as (sock, cache, run):
         c = Client(sock)
-        c.hello("palkki")
-        check(ui(c)["qml"] is False, "ilman moduulin QML:ää käytetään widgettejä")
+        c.hello("bar")
+        check(ui(c)["qml"] is False, "without the module's QML the widgets are used")
         c.send({"action": "debug_qml", "window_id": "@taskbar", "object": "", "property": "width"})
-        check(c.expect("error", 1)["code"] == "not_found", "QML-palkkia ei ole ennen lähetystä")
+        check(c.expect("error", 1)["code"] == "not_found", "there is no QML bar before it is sent")
 
-        # --- virheet ---
-        check(err_of(c, {"action": "set_shell_qml", "target": "nappi", "source": "x"})["code"] == "bad_qml", "tuntematon kohde hylätään")
-        check(err_of(c, {"action": "set_shell_qml", "target": "taskbar", "data": {"a": 1}})["code"] == "bad_qml", "data ilman QML:ää hylätään")
+        # --- errors ---
+        check(err_of(c, {"action": "set_shell_qml", "target": "button", "source": "x"})["code"] == "bad_qml", "an unknown target is rejected")
+        check(err_of(c, {"action": "set_shell_qml", "target": "taskbar", "data": {"a": 1}})["code"] == "bad_qml", "data without QML is rejected")
         check(err_of(c, {"action": "set_shell_qml", "target": "taskbar", "source": "import Qt.labs.platform\nItem { }"})["code"] == "bad_qml",
-              "kielletty import hylätään")
-        check(ui(c)["qml"] is False, "hylätty QML ei muuta mitään")
+              "a forbidden import is rejected")
+        check(ui(c)["qml"] is False, "a rejected QML changes nothing")
 
-        # --- tehtäväpalkki ---
-        data = {"locale": "fi", "timeFormat": "HH:mm", "dateFormat": "d.M.yyyy"}
-        check(err_of(c, {"action": "set_shell_qml", "target": "taskbar", "source": src("taskbar.qml"), "data": data}) is None, "taskbar.qml hyväksytään")
-        check(wait(lambda: ui(c)["qml"]), "palkki on QML")
+        # --- the taskbar ---
+        data = {"locale": "en", "timeFormat": "HH:mm", "dateFormat": "yyyy-MM-dd"}
+        check(err_of(c, {"action": "set_shell_qml", "target": "taskbar", "source": src("taskbar.qml"), "data": data}) is None, "taskbar.qml is accepted")
+        check(wait(lambda: ui(c)["qml"]), "the bar is QML")
         t = ui(c)
-        check(t["start"] == "Käynnistä" and t["height"] == 48, "Käynnistä-teksti ja korkeus", t)
-        check(wait(lambda: re.fullmatch(r"\d\d:\d\d \d+\.\d+\.\d{4}", ui(c)["clock"])), "kello tulee moduulin muodoista", ui(c)["clock"])
+        check(t["start"] == "Start" and t["height"] == 48, "the start text and the height", t)
+        check(wait(lambda: re.fullmatch(r"\d\d:\d\d \d{4}-\d\d-\d\d", ui(c)["clock"])), "the clock comes from the module's formats", ui(c)["clock"])
 
-        c.send({"action": "create_window", "window_id": "w1", "title": "Testi", "width": 300, "height": 200, "layout": "vbox",
+        c.send({"action": "create_window", "window_id": "w1", "title": "Test", "width": 300, "height": 200, "layout": "vbox",
                 "components": [{"type": "label", "id": "l", "text": "x"}]})
-        check(wait(lambda: qget(c, "@taskbar", "task:0", "text") == "Testi"), "ikkuna näkyy tehtäväpalkissa")
-        check(qget(c, "@taskbar", "task:0", "active") is True, "uusi ikkuna on aktiivinen")
+        check(wait(lambda: qget(c, "@taskbar", "task:0", "text") == "Test"), "the window shows in the taskbar")
+        check(qget(c, "@taskbar", "task:0", "active") is True, "a new window is active")
         invoke(c, "@taskbar", "task:0")
-        check(wait(lambda: qget(c, "@taskbar", "task:0", "active") is False), "painike pienentää aktiivisen ikkunan")
+        check(wait(lambda: qget(c, "@taskbar", "task:0", "active") is False), "the button minimizes the active window")
         invoke(c, "@taskbar", "task:0")
-        check(wait(lambda: qget(c, "@taskbar", "task:0", "active") is True), "painike palauttaa ikkunan")
-        c.send({"action": "set_title", "window_id": "w1", "title": "Uusi"})
-        check(wait(lambda: qget(c, "@taskbar", "task:0", "text") == "Uusi"), "otsikon muutos päivittyy")
+        check(wait(lambda: qget(c, "@taskbar", "task:0", "active") is True), "the button restores the window")
+        c.send({"action": "set_title", "window_id": "w1", "title": "New"})
+        check(wait(lambda: qget(c, "@taskbar", "task:0", "text") == "New"), "a title change is updated")
         c.send({"action": "close_window", "window_id": "w1"})
-        check(wait(lambda: qget(c, "@taskbar", "task:0", "text") is None), "suljettu ikkuna poistuu")
+        check(wait(lambda: qget(c, "@taskbar", "task:0", "text") is None), "a closed window goes away")
 
-        # --- Käynnistä-valikko ---
-        check(err_of(c, {"action": "set_shell_qml", "target": "startmenu", "source": src("startmenu.qml")}) is None, "startmenu.qml hyväksytään")
+        # --- the start menu ---
+        check(err_of(c, {"action": "set_shell_qml", "target": "startmenu", "source": src("startmenu.qml")}) is None, "startmenu.qml is accepted")
         check(err_of(c, {"action": "set_start_menu", "items": [
-            {"type": "header", "label": "Hei"}, {"type": "item", "id": "a", "label": "Alfa"}, {"type": "separator"},
-            {"type": "submenu", "label": "Alla", "items": [{"type": "item", "id": "b", "label": "Beeta"}, {"type": "item", "id": "g", "label": "Harmaa", "enabled": False}]},
-            {"type": "item", "action": "shutdown", "label": "Sammuta"}]}) is None, "valikko asetettu")
+            {"type": "header", "label": "Hello"}, {"type": "item", "id": "a", "label": "Alpha"}, {"type": "separator"},
+            {"type": "submenu", "label": "Below", "items": [{"type": "item", "id": "b", "label": "Beta"}, {"type": "item", "id": "g", "label": "Grey", "enabled": False}]},
+            {"type": "item", "action": "shutdown", "label": "Shut down"}]}) is None, "the menu is set")
         invoke(c, "@taskbar", "start")
-        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True), "valikko avautuu QML:nä")
-        check(qget(c, "@startmenu", "", "width") == 320, "valikon leveys")
+        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True), "the menu opens as QML")
+        check(qget(c, "@startmenu", "", "width") == 320, "the menu's width")
         invoke(c, "@taskbar", "start")
-        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is None), "Käynnistä-painike sulkee avoimen valikon")
+        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is None), "the Start button closes an open menu")
         invoke(c, "@taskbar", "start")
         wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True)
         invoke(c, "@startmenu", "item:0")
         e = c.expect("menu_action", 2)
-        check(e and e["id"] == "a", "valinta tulee moduulille", e)
-        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is None), "valinta sulkee valikon")
-        # alivalikko avautuu paikallaan
+        check(e and e["id"] == "a", "the choice comes to the module", e)
+        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is None), "choosing closes the menu")
+        # a submenu opens in place
         invoke(c, "@taskbar", "start")
         wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True)
         invoke(c, "@startmenu", "sub:/3")
-        check(wait(lambda: qget(c, "@startmenu", "item:1", "enabled") is True), "alivalikko laajenee")
-        check(qget(c, "@startmenu", "item:2", "enabled") is False, "harmaa kohta on pois käytöstä")
+        check(wait(lambda: qget(c, "@startmenu", "item:1", "enabled") is True), "the submenu expands")
+        check(qget(c, "@startmenu", "item:2", "enabled") is False, "a greyed entry is disabled")
         invoke(c, "@startmenu", "item:1")
         e = c.expect("menu_action", 2)
-        check(e and e["id"] == "b", "alivalikon kohta tulee moduulille", e)
-        # haku: kirjoittaminen suodattaa kaikista kohdista (myös alivalikoista), Enter valitsee, Esc tyhjentää haun
+        check(e and e["id"] == "b", "a submenu entry comes to the module", e)
+        # search: typing filters all entries (submenus too), Enter chooses, Esc clears the search
         invoke(c, "@taskbar", "start")
         wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True)
-        c.send({"action": "debug_qml_type", "window_id": "@startmenu", "object": "", "text": "bee", "replace": False})
-        check(wait(lambda: qget(c, "@startmenu", "item:1", "enabled") is True and qget(c, "@startmenu", "item:0", "enabled") is None), "haku näyttää vain osuvat kohdat (Beeta alivalikosta)")
+        c.send({"action": "debug_qml_type", "window_id": "@startmenu", "object": "", "text": "bet", "replace": False})
+        check(wait(lambda: qget(c, "@startmenu", "item:1", "enabled") is True and qget(c, "@startmenu", "item:0", "enabled") is None), "the search shows only the matching entries (Beta from the submenu)")
         c.send({"action": "debug_qml_key", "window_id": "@startmenu", "object": "", "key": "backspace"})
         c.send({"action": "debug_qml_key", "window_id": "@startmenu", "object": "", "key": "backspace"})
         c.send({"action": "debug_qml_key", "window_id": "@startmenu", "object": "", "key": "backspace"})
-        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True), "Backspace palauttaa koko valikon")
-        c.send({"action": "debug_qml_type", "window_id": "@startmenu", "object": "", "text": "alfa", "replace": False})
+        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True), "Backspace restores the whole menu")
+        c.send({"action": "debug_qml_type", "window_id": "@startmenu", "object": "", "text": "alpha", "replace": False})
         wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True)
         c.send({"action": "debug_qml_key", "window_id": "@startmenu", "object": "", "key": "return"})
         e = c.expect("menu_action", 2)
-        check(e and e["id"] == "a", "Enter valitsee haun ensimmäisen tuloksen", e)
+        check(e and e["id"] == "a", "Enter chooses the search's first result", e)
         invoke(c, "@taskbar", "start")
         wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True)
         c.send({"action": "debug_qml_type", "window_id": "@startmenu", "object": "", "text": "xyz", "replace": False})
         wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is None)
         c.send({"action": "debug_qml_key", "window_id": "@startmenu", "object": "", "key": "escape"})
-        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True), "Esc tyhjentää haun eikä sulje valikkoa")
-        # Esc sulkee
+        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True), "Esc clears the search and does not close the menu")
+        # Esc closes
         invoke(c, "@taskbar", "start")
         wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True)
         c.send({"action": "debug_qml_key", "window_id": "@startmenu", "object": "", "key": "escape"})
-        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is None), "Esc sulkee valikon")
+        check(wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is None), "Esc closes the menu")
 
-        # --- yhteyden katketessa palataan widgetteihin ---
+        # --- when the connection is lost the widgets come back ---
         c.sock.close()
         d = Client(sock)
-        d.hello("toinen")
-        check(wait(lambda: ui(d)["qml"] is False), "moduulin päättyessä palkki palaa widgetteihin")
+        d.hello("second")
+        check(wait(lambda: ui(d)["qml"] is False), "when the module ends the bar returns to the widgets")
         t = ui(d)
-        check(t["start"] == "Käynnistä" and t["start_visible"] and t["windows_visible"], "widget-palkki toimii", t)
+        check(t["start"] == "Start" and t["start_visible"] and t["windows_visible"], "the widget bar works", t)
 
     return R.summary()
 

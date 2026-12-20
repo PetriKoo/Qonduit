@@ -2,17 +2,17 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Tehtäväpalkki (Qonduit-isäntä, TaskBar Shell.cpp:ssä). Isäntä antaa tilan (host.data) ja ottaa vastaan tapahtumat:
-// Moduuli lähettää tämän tiedoston `set_shell_qml`-viestillä (protokolla 13.6); isäntä ei sisällä omaa ulkoasua. Data: colors, flags, tasks, workspaces,
-// notice, startText, startIcon (isäntä) sekä locale, timeFormat, dateFormat (moduuli).
-//   trayGeometry {id, x, y, w, h}    XEmbed-kuvakkeen paikka (embed: true), jonka päälle isäntä upottaa ohjelman ikkunan
+// Taskbar (Qonduit host, TaskBar in Shell.cpp). The host gives the state (host.data) and receives the events:
+// The module sends this file with the `set_shell_qml` message (protocol 13.6); the host contains no look of its own. Data: colors, flags, tasks, workspaces,
+// notice, startText, startIcon (host) and locale, timeFormat, dateFormat (module).
+//   trayGeometry {id, x, y, w, h}    the position of an XEmbed icon (embed: true), over which the host embeds the program's window
 //   tray {id, button, x, y, delta}   ilmoitusalueen kuvaketta painettiin (button: left, right, middle, scroll, hscroll)
-// Ilmoitusalueen lisädata moduulilta: trayHidden (piilotettavat appId:t), trayOrder (järjestys appId:llä)
-//   start {x}     Käynnistä-painiketta painettiin (x = painikkeen vasen reuna palkissa)
-//   task {id}     ikkunapainiketta painettiin       workspace {index}   työtilapainiketta painettiin
-//   taskMenu {id, x, y}   ikkunapainiketta painettiin oikealla painikkeella (x, y = valikon paikka palkin koordinaateissa)
-// Värit tulevat teemasta (spec/theme.xml), tekstit kielipaketista (spec/strings.xml). Jos tätä tiedostoa ei löydy, isäntä käyttää
-// Qt-widgetteihin perustuvaa tehtäväpalkkia. Taustan (palkin väri ja yläreunus) piirtää isäntä.
+// Extra notification area data from the module: trayHidden (the appIds to hide), trayOrder (the order by appId)
+//   start {x}     the Start button was pressed (x = the button's left edge in the bar)
+//   task {id}     a window button was pressed       workspace {index}   a workspace button was pressed
+//   taskMenu {id, x, y}   a window button was pressed with the right button (x, y = the menu's position in the bar's coordinates)
+// The colors come from the theme (spec/theme.xml), the texts from the language pack (spec/strings.xml). If this file is not found, the host uses
+// a taskbar based on Qt widgets. The host draws the background (the bar's color and top edge).
 Item {
     id: root
     readonly property var d: host.data
@@ -23,7 +23,7 @@ Item {
     property int tasksNonce: -1
     property int wsNonce: -1
     property var tray: []
-    // Ilmoitusalue: moduuli voi piilottaa kuvakkeita (data.trayHidden: lista appId-tunnuksia) ja asettaa järjestyksen (data.trayOrder: appId-lista ensin)
+    // Notification area: the module can hide icons (data.trayHidden: a list of appIds) and set the order (data.trayOrder: an appId list first)
     readonly property var shownTray: {
         const hidden = d.trayHidden ? d.trayHidden : []
         const order = d.trayOrder ? d.trayOrder : []
@@ -32,12 +32,12 @@ Item {
         return list.map((t, i) => ({ t: t, i: i })).sort((a, b) => (rank(a.t) - rank(b.t)) || (a.i - b.i)).map(x => x.t)
     }
     property int trayNonce: -1
-    property date now: new Date()   // kello: moduuli antaa kielen ja muodot (d.locale, d.timeFormat, d.dateFormat), QML pitää ajan
+    property date now: new Date()   // clock: the module gives the language and formats (d.locale, d.timeFormat, d.dateFormat), the QML keeps the time
     readonly property string clockTime: d.timeFormat ? now.toLocaleTimeString(Qt.locale(d.locale), d.timeFormat) : ""
     readonly property string clockDate: d.dateFormat ? now.toLocaleDateString(Qt.locale(d.locale), d.dateFormat) : ""
     Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
 
-    // Listat vaihtuvat vain, kun isäntä kasvattaa niiden tunnistetta: kellon päivitys joka sekunti ei saa uudelleenrakentaa painikkeita
+    // The lists change only when the host increments their identifier: updating the clock every second must not rebuild the buttons
     function sync() {
         if (d.tasksNonce !== tasksNonce) { tasksNonce = d.tasksNonce; tasks = d.tasks }
         if (d.wsNonce !== wsNonce) { wsNonce = d.wsNonce; workspaces = d.workspaces }
@@ -50,7 +50,7 @@ Item {
     component Flat: Button {
         id: b
         property bool active: false
-        property bool urgent: false   // ohjelma pyytää huomiota
+        property bool urgent: false   // the program asks for attention
         property bool bold: false
         property string tip: ""
         hoverEnabled: true
@@ -65,7 +65,7 @@ Item {
             color: b.urgent ? Qt.rgba(Qt.color(c.notice).r, Qt.color(c.notice).g, Qt.color(c.notice).b, 0.35) : (b.active ? c.taskbar_active : (b.hovered ? c.taskbar_hover : "transparent"))
             border.width: b.urgent ? 1 : 0
             border.color: c.notice
-            Rectangle {   // aktiivisen ikkunan korostus
+            Rectangle {   // the active window's highlight
                 visible: b.active
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
@@ -86,7 +86,7 @@ Item {
         }
     }
 
-    Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: c.taskbar_border }   // yläreunus
+    Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: c.taskbar_border }   // top edge
 
     RowLayout {
         anchors.fill: parent
@@ -148,12 +148,12 @@ Item {
                         tip: modelData.title
                         width: Math.min(176, Math.max(70, (taskArea.width - 6 * (root.tasks.length - 1)) / Math.max(1, root.tasks.length)))
                         onClicked: host.send("task", { id: modelData.id })
-                        // Oikea painike: isäntä kertoo moduulille (task_menu_request), joka määrittelee valikon (protokolla 14)
+                        // Right button: the host tells the module (task_menu_request), which defines the menu (protocol 14)
                         function menu() {
                             const p = mapToItem(null, 0, height)
                             host.send("taskMenu", { id: modelData.id, x: Math.round(p.x), y: Math.round(p.y) })
                         }
-                        function rightClick() { menu() }   // testit
+                        function rightClick() { menu() }   // tests
                         MouseArea {
                             anchors.fill: parent
                             acceptedButtons: Qt.RightButton
@@ -175,7 +175,7 @@ Item {
             Layout.maximumWidth: 360
         }
 
-        // Ilmoitusalue (StatusNotifierItem): isäntä antaa kuvakkeet (id, title, tip, icon = data-URL, status); klikkaus lähtee tapahtumana tray
+        // Notification area (StatusNotifierItem): the host gives the icons (id, title, tip, icon = data URL, status); a click goes out as the event tray
         Row {
             objectName: "tray"
             visible: root.shownTray.length > 0
@@ -188,7 +188,7 @@ Item {
                     Accessible.role: Accessible.Button
                     Accessible.name: modelData.tip
                     activeFocusOnTab: !modelData.embed
-                    // Näppäimistö: Enter/Väli = vasen painike, Menu/Shift+F10 = valikko, ←/→ siirtää kohdistusta kuvakkeiden välillä
+                    // Keyboard: Enter/Space = left button, Menu/Shift+F10 = menu, ←/→ moves the focus between the icons
                     Keys.onReturnPressed: send("left", 0)
                     Keys.onEnterPressed: send("left", 0)
                     Keys.onSpacePressed: send("left", 0)
@@ -204,7 +204,7 @@ Item {
                     height: 30
                     radius: 7
                     color: tiArea.containsMouse ? c.taskbar_hover : "transparent"
-                    // XEmbed-kuvake (embed: true): isäntä upottaa ohjelman oman ikkunan tämän kohdan päälle; QML kertoo vain paikan
+                    // XEmbed icon (embed: true): the host embeds the program's own window over this spot; the QML only tells the position
                     property string lastGeometry: ""
                     function report() {
                         const p = ti.mapToItem(null, 0, 0)
@@ -218,7 +218,7 @@ Item {
                         const p = ti.mapToItem(null, 0, ti.height)
                         host.send("tray", { id: modelData.id, button: button, x: Math.round(p.x), y: Math.round(p.y), delta: delta })
                     }
-                    function click() { send("left", 0) }              // testit
+                    function click() { send("left", 0) }              // tests
                     function rightClick() { send("right", 0) }
                     function middleClick() { send("middle", 0) }
                     Image {
@@ -230,14 +230,14 @@ Item {
                         sourceSize: Qt.size(40, 40)
                         smooth: true
                     }
-                    Text {   // ei kuvaketta: otsikon alkukirjain
+                    Text {   // no icon: the title's first letter
                         anchors.centerIn: parent
                         visible: modelData.icon === "" && !modelData.embed
                         text: modelData.title.length ? modelData.title.charAt(0).toUpperCase() : "?"
                         color: c.taskbar_text
                         font.pixelSize: 14
                     }
-                    Rectangle {   // huomiota vaativa
+                    Rectangle {   // needs attention
                         visible: modelData.status === "NeedsAttention"
                         width: 8; height: 8; radius: 4
                         color: c.notice
@@ -252,8 +252,8 @@ Item {
                         onClicked: function (m) { ti.send(m.button === Qt.RightButton ? "right" : m.button === Qt.MiddleButton ? "middle" : "left", 0) }
                         onWheel: function (w) { if (w.angleDelta.y !== 0) ti.send("scroll", w.angleDelta.y); if (w.angleDelta.x !== 0) ti.send("hscroll", w.angleDelta.x) }
                     }
-                    // Vihje: oma kevyt laatikko (ei ToolTip-ponnahdusta): ei ota hiiritapahtumia, joten se ei estä kuvakkeen valikon avaamista, ja se asettuu
-                    // kuvakkeen viereen (ei sen päälle), koska palkki on niin matala, että ponnahdus jäisi kuvakkeen ja hiiren alle
+                    // Tooltip: an own light box (not a ToolTip popup): it takes no mouse events, so it does not prevent opening the icon's menu, and it sits
+                    // next to the icon (not over it), because the bar is so low that a popup would end up under the icon and the mouse
                     Timer { id: tipDelay; interval: 500; running: tiArea.containsMouse && modelData.tip !== "" }
                     Rectangle {
                         id: tipBox

@@ -84,9 +84,9 @@ python3 docs/check_guide_code.py --e2e      # also runs them against the real ho
 <table>
 <tr><th>Symptom</th><th>Likely cause</th><th>What to do</th></tr>
 <tr><td>Taskbar or menus are empty or missing</td><td>a QML module is not installed, or a QML file has an error (the host falls back silently)</td><td>install the <code>qml6-module-*</code> packages of chapter 2; read the log for lines naming a QML file</td></tr>
-<tr><td>"Qonduit-isäntää … ei löytynyt" at start</td><td>the host is not built or <code>QONDUIT_BIN</code> is wrong</td><td><code>ant jar</code>; check <code>../../host/build/qonduit-host</code></td></tr>
+<tr><td>"The Qonduit host (qonduit-host) was not found" at start</td><td>the host is not built or <code>QONDUIT_BIN</code> is wrong</td><td><code>ant jar</code>; check <code>../../host/build/qonduit-host</code></td></tr>
 <tr><td>Back at the login screen right after login</td><td>the session script failed: wrong <code>PKD_DIR</code>, missing Java, a syntax error</td><td>text console (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F3</kbd>), read <code>session.log</code>; try the script in <code>nested-desktop</code></td></tr>
-<tr><td>Everything is Finnish</td><td>the defaults are Finnish</td><td>chapter 4, step 2</td></tr>
+<tr><td>The texts are in the wrong language</td><td>your own <code>strings.xml</code> or <code>screens.xml</code></td><td>chapter 4, step 2</td></tr>
 <tr><td>A Java program (NetBeans, IntelliJ) has a blank window</td><td>Java does not know this window manager</td><td>the session script exports <code>_JAVA_AWT_WM_NONREPARENTING=1</code>; check it is set</td></tr>
 <tr><td>A hotkey does nothing</td><td>another program already grabbed the combination; or a typo in <code>keys.xml</code></td><td>look for "already in use" in the log; choose another combination</td></tr>
 <tr><td>Right click shows only the minimal menu</td><td>the Java module did not subscribe to the window menu</td><td>chapter 7, step 7; look for exceptions in the log</td></tr>

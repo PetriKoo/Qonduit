@@ -1,8 +1,8 @@
 import QtQuick
 
-// Raahauksen haamu (Qonduit-isäntä, IconWidget::startDrag): ikonin kuva ja nimi seuraavat hiirtä kaikkien ikkunoiden päällä; usean olion raahauksessa
-// kulmassa lukumäärä. Moduuli lähettää tämän `set_shell_qml`-viestillä (target dragghost, protokolla 13.6). host.data: icon (data-URL), name, count, colors (accent,
-// desktop_text, panel_text), cellW, cellH, iconSize. Läpinäkyvä, ei ota hiirtä vastaan; isäntä liikuttaa näkymää. Ilman tätä isäntä piirtää haamun itse.
+// The drag ghost (Qonduit host, IconWidget::startDrag): the icon's image and name follow the mouse above all windows; when dragging several objects
+// the count in the corner. The module sends this with the `set_shell_qml` message (target dragghost, protocol 13.6). host.data: icon (data URL), name, count, colors (accent,
+// desktop_text, panel_text), cellW, cellH, iconSize. Transparent, takes no mouse input; the host moves the view. Without this the host draws the ghost itself.
 Item {
     id: root
     readonly property var d: host.data
@@ -32,7 +32,7 @@ Item {
         elide: Text.ElideRight
         maximumLineCount: 2
     }
-    Rectangle {   // lukumäärä, kun raahataan useita
+    Rectangle {   // the count, when dragging several
         objectName: "badge"
         visible: d.count > 1
         x: parent.width - 24

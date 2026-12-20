@@ -1,8 +1,8 @@
 import QtQuick
 
-// Vihje (Qonduit-isäntä, ObjectDesktop::showTooltip): ikonin yli viipyvän hiiren kohdalle. Moduuli lähettää tämän `set_shell_qml`-viestillä (target tooltip, protokolla 13.6).
-// host.data: text, colors (panel_bg, panel_text, field_border). Näkymän koko on juuriolion koko; isäntä sijoittaa sen hiiren alle ruudun sisään ja piilottaa sen, kun
-// hiiri poistuu tai painetaan. Läpinäkyvä, ei ota hiirtä vastaan. Ilman tätä isäntä käyttää Qt:n omaa vihjettä.
+// Tooltip (Qonduit host, ObjectDesktop::showTooltip): at the mouse lingering over an icon. The module sends this with the `set_shell_qml` message (target tooltip, protocol 13.6).
+// host.data: text, colors (panel_bg, panel_text, field_border). The view's size is the root object's size; the host places it under the mouse inside the screen and hides it when
+// the mouse leaves or is pressed. Transparent, takes no mouse input. Without this the host uses Qt's own tooltip.
 Rectangle {
     id: root
     readonly property var d: host.data

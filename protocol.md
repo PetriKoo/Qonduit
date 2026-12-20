@@ -1,1023 +1,1237 @@
-# Qonduit – isäntä–moduuli-protokolla (versio 2.14)
+# Qonduit – host–module protocol (version 2.14)
 
-Qonduit on "tyhmä" työpöytäisäntä (C++/Qt, hakemisto `host/`): se piirtää työpöydän, tehtäväpalkin ja
-ikkunat, mutta ei tunne mitään liiketoimintalogiikkaa. **Moduulit** ovat erillisiä prosesseja (esim. Java),
-jotka kertovat isännälle, mitä ikkunoita ja komponentteja näytetään, ja saavat takaisin käyttäjän tapahtumat.
-Moduulin voi kirjoittaa millä kielellä tahansa, joka osaa Unix-socketin ja JSONin.
+*Suomeksi: [protocol.fi.md](protocol.fi.md) (may lag behind; this English version is the reference).*
 
-Tämä dokumentti on protokollan ainoa lähde: sekä isäntä että moduulikirjastot toteuttavat sen
-(Java: `java/src/qonduit/client/`, Python: `python/qonduit/`).
+Qonduit is a "dumb" desktop host (C++/Qt, directory `host/`): it draws the desktop, the taskbar and the windows, but
+knows nothing about business logic. **Modules** are separate processes (e.g. Java) that tell the host which windows
+and components to show, and receive the user's events back. A module can be written in any language that can use a
+Unix socket and JSON.
 
-## 1. Yhteys
+This document is the single source of the protocol: both the host and the module libraries implement it.
 
-- **Unix domain socket**: `$XDG_RUNTIME_DIR/qonduit/qonduit.sock` (kansion oikeudet 0700). Isäntä asettaa
-  ympäristömuuttujan `QONDUIT_SOCKET` käynnistämilleen moduuleille; moduuli käyttää sitä, jos se on asetettu.
-- Vain kansion omistaja pääsee socketiin. Protokolla ei tee muuta tunnistautumista.
-- **Kehystys**: jokainen viesti on yksi JSON-objekti **yhdellä rivillä** (UTF-8, päättyy `\n`).
-  Rivin enimmäispituus on 16 MiB; pidempi rivi katkaisee yhteyden.
-- Moduuli → isäntä viesteissä on kenttä `"action"`. Isäntä → moduuli viesteissä on kenttä `"event"`.
-- Tuntemattomat kentät jätetään huomiotta (jatkossa lisättävät kentät eivät riko vanhoja moduuleja).
-- Jokaisessa moduulin viestissä saa olla valinnainen `"request_id"` (merkkijono); isäntä toistaa sen
-  mahdollisessa `error`-vastauksessa.
+## 1. Connection
 
-## 2. Kättely
+- **Unix domain socket**: `$XDG_RUNTIME_DIR/qonduit/qonduit.sock` (directory permissions 0700). The host sets the
+  environment variable `QONDUIT_SOCKET` for the modules it starts; a module uses it when it is set.
+- Only the owner of the directory can reach the socket. The protocol does no other authentication.
+- **Framing**: every message is one JSON object **on one line** (UTF-8, ending in `\n`).
+  The maximum line length is 16 MiB; a longer line closes the connection.
+- Module → host messages have the field `"action"`. Host → module messages have the field `"event"`.
+- Unknown fields are ignored (fields added later do not break old modules).
+- Any module message may carry an optional `"request_id"` (string); the host repeats it in a possible `error` reply.
 
-Ensimmäinen viesti **on** `hello`. Muut viestit ennen sitä hylätään (`error` ja yhteys katkaistaan).
+## 2. Handshake
+
+The first message **is** `hello`. Other messages before it are rejected (`error`, and the connection is closed).
 
 ```json
-{"action":"hello","protocol_version":"1.0","app":"varasto","title":"Varasto"}
+{"action":"hello","protocol_version":"1.0","app":"inventory","title":"Inventory"}
 ```
 
-Isäntä vastaa:
+The host replies:
 
 ```json
 {"event":"welcome","protocol_version":"2.14","client_id":1,
  "host":{"name":"qonduit","version":"0.1"},"cache_dir":"/run/user/1000/qonduit/cache"}
 ```
 
-- Pääversion (ennen pistettä) pitää täsmätä, muuten `error` (`code":"version"`) ja yhteys katkeaa.
-  Pienempi versio saa poiketa: vanhempi moduuli toimii uudemman isännän kanssa.
-  Versio 1.1 lisäsi oliotyöpöydän (luku 7) ja `prompt`-komennon, versio 1.2 kirjautumisen (luku 8) ja versio 1.3 teeman ja tekstit (luku 9) ja versio 1.4 valikot (luku 10); ne ovat
-  valinnaisia, joten vanhemmat moduulit toimivat ennallaan. Versio 2.0 korvasi isännän kirjautumisruudun (luku 8, 1.2)
-  täysruudun näkymillä (`create_screen`): se on yhteensopimaton muutos, joten pääversio on 2. Versio 2.1 lisäsi X11-ikkunanhallinnan 2.2 sen tapahtumat, komennot ja säännöt moduulille sekä 2.3 pikanäppäimet ja työtilat (luku 12). Versio 2.4 lisäsi usean olion valinnan (luku 7.8): `item_drop` ja `item_delete_request` saivat kentän `items`. Versio 2.5 lisäsi olion uudelleennimeämisen (luku 7.9) ja 2.6 moduulin omat kuvakkeet (luku 7.10) sekä 2.7 tiedostojen pudotuksen tiedostonhallinnasta (luku 7.11) ja 2.8 QML-komponentin (luku 13) sekä 2.9 ikkunan `center`-valinnan ja 2.10 tehtäväpalkin ja Käynnistä-valikon QML:n (luku 13.6; sammutusvahvistus mukana) sekä 2.11 kuvakeviitteet, ikonin vihjeen, `container_open`in, työpöydän taustalle pudotetut tiedostot ja tiedostojen leikepöydän (luku 7.14) sekä 2.12 usean näytön erilliset työpöydät (luku 7.15) ja 2.13 tehtäväpalkin ikkunavalikon (luku 14) sekä 2.14 ikkunan valikon otsikkopalkkiin, käskyt *pidä päällimmäisenä*, *kaikissa työtiloissa*, *pakota sulkeminen*, `move_by` ja `resize_by` ja tehtäväpalkin QML:n tuntemattomien tapahtumien välityksen moduulille (`shell_qml_event`, luku 13.6).
-- `cache_dir` on kansio, jonne moduuli kirjoittaa suuret taulukkotiedostot (luku 5).
+- The major version (before the dot) must match, otherwise `error` (`code":"version"`) and the connection closes.
+  The minor version may differ: an older module works with a newer host.
+  Version 1.1 added the object desktop (chapter 7) and the `prompt` command, 1.2 login (chapter 8), 1.3 theme and
+  texts (chapter 9) and 1.4 menus (chapter 10); they are optional, so older modules keep working. Version 2.0 replaced
+  the host's login screen (chapter 8, 1.2) with full-screen views (`create_screen`): an incompatible change, hence major
+  version 2. Version 2.1 added X11 window management, 2.2 its events, commands and rules for the module, and 2.3
+  shortcuts and workspaces (chapter 12). 2.4 added selecting several objects (7.8): `item_drop` and
+  `item_delete_request` got the field `items`. 2.5 added renaming an object (7.9), 2.6 the module's own icons (7.10),
+  2.7 dropping files from a file manager (7.11), 2.8 the QML component (chapter 13), 2.9 the window's `center` option,
+  2.10 QML for the taskbar and the start menu (13.6, including the shutdown confirmation), 2.11 icon references, the
+  icon's tooltip, `container_open`, files dropped on the desktop background and the file clipboard (7.14), 2.12
+  separate desktops on several monitors (7.15), 2.13 the taskbar's window menu (chapter 14), and 2.14 the window menu in
+  the title bar, the commands *always on top*, *on all workspaces*, *force close*, `move_by` and `resize_by`, and
+  forwarding unknown events from the taskbar QML to the module (`shell_qml_event`, 13.6).
+- `cache_dir` is the directory where the module writes large table files (chapter 5).
 
-## 3. Ikkunat ja komponentit
+## 3. Windows and components
 
 ### 3.1 `create_window`
 
 ```json
-{"action":"create_window","window_id":"win1","title":"Varasto – tuotehaku",
+{"action":"create_window","window_id":"win1","title":"Inventory – product search",
  "width":800,"height":600,"layout":"vbox",
  "components":[
-   {"type":"label","id":"lbl","text":"Syötä tuotekoodi tai nimi:"},
-   {"type":"text_input","id":"q","placeholder":"Esim. 100234..."},
-   {"type":"button","id":"go","text":"Hae tuotteet"},
+   {"type":"label","id":"lbl","text":"Enter a product code or name:"},
+   {"type":"text_input","id":"q","placeholder":"E.g. 100234..."},
+   {"type":"button","id":"go","text":"Search products"},
    {"type":"table_view","id":"tbl","stretch":1,
-    "data_source":{"type":"inline","columns":["Koodi","Nimi"],"rows":[["1","Ruuvi"]]}}
+    "data_source":{"type":"inline","columns":["Code","Name"],"rows":[["1","Screw"]]}}
  ]}
 ```
 
-- `window_id`: moduulin oma tunniste (1–128 merkkiä), yksilöllinen moduulin sisällä. Samalla tunnisteella
-  uutta ikkunaa ei voi luoda ennen kuin edellinen on suljettu (`error`, `code":"duplicate_window"`).
-- `width`, `height` pikseleinä (oletus 640 × 480, rajat 100–16384).
-- `layout`: `vbox` (oletus) tai `hbox`; `components` on lista komponentteja.
-- Virheellinen määrittely hylätään kokonaan (`error`, `code":"bad_window"`), ikkunaa ei luoda osittain.
+- `window_id`: the module's own identifier (1–128 characters), unique within the module. A new window with the same
+  identifier cannot be created before the previous one is closed (`error`, `code":"duplicate_window"`).
+- `width`, `height` in pixels (default 640 × 480, limits 100–16384).
+- `layout`: `vbox` (default) or `hbox`; `components` is a list of components.
+- An invalid definition is rejected as a whole (`error`, `code":"bad_window"`); a window is never created partially.
 
-`center` (valinnainen, totuusarvo): ikkuna avautuu työpöytäalueen keskelle porrastuksen sijaan (versio 2.9; esim. valintaikkunat). `debug_state` kertoo ikkunoiden paikan ja koon
-(`x`, `y`, `width`, `height`).
+`center` (optional, boolean): the window opens in the middle of the work area instead of cascading (version 2.9; e.g.
+dialogs). `debug_state` reports the windows' position and size (`x`, `y`, `width`, `height`).
 
-### 3.2 Komponentit
+### 3.2 Components
 
-Yhteiset kentät: `type` (pakollinen), `id` (pakollinen vuorovaikutteisille komponenteille, yksilöllinen
-ikkunassa), `enabled` (oletus tosi), `visible` (oletus tosi), `tooltip`, `stretch` (kokonaisluku, oletus 0),
-`style` (nimetty tyyli, ulkoasu tulee teemasta, ks. 8.3), `width`, `height`, `min_height` (px), `align` (`left`/`center`/`right` säiliössä),
-`text_align` (labelin ja kellon teksti), `autofocus` (tosi: kohdistus tähän, kun ikkuna tai näkymä avautuu); säiliöillä lisäksi
-`margins` (`[vasen, ylä, oikea, ala]`) ja `spacing`.
+Common fields: `type` (required), `id` (required for interactive components, unique in the window), `enabled`
+(default true), `visible` (default true), `tooltip`, `stretch` (integer, default 0), `style` (a named style; the look
+comes from the theme, see 8.3), `width`, `height`, `min_height` (px), `align` (`left`/`center`/`right` in a
+container), `text_align` (text of a label or a clock), `autofocus` (true: focus goes here when the window or view
+opens); containers also have `margins` (`[left, top, right, bottom]`) and `spacing`.
 
-| `type` | Kentät | Syöttö `form_state`ssa |
+| `type` | Fields | Input in `form_state` |
 |---|---|---|
 | `label` | `text` | – |
-| `text_input` | `text`, `placeholder`, `password`, `read_only`, `notify_changes` | merkkijono |
-| `text_area` | `text`, `placeholder`, `read_only`, `notify_changes` | merkkijono |
+| `text_input` | `text`, `placeholder`, `password`, `read_only`, `notify_changes` | string |
+| `text_area` | `text`, `placeholder`, `read_only`, `notify_changes` | string |
 | `button` | `text`, `default` | – |
-| `checkbox` | `text`, `checked` | totuusarvo |
-| `combo_box` | `items` (lista merkkijonoja), `selected` (indeksi tai teksti) | valittu teksti |
-| `table_view` | `data_source` (luku 5) | – |
-| `vbox`, `hbox` | `components`, `spacing` | – (lapset mukaan) |
-| `group` | `title`, `layout` (`vbox`/`hbox`), `components` | – (lapset mukaan) |
-| `qml` | `id` (pakollinen), `source` (QML-teksti, pakollinen), `data`? (alkuarvot, objekti), `background`? (väri), `stretch` (oletus 1) | – (ei mukana `form_state`ssa; tapahtumat `qml_event`, luku 13) |
-| `spacer` | `stretch` (oletus 1), `size` (kiinteä koko px; silloin ei venytä) | – |
-| `clock` | `format` (Qt:n muotoilu, esim. `HH:mm`), `id`? | – (päivittyy itse, kieli `locale`-tekstistä) |
-| `image` | `file` (nimi spec-kansiosta tai välimuistikansion `images/`-kansiosta), `width`, `height` (px tai `"20%"` ruudusta) | – |
+| `checkbox` | `text`, `checked` | boolean |
+| `combo_box` | `items` (list of strings), `selected` (index or text) | selected text |
+| `table_view` | `data_source` (chapter 5) | – |
+| `vbox`, `hbox` | `components`, `spacing` | – (children included) |
+| `group` | `title`, `layout` (`vbox`/`hbox`), `components` | – (children included) |
+| `qml` | `id` (required), `source` (QML text, required), `data`? (initial values, object), `background`? (color), `stretch` (default 1) | – (not in `form_state`; events `qml_event`, chapter 13) |
+| `spacer` | `stretch` (default 1), `size` (fixed size in px; then it does not stretch) | – |
+| `clock` | `format` (Qt format, e.g. `HH:mm`), `id`? | – (updates itself, language from the `locale` text) |
+| `image` | `file` (name in the spec directory or in the cache directory's `images/`), `width`, `height` (px or `"20%"` of the screen) | – |
 
-Rajat: enintään 16 sisäkkäisyystasoa ja 5 000 komponenttia ikkunaa kohden.
+Limits: at most 16 levels of nesting and 5 000 components per window.
 
-### 3.3 Muut komennot
+### 3.3 Other commands
 
-| `action` | Kentät | Vaikutus |
+| `action` | Fields | Effect |
 |---|---|---|
-| `close_window` | `window_id` | sulkee ikkunan (ei `window_closed`-tapahtumaa, moduuli sulki itse) |
-| `set_title` | `window_id`, `title` | vaihtaa otsikon |
-| `set_property` | `window_id`, `target_id`, `property`, `value` | muuttaa komponentin ominaisuutta (alla) |
-| `set_table` | `window_id`, `target_id`, `data_source` | vaihtaa taulukon sisällön |
-| `refresh_table` | `window_id`, `target_id` | ajaa SQLite-kyselyn uudelleen (sisältö päivittyy) |
-| `message_box` | `message_id`, `title`, `text`, `kind`, `buttons` | näyttää viestiruudun (3.5) |
+| `close_window` | `window_id` | closes the window (no `window_closed` event: the module closed it itself) |
+| `set_title` | `window_id`, `title` | changes the title |
+| `set_property` | `window_id`, `target_id`, `property`, `value` | changes a component's property (below) |
+| `set_table` | `window_id`, `target_id`, `data_source` | replaces a table's content |
+| `refresh_table` | `window_id`, `target_id` | runs the SQLite query again (the content updates) |
+| `message_box` | `message_id`, `title`, `text`, `kind`, `buttons` | shows a message box (3.5) |
 
-**`set_property`** – tuetut ominaisuudet:
+**`set_property`** – supported properties:
 
-| `property` | Komponentit | Arvo |
+| `property` | Components | Value |
 |---|---|---|
-| `text` | label, button, checkbox, text_input, text_area | merkkijono |
-| `placeholder` | text_input, text_area | merkkijono |
-| `checked` | checkbox | totuusarvo |
-| `items` | combo_box | lista merkkijonoja (korvaa) |
-| `selected` | combo_box | indeksi tai teksti |
-| `enabled`, `visible` | kaikki | totuusarvo |
-| `tooltip` | kaikki | merkkijono |
-| `focus` | kaikki kohdistettavat | `true` siirtää kohdistuksen |
+| `text` | label, button, checkbox, text_input, text_area | string |
+| `placeholder` | text_input, text_area | string |
+| `checked` | checkbox | boolean |
+| `items` | combo_box | list of strings (replaces) |
+| `selected` | combo_box | index or text |
+| `enabled`, `visible` | all | boolean |
+| `tooltip` | all | string |
+| `focus` | all focusable | `true` moves the focus |
 
-Tuntematon ikkuna, komponentti tai ominaisuus → `error` (`code":"not_found"` / `"bad_property"`).
+Unknown window, component or property → `error` (`code":"not_found"` / `"bad_property"`).
 
-### 3.4 Tapahtumat (isäntä → moduuli)
+### 3.4 Events (host → module)
 
-Käyttäjän toiminta tulee yhtenä tapahtumatyyppinä `user_action`:
+User actions arrive as one event type, `user_action`:
 
 ```json
 {"event":"user_action","action_type":"button_click","window_id":"win1","target_id":"go",
- "form_state":{"q":"Ruuvimeisseli"}}
+ "form_state":{"q":"Screwdriver"}}
 ```
 
-`form_state` sisältää **kaikkien** ikkunan syöttökomponenttien (text_input, text_area, checkbox, combo_box)
-nykyiset arvot avaimenaan `id`.
+`form_state` holds the current values of **all** input components of the window (text_input, text_area, checkbox,
+combo_box), keyed by `id`.
 
-| `action_type` | Milloin | Lisäkentät |
+| `action_type` | When | Extra fields |
 |---|---|---|
-| `button_click` | painiketta painettu | – |
-| `text_submitted` | Enter text_input-kentässä | `value` |
-| `text_changed` | teksti muuttui (vain jos `notify_changes` on tosi) | `value` |
-| `checkbox_toggled` | valintaruutu vaihtui | `value` (totuusarvo) |
-| `selection_changed` | combo_box-valinta vaihtui | `value` (teksti), `index` |
-| `table_row_activated` | taulukon rivi kaksoisklikattu tai Enter | `row` (objekti: sarake → arvo), `row_index` |
-| `table_selection_changed` | taulukon valinta vaihtui | `row`, `row_index` |
+| `button_click` | a button was pressed | – |
+| `text_submitted` | Enter in a text_input | `value` |
+| `text_changed` | the text changed (only if `notify_changes` is true) | `value` |
+| `checkbox_toggled` | a checkbox changed | `value` (boolean) |
+| `selection_changed` | a combo_box selection changed | `value` (text), `index` |
+| `table_row_activated` | a table row was double-clicked or Enter was pressed | `row` (object: column → value), `row_index` |
+| `table_selection_changed` | a table's selection changed | `row`, `row_index` |
 
-Muut tapahtumat:
+Other events:
 
-| `event` | Kentät | Milloin |
+| `event` | Fields | When |
 |---|---|---|
-| `window_closed` | `window_id`, `reason` (`user`) | käyttäjä sulki ikkunan |
-| `message_box_result` | `message_id`, `button` | viestiruutu vastattu (3.5) |
-| `error` | `code`, `message`, `request_id`?, `window_id`?, `target_id`? | komento hylättiin |
-| `shutdown` | – | isäntä sulkeutuu; moduulin pitäisi päättyä |
+| `window_closed` | `window_id`, `reason` (`user`) | the user closed the window |
+| `message_box_result` | `message_id`, `button` | a message box was answered (3.5) |
+| `error` | `code`, `message`, `request_id`?, `window_id`?, `target_id`? | a command was rejected |
+| `shutdown` | – | the host is closing; the module should end |
 
-### 3.5 Viestiruutu
+### 3.5 Message box
 
 ```json
-{"action":"message_box","message_id":"m1","title":"Poista","text":"Poistetaanko rivi?",
+{"action":"message_box","message_id":"m1","title":"Delete","text":"Delete the row?",
  "kind":"question","buttons":["yes","no"]}
 ```
-`kind`: `info`, `question`, `warning`, `error`. `buttons`: lista arvoista `ok`, `cancel`, `yes`, `no`
-(oletus `["ok"]`). Vastaus: `{"event":"message_box_result","message_id":"m1","button":"yes"}`.
-Ruudun sulkeminen ilman valintaa antaa `cancel` (tai `no`/`ok`, jos `cancel` ei ole tarjolla).
-Viestiruutu ei estä muuta toimintaa (ei modaalinen koko isännälle).
+`kind`: `info`, `question`, `warning`, `error`. `buttons`: a list of `ok`, `cancel`, `yes`, `no` (default `["ok"]`).
+Reply: `{"event":"message_box_result","message_id":"m1","button":"yes"}`. Closing the box without choosing gives
+`cancel` (or `no`/`ok` if `cancel` is not offered). A message box does not block anything else (it is not modal for the
+whole host).
 
-## 4. Moduulin elinkaari ja eristys
+## 4. Module life cycle and isolation
 
-- Kun yhteys katkeaa (moduuli päättyy tai kaatuu), isäntä **sulkee kaikki moduulin ikkunat ja viestiruudut**
-  ja ilmoittaa asiasta tehtäväpalkissa. Muut moduulit ja työpöytä jatkavat normaalisti.
-- Käyttäjä voi sulkea ikkunan; moduuli saa `window_closed`. Moduuli päättää itse, mitä sen jälkeen tapahtuu.
-- Isäntä voi käynnistää moduuleja Käynnistä-valikosta (luku 6). Moduuli voi myös olla käynnistetty muualta.
+- When the connection ends (the module exits or crashes), the host **closes all the module's windows and message
+  boxes** and says so in the taskbar. Other modules and the desktop carry on normally.
+- The user can close a window; the module gets `window_closed`. The module decides itself what happens next.
+- The host can start modules from the start menu (chapter 6). A module can also be started elsewhere.
 
-## 5. Taulukon datalähde
+## 5. Table data source
 
-`data_source` on joko **inline** (pienet taulukot) tai **sqlite** (suuret taulukot, ei kulje socketin kautta).
+`data_source` is either **inline** (small tables) or **sqlite** (large tables, which do not go through the socket).
 
 ```json
-{"type":"inline","columns":["Koodi","Nimi"],"rows":[["1","Ruuvi"],["2","Naula"]]}
+{"type":"inline","columns":["Code","Name"],"rows":[["1","Screw"],["2","Nail"]]}
 ```
 
 ```json
 {"type":"sqlite","file":"inv101.sqlite","query":"SELECT code, name, stock_qty FROM search_results"}
 ```
 
-- **sqlite**: moduuli kirjoittaa SQLite-tiedoston `cache_dir`-kansioon ja kertoo vain tiedoston nimen
-  ja kyselyn. Isäntä avaa tiedoston **vain luku -tilassa** ja lukee rivit laiskasti, joten myös satojatuhansia rivejä
-  voi näyttää heti.
-- **Turvarajat (isäntä pakottaa):**
-  - `file` on joko pelkkä tiedostonimi tai polku, joka **sijaitsee `cache_dir`-kansiossa**; muu polku
-    hylätään (`error`, `code":"forbidden_path"`).
-  - `query` on yksi `SELECT`-lause (ei useita lauseita); muu hylätään (`error`, `code":"forbidden_query"`).
-- Isäntä pitää taulukon kyselyn auki, ja SQLiten oletustilassa (rollback-journal) se **estää kirjoittajaa**
-  (`database is locked`). Kaksi toimivaa tapaa päivittää dataa:
-  1. kirjoita uusi tiedosto uudella nimellä ja vaihda se `set_table`illa (suositus), tai
-  2. käytä SQLiten **WAL-tilaa** (`PRAGMA journal_mode=WAL`) ja kutsu muutosten jälkeen `refresh_table`.
-- Kyselyn sarakeotsikot ovat taulukon otsikot.
+- **sqlite**: the module writes an SQLite file into the `cache_dir` directory and sends only the file name and the
+  query. The host opens the file **read-only** and reads the rows lazily, so even hundreds of thousands of rows show
+  at once.
+- **Safety limits (enforced by the host):**
+  - `file` is either a bare file name or a path that **lies inside `cache_dir`**; any other path is rejected (`error`,
+    `code":"forbidden_path"`).
+  - `query` is a single `SELECT` statement (not several statements); anything else is rejected (`error`,
+    `code":"forbidden_query"`).
+- The host keeps the table's query open, and in SQLite's default mode (rollback journal) that **blocks writers**
+  (`database is locked`). Two ways to update data work:
+  1. write a new file under a new name and switch to it with `set_table` (recommended), or
+  2. use SQLite's **WAL mode** (`PRAGMA journal_mode=WAL`) and call `refresh_table` after the changes.
+- The query's column names are the table's headers.
 
-## 6. Moduulien käynnistys (isäntä)
+## 6. Starting modules (host)
 
-Isäntä lukee moduulimääritykset tiedostoista `~/.config/qonduit/modules/*.json`:
+The host reads module definitions from the files `~/.config/qonduit/modules/*.json`:
 
 ```json
-{"name":"Varasto","command":["java","-jar","/polku/varasto.jar"],"cwd":"/polku"}
+{"name":"Inventory","command":["java","-jar","/path/inventory.jar"],"cwd":"/path"}
 ```
 
-Ne näkyvät Käynnistä-valikossa. Valinta käynnistää komennon erillisenä prosessina ja asettaa sille
-`QONDUIT_SOCKET`-ympäristömuuttujan. `cwd` on valinnainen.
+They show in the start menu. Choosing one starts the command as a separate process and sets the environment variable
+`QONDUIT_SOCKET` for it. `cwd` is optional.
 
-## 7. Oliotyöpöytä (versio 1.1)
+## 7. Object desktop (version 1.1)
 
-Isäntä sisältää **oliotyöpöydän** osana itseään: työpöydällä on ikoneita (oliot), **säiliöt** avautuvat
-kansion tavoin ali-ikkunoiksi, ja ikoneja raahataan säiliöstä toiseen. Isäntä hoitaa piirtämisen,
-raahauksen ja ikkunat; **moduuli omistaa tiedot ja päättää säännöistä** (mitä pudotukselle tapahtuu).
-Tämä on sama idea kuin `SPEC.md`: oliot, säiliöt, tyypit, siirto ja Ctrl-kopio.
+The host contains an **object desktop** as part of itself: the desktop has icons (objects), **containers** open like
+folders into sub-windows, and icons are dragged from one container to another. The host takes care of drawing,
+dragging and windows; **the module owns the data and decides the rules** (what happens on a drop).
+This is the same idea as `SPEC.md`: objects, containers, types, moving and Ctrl-copy.
 
-### 7.1 Käsitteet
+### 7.1 Concepts
 
-- **Tyyppi** (`define_type`): olion laji (henkilö, tuote, tilaus...). Kertoo ikonin, onko olio säiliö ja
-  mitä tyyppejä säiliö hyväksyy. Tyypit ovat moduulikohtaisia.
-- **Olio** (`item_add`): `item_id` on moduulin oma tunniste (1–128 merkkiä, yksilöllinen moduulin sisällä).
-- **Juuri**: työpöytä itse on säiliö, jonka `parent_id` on `"desktop"` (oletus). Se hyväksyy kaiken. Useampi
-  moduuli voi lisätä olioita työpöydälle; säiliö voi sisältää vain saman moduulin olioita.
-- Olion paikka säiliössä on joko **oma** (`x`,`y` pikseleinä säiliön ikkunassa) tai ei (silloin asettelu on
-  automaattinen: vasemmalta oikealle, rivi vaihtuu ikkunan leveyden mukaan).
+- **Type** (`define_type`): the kind of an object (person, product, order...). It gives the icon, whether the object is
+  a container and which types the container accepts. Types are per module.
+- **Object** (`item_add`): `item_id` is the module's own identifier (1–128 characters, unique within the module).
+- **Root**: the desktop itself is a container whose `parent_id` is `"desktop"` (default). It accepts everything.
+  Several modules can add objects to the desktop; a container can only hold objects of the same module.
+- An object's position in a container is either **its own** (`x`,`y` in pixels in the container's window) or not
+  (then the layout is automatic: left to right, wrapping by the window's width).
 
-### 7.2 Komennot (moduuli → isäntä)
+### 7.2 Commands (module → host)
 
-| `action` | Kentät | Vaikutus |
+| `action` | Fields | Effect |
 |---|---|---|
-| `define_type` | `type`, `label`?, `icon`?, `container`?, `accepts`?, `creatable`? | määrittelee tyypin (alla) |
-| `item_add` | `item_id`, `type`, `name`, `parent_id`?, `x`?, `y`?, `icon`? | lisää olion (`icon`: olion oma kuvake, 7.10) |
-| `item_remove` | `item_id` | poistaa olion ja sen sisällön; avoimet säiliöikkunat sulkeutuvat |
-| `item_move` | `item_id`, `parent_id`?, `x`?, `y`? | siirtää olion (toiseen säiliöön ja/tai paikkaan) |
-| `item_arrange` | `ids`, `parent_id`?, `auto`? | järjestää säiliön (oletus työpöytä) oman moduulin oliot: annetut tunnukset siirtyvät annettuun järjestykseen (loput jäävät niiden edelle); `auto` poistaa kaikilta oman moduulin olioilta kiinteät paikat, jolloin ikonit asettuvat riveihin (7.13) |
-| `item_update` | `item_id`, `name`?, `status`?, `icon`? | vaihtaa nimen, säiliön ikkunan alareunan tilarivin tekstin tai olion oman kuvakkeen (7.10; tyhjä = tyypin kuvake) |
-| `define_icon` | `icon`, `data` | lähettää moduulin oman kuvakkeen (7.10) |
-| `drop_result` | `drop_id`, `accepted` | vastaus pudotukseen (7.4) |
-| `prompt` | `prompt_id`, `title`, `text`, `default`? | kysyy käyttäjältä tekstin (7.5) |
+| `define_type` | `type`, `label`?, `icon`?, `container`?, `accepts`?, `creatable`? | defines a type (below) |
+| `item_add` | `item_id`, `type`, `name`, `parent_id`?, `x`?, `y`?, `icon`? | adds an object (`icon`: the object's own icon, 7.10) |
+| `item_remove` | `item_id` | removes the object and its contents; open container windows close |
+| `item_move` | `item_id`, `parent_id`?, `x`?, `y`? | moves the object (to another container and/or position) |
+| `item_arrange` | `ids`, `parent_id`?, `auto`? | orders the own module's objects in a container (default the desktop): the given identifiers move into the given order (the rest stay before them); `auto` removes the fixed positions of all the own module's objects, so the icons line up in rows (7.13) |
+| `item_update` | `item_id`, `name`?, `status`?, `icon`? | changes the name, the text of the status line at the bottom of the container's window, or the object's own icon (7.10; empty = the type's icon) |
+| `define_icon` | `icon`, `data` | sends the module's own icon (7.10) |
+| `drop_result` | `drop_id`, `accepted` | answer to a drop (7.4) |
+| `prompt` | `prompt_id`, `title`, `text`, `default`? | asks the user for a text (7.5) |
 
-**`define_type`**: `icon` on kuvakkeen nimi: ensin haetaan moduulin itse lähettämä kuva (`define_icon`, 7.10), sitten tiedosto isännän
-`spec/icons/`-kansiosta tai `cache_dir/icons/`-kansiosta (vain nimi, ei polkua); puuttuva kuva korvataan paikkamerkillä. Yksivärinen tumma kuvake vaalennetaan
-automaattisesti tummalla työpöydällä. `container` (oletus epätosi) tekee tyypistä säiliön; `accepts` on
-lista tyyppejä, joita säiliö hyväksyy (tyhjä tai puuttuva = kaikki); `creatable` (oletus epätosi) tuo tyypin
-valikkoon *Uusi `<label>`…* (7.6). `accepts_files` (oletus epätosi) sallii tiedostojen pudotuksen tämän tyypin ikoneille (7.11).
+**`define_type`**: `icon` is the name of an icon: first the image the module sent itself (`define_icon`, 7.10), then a
+file in the host's `spec/icons/` or `cache_dir/icons/` directory (a name only, not a path); a missing image is replaced
+by a placeholder. A monochrome dark icon is lightened automatically on a dark desktop. `container` (default false)
+makes the type a container; `accepts` is a list of types the container accepts (empty or missing = all); `creatable`
+(default false) puts the type in the menu *New `<label>`…* (7.6). `accepts_files` (default false) allows dropping files
+on icons of this type (7.11).
 
-**Virheet** (`error`): `duplicate_item`, `not_found` (olio tai vanhempi), `bad_type` (tuntematon tyyppi),
-`not_container` (vanhempi ei ole säiliö), `bad_item` (virheellinen kenttä), `forbidden` (siirto säiliön
-sisään itseensä).
+**Errors** (`error`): `duplicate_item`, `not_found` (object or parent), `bad_type` (unknown type), `not_container`
+(the parent is not a container), `bad_item` (invalid field), `forbidden` (moving a container into itself).
 
-### 7.3 Käyttäjän toiminta (isäntä → moduuli)
+### 7.3 User actions (host → module)
 
-| `event` | Kentät | Milloin |
+| `event` | Fields | When |
 |---|---|---|
-| `item_open` | `item_id` | kaksoisklikkaus, Enter tai valikon *Avaa* **ei-säiliölle** (säiliö avautuu isännän omaksi ikkunaksi) |
-| `item_drop` | `drop_id`, `item_id`, `target_id`, `x`, `y`, `copy` | ikoni pudotettu säiliöön (7.4) |
-| `item_delete_request` | `item_id` | valikko *Poista…* tai Delete-näppäin |
-| `item_create_request` | `parent_id`, `type`, `name`, `x`, `y` | valikko *Uusi `<tyyppi>`…* ja nimi annettu |
-| `prompt_result` | `prompt_id`, `value` | kysymykseen vastattu (`null`, jos peruttiin) |
+| `item_open` | `item_id` | double click, Enter or the menu's *Open* on a **non-container** (a container opens as the host's own window) |
+| `item_drop` | `drop_id`, `item_id`, `target_id`, `x`, `y`, `copy` | an icon was dropped in a container (7.4) |
+| `item_delete_request` | `item_id` | the menu's *Delete…* or the Delete key |
+| `item_create_request` | `parent_id`, `type`, `name`, `x`, `y` | the menu's *New `<type>`…* and a name was given |
+| `prompt_result` | `prompt_id`, `value` | a question was answered (`null` if cancelled) |
 
-Isäntä **ei muuta tietoja itse**: pudotus, poisto ja luonti ovat pyyntöjä, joihin moduuli vastaa
-komennoilla (`item_move`, `item_add`, `item_remove`).
+The host **does not change data itself**: drops, deletes and creations are requests that the module answers with
+commands (`item_move`, `item_add`, `item_remove`).
 
-### 7.4 Raahaus ja pudotus
+### 7.4 Dragging and dropping
 
-- Raahaus alkaa, kun hiiri on liikkunut vähintään 4 px painalluksesta; ikoni seuraa hiirtä kaikkien ikkunoiden
-  päällä. Kohdepaneeli (työpöytä tai säiliöikkuna) korostuu **vihreänä**, jos se hyväksyy tyypin, muuten
-  **punaisena**.
-- **Paikalliset säännöt** (isäntä pakottaa ilman moduulia): kohde hyväksyy tyypin (`accepts`), kohde on
-  saman moduulin, eikä säiliötä viedä itsensä tai oman sisältönsä sisään. Muuten ikoni palaa paikalleen eikä
-  moduuli saa mitään.
-- Muuten isäntä lähettää `item_drop`-tapahtuman. `target_id` on kohdesäiliön tunniste tai `"desktop"`; `x`,`y`
-  on pudotuspaikka kohteen koordinaateissa; `copy` on tosi, jos Ctrl oli pohjassa vapautushetkellä.
-  Siirto saman paneelin sisällä (vain paikka muuttuu) on myös `item_drop`.
-- Moduulin on vastattava **täsmälleen kerran** komennolla `drop_result` (`accepted`: tosi/epätosi). Jos
-  hyväksyy, sen on lähetettävä tilanmuutokset (`item_move` siirrolle, `item_add` uudelle kopiolle) **ennen**
-  `drop_result`ia. Hylkäys jättää kaiken ennalleen (ikoni on koko ajan alkuperäisellä paikallaan). Jos vastausta
-  ei tule 10 sekunnissa, isäntä pitää pudotusta hylättynä ja ilmoittaa asiasta tehtäväpalkissa.
+- Dragging starts when the mouse has moved at least 4 px from the press; the icon follows the mouse above all windows.
+  The target pane (the desktop or a container window) is highlighted **green** if it accepts the type, otherwise
+  **red**.
+- **Local rules** (enforced by the host without the module): the target accepts the type (`accepts`), the target
+  belongs to the same module, and a container is not put inside itself or its own contents. Otherwise the icon returns
+  to its place and the module gets nothing.
+- Otherwise the host sends an `item_drop` event. `target_id` is the target container's identifier or `"desktop"`;
+  `x`,`y` is the drop position in the target's coordinates; `copy` is true if Ctrl was held down at the moment of
+  release. A move within the same pane (only the position changes) is also an `item_drop`.
+- The module must answer **exactly once** with the command `drop_result` (`accepted`: true/false). If it accepts, it
+  must send the state changes (`item_move` for a move, `item_add` for a new copy) **before** the `drop_result`. A
+  rejection leaves everything as it was (the icon stays in its original place throughout). If no answer arrives within
+  10 seconds, the host treats the drop as rejected and says so in the taskbar.
 
-### 7.8 Usean olion valinta (versio 2.4)
+### 7.8 Selecting several objects (version 2.4)
 
-Paneelissa (työpöytä tai säiliön ikkuna) voi valita useita ikoneita: Ctrl- tai Shift-klikkaus lisää tai poistaa valinnasta, raahaus tyhjästä
-kohdasta piirtää valintakehyksen (Ctrl/Shift lisää aiempaan valintaan), Ctrl+A valitsee kaikki ja Esc poistaa valinnan. Valitun ikonin
-raahaaminen raahaa koko valinnan (haamussa on lukumäärä), ja Delete tai valikon *Poista…* koskee koko valintaa. Valinta on isännän
-tila eikä siitä lähde tapahtumia; moduuli saa vain valintaan perustuvat pyynnöt:
+Several icons can be selected in a pane (the desktop or a container window): Ctrl- or Shift-click adds to or removes
+from the selection, dragging from an empty spot draws a selection rectangle (Ctrl/Shift adds to the earlier
+selection), Ctrl+A selects all and Esc clears the selection. Dragging a selected icon drags the whole selection (the
+ghost shows the count), and Delete or the menu's *Delete…* applies to the whole selection. The selection is the host's
+state and sends no events; the module only gets the requests based on it:
 
-- `item_drop` sisältää nyt aina kentän `items`: lista `{"item_id", "x", "y"}` kaikista pudotettavista olioista (ensimmäinen on raahattu
-  olio, jonka tiedot ovat myös kentissä `item_id`, `x` ja `y`). Ikonien keskinäinen asettelu säilyy: jokaisen paikka on raahatun
-  olion paikka + oliot erottava siirtymä (ei negatiivinen). Pudotus on kokonaisuus: moduulin vastaa yhdellä `drop_result`illa ja
-  hyväksyy tai hylkää kaikki. Isäntä lähettää pudotuksen vain, jos kohde hyväksyy **kaikki** oliot; muuten se hylkää sen itse. Eri
-  moduulien omistamista olioista lähtee yksi `item_drop` omistajaa kohden. Vanha moduuli, joka lukee vain `item_id`:n, siirtää
-  vain raahatun olion.
-- `item_delete_request` sisältää kentän `items` (poistettavien olioiden tunnukset, ensimmäinen myös `item_id`:ssä); omistajaa
-  kohden yksi pyyntö, jotta moduuli voi kysyä varmistuksen kerran.
+- `item_drop` now always has the field `items`: a list of `{"item_id", "x", "y"}` for all the objects being dropped
+  (the first is the dragged object, whose data is also in the fields `item_id`, `x` and `y`). The icons' relative
+  layout is kept: each one's position is the dragged object's position + the offset between the objects (not
+  negative). A drop is a whole: the module answers with one `drop_result` and accepts or rejects all. The host sends
+  the drop only if the target accepts **all** the objects; otherwise it rejects it itself. Objects owned by different
+  modules produce one `item_drop` per owner. An old module that reads only `item_id` moves only the dragged object.
+- `item_delete_request` has the field `items` (the identifiers of the objects to delete, the first also in
+  `item_id`); one request per owner, so the module can ask for confirmation once.
 
-**Pitkä painallus** (kosketusnäyttö): kun hiiren vasenta painiketta (tai sormea) pidetään ikonilla tai paneelin tyhjässä kohdassa
-`long_press` millisekuntia (teema, luku 9; oletus 800, 0 = pois) liikuttamatta sitä, avautuu sama valikko kuin oikealla painikkeella (ikonin
-valikko, tai tyhjän kohdan valikko). Liike yli raahauskynnyksen tai painikkeen vapautus ennen aikarajaa peruu sen, joten raahaus ja
-valintakehys toimivat ennallaan. Pitkä painallus valitsee ikonin kuten oikea painike (valittuun ikoniin se ei kajoa).
+**Long press** (touch screen): when the left mouse button (or a finger) is held on an icon or on an empty spot of a
+pane for `long_press` milliseconds (theme, chapter 9; default 800, 0 = off) without moving, the same menu opens as with
+the right button (the icon's menu, or the empty spot's menu). Moving past the drag threshold or releasing before the
+time limit cancels it, so dragging and the selection rectangle work as before. A long press selects the icon like the
+right button does (it leaves an already selected icon alone).
 
-Testikomennot (`--allow-debug`, `container_id` = `desktop` tai avoimen säiliön tunnus): `debug_select` (`item_ids`, `additive`?),
-`debug_select_rect` (`x`, `y`, `width`, `height`, `additive`?), `debug_pane_key` (`key`: `ctrl+a`, `escape`, `delete`, `return`),
-`debug_selection` (vastaus `debug_selection`: `selected`), `debug_mouse` (`container_id`, `item_id`?, `type`: `press`/`move`/`release`, `x`, `y`: hiiritapahtuma ikonille tai paneelille), `debug_popup` (vastaus `debug_popup`: `open`, `items`; `close`: sulkee valikon), `debug_drop_selection` (`item_id`, `target_id`, `x`, `y`, `copy`: kuin käyttäjä
-raahaisi valinnan) sekä `debug_drop` kentällä `items` usean olion pudotukseen.
+Test commands (`--allow-debug`, `container_id` = `desktop` or the identifier of an open container): `debug_select`
+(`item_ids`, `additive`?), `debug_select_rect` (`x`, `y`, `width`, `height`, `additive`?), `debug_pane_key` (`key`:
+`ctrl+a`, `escape`, `delete`, `return`), `debug_selection` (reply `debug_selection`: `selected`), `debug_mouse`
+(`container_id`, `item_id`?, `type`: `press`/`move`/`release`, `x`, `y`: a mouse event for an icon or a pane),
+`debug_popup` (reply `debug_popup`: `open`, `items`; `close`: closes the menu), `debug_drop_selection` (`item_id`,
+`target_id`, `x`, `y`, `copy`: as if the user dragged the selection) and `debug_drop` with the field `items` for
+dropping several objects.
 
-### 7.9 Olion uudelleennimeäminen (versio 2.5)
+### 7.9 Renaming an object (version 2.5)
 
-Käyttäjä voi nimetä olion uudelleen ikonin valikon kohdalla *Nimeä uudelleen…* (tunniste `rename`; kuuluu oletusvalikkoon, ja
-`define_type`n `menu` voi sisältää sen) tai F2:lla (yksi valittu ikoni). Isäntä avaa muokkauskentän ikonin nimen päälle: Enter ja
-kohdistuksen poistuminen vahvistavat, Esc peruu. Isäntä **ei vaihda nimeä itse**: se lähettää omistajamoduulille tapahtuman
+The user can rename an object with the icon menu's *Rename…* (identifier `rename`; part of the default menu, and
+`define_type`'s `menu` can contain it) or with F2 (one selected icon). The host opens an edit field over the icon's
+name: Enter and leaving the field confirm, Esc cancels. The host **does not change the name itself**: it sends the
+owning module the event
 
-| `event` | Kentät | Milloin |
+| `event` | Fields | When |
 |---|---|---|
-| `item_rename_request` | `item_id`, `name` | käyttäjä vahvisti uuden nimen (trimmattuna; tyhjä tai muuttumaton nimi ei lähde) |
+| `item_rename_request` | `item_id`, `name` | the user confirmed a new name (trimmed; an empty or unchanged name is not sent) |
 
-ja nimi vaihtuu vasta, kun moduuli vahvistaa sen `item_update`lla (`name`). Moduuli päättää, hyväksytäänkö nimi (esim. tarkistus,
-`SPEC.md` 2.5.1); hylätessään se ei tee mitään. Testikomennot: `debug_rename` (`item_id`, `name`: lähettää pyynnön suoraan), `debug_rename_edit`
-(`item_id`, `text`, `finish`: `enter`/`escape`/`blur`: avaa muokkauskentän, kirjoittaa tekstin ja päättää sen) ja `debug_scene`-vastauksen kenttä
-`rename_editors` (ikonit, joiden nimeä muokataan); `debug_pane_key` ymmärtää myös näppäimen `f2`.
+and the name changes only when the module confirms it with `item_update` (`name`). The module decides whether the name
+is accepted (e.g. validation, `SPEC.md` 2.5.1); when it rejects, it does nothing. Test commands: `debug_rename`
+(`item_id`, `name`: sends the request directly), `debug_rename_edit` (`item_id`, `text`, `finish`:
+`enter`/`escape`/`blur`: opens the edit field, types the text and finishes it) and the field `rename_editors` in the
+`debug_scene` reply (icons whose name is being edited); `debug_pane_key` also understands the key `f2`.
 
-### 7.10 Moduulin omat kuvakkeet (versio 2.6)
+### 7.10 The module's own icons (version 2.6)
 
-Moduuli voi lähettää kuvakkeensa suoraan protokollassa, joten isännän ei tarvitse löytää niitä levyltä (myös kuvakkeita, jotka syntyvät
-ajon aikana, kuten tuotekuvat). `define_icon` (`icon`, `data`) rekisteröi kuvan: `icon` on tunniste (Unicode-kirjaimet ja -numerot, piste,
-alaviiva, viiva; 1–64 merkkiä, ei polkua eikä pistettä alussa) ja `data` kuva base64-koodattuna. Tunnistetta käytetään kuvakkeena
-kahdessa paikassa: tyypin `icon` (`define_type`) ja **olion** oma `icon` (`item_add` ja `item_update`; tyhjä merkkijono palauttaa tyypin
-kuvakkeen). Olion kuvake voittaa tyypin kuvakkeen.
+A module can send its icons directly in the protocol, so the host does not need to find them on disk (also icons
+created at run time, such as product pictures). `define_icon` (`icon`, `data`) registers an image: `icon` is an
+identifier (Unicode letters and digits, dot, underscore, dash; 1–64 characters, no path and no leading dot) and `data`
+the image encoded in base64. The identifier is used as an icon in two places: the type's `icon` (`define_type`) and
+the **object's** own `icon` (`item_add` and `item_update`; an empty string restores the type's icon). The object's icon
+wins over the type's icon.
 
-- **Kuvan vaatimukset:** PNG, JPEG, GIF tai BMP (ei SVG), enintään 512 kt, enintään 1024×1024 px; kuva skaalataan ikonin kokoon
-  (`icon_size`, luku 9) kuvasuhde säilyttäen. Yksivärinen tumma symboli vaalennetaan tummalla työpöydällä kuten tiedostokuvakkeet; värillistä
-  kuvaa ei muuteta. Moduulia kohden enintään 500 kuvaketta ja yhteensä 16 Mt purettuna. Virhe: `bad_icon`; virheellinen `icon`-nimi olion kentässä: `bad_item`.
-- **Korvaus:** saman tunnisteen lähettäminen uudelleen korvaa kuvan ja piirtää sitä käyttävät ikonit heti uudelleen.
-- **Nimiavaruus:** kuvakkeet ovat moduulikohtaisia. Toisen moduulin kuvia ei näe, ja kaksi moduulia voi käyttää samaa tunnistetta eri kuville.
-  Kuvakkeet poistuvat moduulin päättyessä.
-- **Haku:** olion kuvake = olion oma `icon`, jos se löytyy (moduulin kuva tai isännän `icons/`-tiedosto), muuten tyypin `icon`, muuten
-  paikkamerkki (tyypin ensimmäinen kirjain).
+- **Image requirements:** PNG, JPEG, GIF or BMP (not SVG), at most 512 kB, at most 1024×1024 px; the image is scaled
+  to the icon size (`icon_size`, chapter 9) keeping the aspect ratio. A monochrome dark symbol is lightened on a dark
+  desktop like file icons; a colored image is not changed. At most 500 icons and 16 MB decoded in total per module.
+  Error: `bad_icon`; an invalid `icon` name in an object's field: `bad_item`.
+- **Replacing:** sending the same identifier again replaces the image and redraws the icons that use it at once.
+- **Namespace:** icons are per module. Another module's images are not visible, and two modules can use the same
+  identifier for different images. Icons are removed when the module ends.
+- **Lookup:** the object's icon = the object's own `icon` if it is found (a module image or a file in the host's
+  `icons/`), otherwise the type's `icon`, otherwise a placeholder (the type's first letter).
 
-Testaus: `debug_scene`-vastauksen olioissa on `icon` (olion oma tunniste) ja `icon_source` (`module`, `file` tai `placeholder`).
-PKDesktop-moduuli lähettää tyyppiensä kuvakkeet itse (`spec/icons`-kansiosta) ja [`IconDemo`](java/src/qonduit/demo/IconDemo.java) piirtää
-tuotekuvakkeet ohjelmassa.
+Testing: the objects in the `debug_scene` reply have `icon` (the object's own identifier) and `icon_source` (`module`,
+`file` or `placeholder`). The PKDesktop module sends its types' icons itself (from `spec/icons`) and
+[`IconDemo`](java/src/qonduit/demo/IconDemo.java) draws product icons in the program.
 
-### 7.11 Tiedostojen pudotus tiedostonhallinnasta (versio 2.7)
+### 7.11 Dropping files from a file manager (version 2.7)
 
-Käyttäjä voi raahata tiedostoja toisesta ohjelmasta (esim. tiedostonhallinnasta, X11:n XDND-pudotus, `text/uri-list`) työpöydän tai säiliön
-ikkunan ikonille. Isäntä hyväksyy pudotuksen vain, jos olion tyypillä on `define_type`ssä `accepts_files: true` ja pudotuksessa on
-vähintään yksi **paikallinen** tiedosto (muut osoitteet ohitetaan). Hyväksyvä ikoni korostuu vihreäksi pudotuksen ajan, ja kohde tulee valituksi.
-Isäntä ei lue tiedostoja eikä päätä mitään niillä: se lähettää olion omistajalle tapahtuman
+The user can drag files from another program (e.g. a file manager; X11 XDND drop, `text/uri-list`) onto an icon on the
+desktop or in a container's window. The host accepts the drop only if the object's type has `accepts_files: true` in
+`define_type` and the drop holds at least one **local** file (other addresses are skipped). An accepting icon is
+highlighted green during the drop, and the target becomes selected. The host does not read the files or decide
+anything about them: it sends the object's owner the event
 
-| `event` | Kentät | Milloin |
+| `event` | Fields | When |
 |---|---|---|
-| `item_files_dropped` | `item_id`, `files` | tiedostoja pudotettiin ikonille; `files` on tiedostojen absoluuttiset polut pudotusjärjestyksessä (enintään 100) |
+| `item_files_dropped` | `item_id`, `files` | files were dropped on an icon; `files` holds the files' absolute paths in drop order (at most 100) |
 
-ja moduuli päättää, mitä niillä tehdään (esim. PKDesktop-moduuli kopioi ensimmäisen kelvollisen kuvan työpöydän `images`-kansioon ja asettaa
-sen olion kuvakekenttään, `SPEC.md` 4.6). Tyypit, joilla ei ole `accepts_files`, eivät ota pudotusta vastaan, joten käyttöliittymä näyttää
-kiellon. Pudotusta ei tueta tyhjälle alueelle eikä hallittujen muiden ohjelmien ikkunoille. Testikomento (`--allow-debug`): `debug_drop_files`
-(`item_id`, `files`, `remote`?: lisää ei-paikallisen osoitteen; ikonin säiliön ikkunan pitää olla auki; vastaus `debug_file_drop`: `accepted`) simuloi
-pudotuksen Qt:n pudotustapahtumilla.
+and the module decides what to do with them (e.g. the PKDesktop module copies the first valid image into the desktop's
+`images` folder and sets it in the object's icon field, `SPEC.md` 4.6). Types without `accepts_files` do not take the
+drop, so the user interface shows a refusal. Dropping on an empty area or on managed windows of other programs is not
+supported. Test command (`--allow-debug`): `debug_drop_files` (`item_id`, `files`, `remote`?: adds a non-local address;
+the icon's container window must be open; reply `debug_file_drop`: `accepted`) simulates the drop with Qt's drop
+events.
 
-### 7.14 Tiedostopohjainen työpöytä (versio 2.11)
+### 7.14 File-based desktop (version 2.11)
 
-Lisäykset, joilla moduuli voi näyttää levyn oikeita tiedostoja ja kansioita (PKDesktopin `--session`-tila, `SessionModule`):
+Additions with which a module can show real files and folders from disk (PKDesktop's `--session` mode,
+`SessionModule`):
 
-- **Kuvakeviitteet.** Olion `icon` (`item_add`, `item_update`) ja valikon kohdan `icon` (10.1) voivat olla moduulin omien kuvakkeiden nimen (7.10) lisäksi
-  `theme:<nimi>` (käyttäjän kuvaketeeman kuvake, nimi `[A-Za-z0-9._+-]`, enintään 128 merkkiä) tai `path:/absoluuttinen/polku.png`
-  (kuvatiedosto isännän koneella; tiedosto luetaan isännässä ja skaalataan ikonikokoon). Kuvaketta ei löytyessä käytetään tyypin kuvaketta.
-  Virheellinen viite hylätään (`bad_item`, valikossa `bad_menu`).
-- **`tooltip`** (`item_add`, `item_update`): ikonin oma vihjeteksti (rivinvaihdot sallittu) tyypin ja nimen sijaan.
-- **`container_open`** (`item_id`; isäntä → moduuli): käyttäjä avasi säiliön ikkunaksi (tai avasi jo auki olevan uudelleen). Moduuli voi täyttää
-  säiliön vasta nyt (esim. kansion sisältö) ja päivittää sen sisällön.
-- **`desktop_options`** (`accepts_files`): työpöydän tausta ottaa vastaan tiedostonhallinnasta pudotettuja tiedostoja (7.11). Säiliön ikkunan taustalle pudotus toimii
-  säiliötyypeillä, joilla on `accepts_files`. Tapahtuma `background_files_dropped` (`container_id`, `files`, `x`, `y`): `container_id` on säiliön tunniste tai `desktop`.
-  Ikonille, joka ei ota tiedostoja vastaan, tarkoitettu pudotus ohjautuu sen säiliön taustalle.
-- **Käynnistä-valikko** voi sisältää `icon`-kentän kohdissa ja alivalikoissa, ja valikko vierittyy, jos se ei mahdu ruutuun. Valikon QML hakee kirjoitetulla tekstillä kaikista kohdista.
-- **Leikepöytä.** Ikonipaneelilla Ctrl+C, Ctrl+X ja Ctrl+V lähettävät oliot omistavalle moduulille tapahtuman `clipboard_request` (`op`: `copy` tai `cut` ja `items`; `paste` ja `container_id`,
-  jolloin se menee säiliön omistajalle, työpöydällä `desktop_options`-moduulille). Moduuli asettaa leikepöydän komennolla **`clipboard_set`** (`files`: absoluuttiset polut, `cut`) — isäntä kirjoittaa
-  `text/uri-list`, `x-special/gnome-copied-files` ja `text/plain`, joten muut ohjelmat voivat liittää — ja lukee sen komennolla **`clipboard_get`**, johon isäntä vastaa tapahtumalla `clipboard` (`files`, `cut`).
-  Vain oliotyyppejä tai `desktop_options`-valinnan käyttävä moduuli saa käyttää näitä (`not_allowed`). Isäntä ei kopioi tiedostoja itse.
-- **Pikanäppäimet:** `wm_set_keys` tuntee myös multimedianäppäimet (`XF86AudioRaiseVolume`, `XF86AudioLowerVolume`, `XF86AudioMute`, `XF86AudioMicMute`, `XF86AudioPlay/Stop/Prev/Next`, `XF86MonBrightnessUp/Down`, `XF86Sleep`, `XF86PowerOff`).
-- **Ponnahdusikkunoiden näppäimistö:** isäntä on itse ikkunanhallinta, jolloin Qt ei anna `Qt::Popup`-ikkunalle Qt Quick -näppäinkohdistusta. QML-ponnahdusikkunat (Käynnistä-valikko, kontekstivalikko) saavat natiivit
-  näppäimet `host`-olion signaalina `keyPressed(key, text, modifiers)` (QML: `Connections { target: host; function onKeyPressed(key, text, modifiers) {...} }`; `key` on `Qt.Key_*`), ja ulkopuolinen napsautus sulkee ikkunan.
-  Testi: `host/tests/test_popupkeys.py` (oikea X11-syöte).
+- **Icon references.** An object's `icon` (`item_add`, `item_update`) and a menu item's `icon` (10.1) can be, besides
+  the name of the module's own icon (7.10), `theme:<name>` (an icon from the user's icon theme, name
+  `[A-Za-z0-9._+-]`, at most 128 characters) or `path:/absolute/path.png` (an image file on the host's machine; the host
+  reads the file and scales it to the icon size). When the icon is not found, the type's icon is used. An invalid
+  reference is rejected (`bad_item`, in a menu `bad_menu`).
+- **`tooltip`** (`item_add`, `item_update`): the icon's own tooltip text (line breaks allowed) instead of the type and
+  the name.
+- **`container_open`** (`item_id`; host → module): the user opened a container as a window (or opened an already open
+  one again). The module can fill the container only now (e.g. a folder's contents) and update its contents.
+- **`desktop_options`** (`accepts_files`): the desktop background takes files dropped from a file manager (7.11).
+  Dropping on the background of a container's window works for container types with `accepts_files`. Event
+  `background_files_dropped` (`container_id`, `files`, `x`, `y`): `container_id` is the container's identifier or
+  `desktop`. A drop meant for an icon that does not take files goes to the background of its container.
+- **The start menu** can have an `icon` field in items and submenus, and the menu scrolls if it does not fit on the
+  screen. The menu's QML searches all items with the typed text.
+- **Clipboard.** On an icon pane Ctrl+C, Ctrl+X and Ctrl+V send the module owning the objects the event
+  `clipboard_request` (`op`: `copy` or `cut` and `items`; `paste` and `container_id`, which goes to the container's
+  owner, on the desktop to the `desktop_options` module). The module sets the clipboard with the command
+  **`clipboard_set`** (`files`: absolute paths, `cut`) — the host writes `text/uri-list`,
+  `x-special/gnome-copied-files` and `text/plain`, so other programs can paste — and reads it with the command
+  **`clipboard_get`**, which the host answers with the event `clipboard` (`files`, `cut`). Only a module that uses
+  object types or the `desktop_options` option may use these (`not_allowed`). The host does not copy files itself.
+- **Shortcuts:** `wm_set_keys` also knows the multimedia keys (`XF86AudioRaiseVolume`, `XF86AudioLowerVolume`,
+  `XF86AudioMute`, `XF86AudioMicMute`, `XF86AudioPlay/Stop/Prev/Next`, `XF86MonBrightnessUp/Down`, `XF86Sleep`,
+  `XF86PowerOff`).
+- **Keyboard in popups:** when the host is itself the window manager, Qt does not give a `Qt::Popup` window Qt Quick
+  keyboard focus. QML popups (the start menu, the context menu) get the native keys as the `host` object's signal
+  `keyPressed(key, text, modifiers)` (QML: `Connections { target: host; function onKeyPressed(key, text, modifiers)
+  {...} }`; `key` is `Qt.Key_*`), and a click outside closes the window. Test: `host/tests/test_popupkeys.py` (real X11
+  input).
 
-Testit: `host/tests/test_refs.py` (isäntä) ja `tests/test_session.py` (SessionModule oikeaa isäntää vasten, väliaikainen kotikansio).
+Tests: `host/tests/test_refs.py` (host) and `tests/test_session.py` (SessionModule against the real host, temporary home
+directory).
 
-### 7.15 Usean näytön työpöydät (versio 2.12)
+### 7.15 Desktops on several monitors (version 2.12)
 
-Usealla näytöllä jokaisella näytöllä on **oma työpöytänsä**: oma taustakuva ja oma ikonipaneeli. Tehtäväpalkki on vain **päänäytöllä**, ja ikkunoiden työalue (`wm_area`, nyt myös `x` ja `y`),
-suurennus ja oletuspaikat ovat päänäytöllä tehtäväpalkin yläpuolella (muilla näytöillä koko näyttö). Yhdellä näytöllä mikään ei muutu.
+With several monitors every monitor has **a desktop of its own**: its own wallpaper and its own icon pane. The taskbar
+is only on the **primary monitor**, and the windows' work area (`wm_area`, now with `x` and `y` too), maximizing and
+default positions are on the primary monitor above the taskbar (on other monitors the whole monitor). With one monitor
+nothing changes.
 
-- **`subscribe_monitors`** (moduuli → isäntä): tilaa näyttötiedot; vastaus on heti `monitors`-tapahtuma ja sama tapahtuma lähetetään aina, kun näytöt tai päänäyttö muuttuvat.
-- **`monitors`** (isäntä → moduuli): vastaus tilaukseen ja aina kun näytöt tai päänäyttö muuttuvat: `monitors`: lista `{name, x, y, width, height, primary}` (työpöydän globaalit koordinaatit)
-  ja `primary` (päänäytön nimi). `--monitors`-valinnalla nimet ovat `M1`, `M2`…
-- **`set_primary_monitor`** (`name`; tyhjä = isännän oletus): valitsee päänäytön; tehtäväpalkki ja juurityöpöytä (`desktop`) siirtyvät sinne, `wm_area` päivittyy. Tuntematon nimi: `not_found`.
-- **`set_monitor_desktop`** (`monitor`, `container_id`; tyhjä tunniste poistaa): näyttö (ei päänäyttö) saa omaksi työpöydäkseen moduulin säiliöolion, jonka sisältö näytetään koko näytön ikonipaneelina. Päänäytöllä näkyy aina
-  juurityöpöytä. Virheet: `not_found` (tuntematon tai ei-säiliö), `not_allowed` (näyttö on toisen moduulin tai moduulilla ei ole oliotyyppejä).
-- **`hidden: true`** (`item_add`, `item_update`): olio ei näy missään paneelissa; sen lapset näkyvät silti, kun se on näytön työpöytä. Näytön työpöytäsäiliö kannattaa piilottaa.
+- **`subscribe_monitors`** (module → host): subscribes to monitor information; the reply is an immediate `monitors`
+  event, and the same event is sent whenever the monitors or the primary monitor change.
+- **`monitors`** (host → module): reply to the subscription and whenever the monitors or the primary monitor change:
+  `monitors`: a list of `{name, x, y, width, height, primary}` (global desktop coordinates) and `primary` (the primary
+  monitor's name). With the `--monitors` option the names are `M1`, `M2`…
+- **`set_primary_monitor`** (`name`; empty = the host's default): chooses the primary monitor; the taskbar and the root
+  desktop (`desktop`) move there and `wm_area` updates. Unknown name: `not_found`.
+- **`set_monitor_desktop`** (`monitor`, `container_id`; an empty identifier removes): a monitor (not the primary)
+  gets one of the module's container objects as its desktop, and the container's contents show as a full-monitor icon
+  pane. The primary monitor always shows the root desktop. Errors: `not_found` (unknown or not a container),
+  `not_allowed` (the monitor belongs to another module, or the module has no object types).
+- **`hidden: true`** (`item_add`, `item_update`): the object does not show in any pane; its children still show when it
+  is a monitor's desktop. A monitor's desktop container is best hidden.
 
-Näytön työpöydän ikonit toimivat kuten säiliön ikkunassa (raahaus, valinta, nimeäminen, valikot, tiedostojen pudotus). PKDesktop-session säilyttää jokaisen näytön tiedostot kansiossa
-`<työpöytäkansio>/.PKDesktop/monitor-<näyttö>` ja tarjoaa tyhjän kohdan valikossa kohdan "Aseta päänäytöksi: …" (valinta muistetaan asetuksissa, `primary.monitor`).
-Java: `DesktopApi.onMonitors`, `setPrimaryMonitor`, `setMonitorDesktop`, `addHidden`. Testit: `host/tests/test_desktops.py` ja `test_session_monitors.py`.
+The icons of a monitor's desktop work as in a container's window (dragging, selecting, renaming, menus, dropping
+files). The PKDesktop session keeps each monitor's files in the folder `<desktop folder>/.PKDesktop/monitor-<monitor>`
+and offers "Set as primary monitor: …" in the empty spot's menu (the choice is remembered in the settings,
+`primary.monitor`). Java: `DesktopApi.onMonitors`, `setPrimaryMonitor`, `setMonitorDesktop`, `addHidden`. Tests:
+`host/tests/test_desktops.py` and `test_session_monitors.py`.
 
-### 7.13 Järjestäminen ja ikonikoko
+### 7.13 Arranging and icon size
 
-- **`item_arrange`** (`ids`, `parent_id`?, `auto`?): asettelun järjestys on olioiden lisäysjärjestys, ja kiinteän paikan (`x`, `y`) saaneet oliot pysyvät paikoillaan. Komento siirtää annetut oliot järjestyksessä jonon
-  loppuun (loput jäävät niiden edelle) ja `auto: true` poistaa paikat, joten tulos on siisti rivitys annetussa järjestyksessä. Vain oman moduulin olioita ja yhden säiliön sisältä; virheet: `not_found` (tuntematon olio tai
-  säiliö) ja `bad_request` (olio toisessa säiliössä, `ids` ei lista). PKDesktop käyttää tätä työpöydän ja säiliöiden tyhjän kohdan valikoiden "Järjestä nimen/tyypin mukaan" ja "Automaattinen asettelu" -kohdissa
-  (sama järjestys lajitellaan myös moduulin omaan malliin ja tallennetaan).
-- **`icon_zoom`** (`direction`: 1 tai −1; isäntä → moduuli): käyttäjä pyöritti hiiren pyörää Ctrl pohjassa ikonipaneelilla. Ikonien koko on teemaa (9.2: `icon_size`, `icon_width`, `icon_height`), joten isäntä vain pyytää:
-  tapahtuma lähetetään kaikille moduuleille, joilla on tyyppejä, ja moduuli päättää ja lähettää uudet mitat `set_theme`-viestillä (PKDesktop skaalaa 75–200 % ja tarjoaa työpöydän valikossa "Suurenna/Pienennä ikonit" ja "Oletuskoko").
-- Testaus: `debug_wheel` (`container_id`, `delta`, `ctrl`), `debug_scene`in `order` (säiliön id → lasten tunnukset). Testi: `host/tests/test_arrange.py`.
+- **`item_arrange`** (`ids`, `parent_id`?, `auto`?): the layout order is the order in which objects were added, and
+  objects with a fixed position (`x`, `y`) stay where they are. The command moves the given objects, in order, to the
+  end of the queue (the rest stay before them), and `auto: true` removes the positions, so the result is tidy rows in
+  the given order. Only the own module's objects and within one container; errors: `not_found` (unknown object or
+  container) and `bad_request` (object in another container, `ids` not a list). PKDesktop uses this in the empty spot
+  menus of the desktop and containers: "Arrange by name/type" and "Automatic layout" (the same order is also sorted into
+  the module's own model and saved).
+- **`icon_zoom`** (`direction`: 1 or −1; host → module): the user turned the mouse wheel with Ctrl held down on an icon
+  pane. The icons' size is theme (9.2: `icon_size`, `icon_width`, `icon_height`), so the host only asks: the event is
+  sent to all modules that have types, and the module decides and sends the new sizes with a `set_theme` message
+  (PKDesktop scales 75–200 % and offers "Larger/Smaller icons" and "Default size" in the desktop menu).
+- Testing: `debug_wheel` (`container_id`, `delta`, `ctrl`), `debug_scene`'s `order` (container id → the children's
+  identifiers). Test: `host/tests/test_arrange.py`.
 
-### 7.12 Suuret määrät oliota
+### 7.12 Large numbers of objects
 
-Isäntä on mitoitettu kymmenille tuhansille olioille (enintään 100 000 per moduuli, yhteensä rajaton). Käyttäjälle ja moduulille tämä näkyy näin:
+The host is sized for tens of thousands of objects (at most 100 000 per module, unlimited in total). For the user and
+the module this shows as follows:
 
-- **Vieritys:** paneelin (työpöytä tai säiliön ikkuna) sisältö vierittyy pystysuunnassa, kun ikonit eivät mahdu: hiiren rulla, vierityspalkki
-  oikeassa reunassa sekä PageUp, PageDown ja Ctrl+Home/End. Ikonien automaattinen asettelu täyttää rivejä paneelin leveyden mukaan; kiinteät
-  paikat (`x`, `y`) ovat asettelun koordinaateissa (origo sisällön vasen yläkulma, ei näkyvän alueen), joten ne pysyvät paikoillaan vierityksestä
-  riippumatta. Pudotuksen, luonnin ja tyhjän kohdan valikon `x`,`y` ovat samoja asettelun koordinaatteja.
-- **Virtualisointi:** vain näkyvissä olevat ikonit (ja rivi niiden ympärillä) ovat widgettejä, ja ne kierrätetään vieritettäessä, joten muisti ja
-  piirto eivät kasva olioiden määrän mukana. Valinta (Ctrl+A, valintakehys, ryhmäpudotus), nimeäminen ja pudotus toimivat myös näkymättömille
-  olioille; nimeäminen vierittää olion näkyviin.
-- **Tehokkuus:** olion lisäys, siirto ja poisto ovat vakioaikaisia (poisto ei käy sisarusten listaa läpi), ja paneelin asettelu lasketaan
-  yhdistettynä hetken (20 ms) päästä muutoksista, joten tuhansien `item_add`-viestien lähetys peräkkäin on nopeaa. Moduulin päättyessä sen kaikki oliot
-  poistetaan lineaarisessa ajassa. Mittaus (offscreen): 50 000 olion lisäys ja asettelu alle sekunnissa, 20 000 poistoa alle sekunnissa.
-- **Moduulin vastuulla:** `debug_scene` ja muut koko tilan palauttavat testikomennot ovat O(n); moduulin oma tallennus (PKDesktop kirjoittaa koko
-  työpöytätiedoston jokaisen muutoksen jälkeen) skaalautuu sen mukaan.
+- **Scrolling:** a pane's (the desktop or a container window) contents scroll vertically when the icons do not fit: the
+  mouse wheel, a scroll bar at the right edge, and PageUp, PageDown and Ctrl+Home/End. The automatic layout fills rows
+  by the pane's width; fixed positions (`x`, `y`) are in layout coordinates (origin at the top left of the contents,
+  not of the visible area), so they stay put regardless of scrolling. The `x`,`y` of drops, creations and the empty
+  spot's menu are the same layout coordinates.
+- **Virtualization:** only the visible icons (and a row around them) are widgets, and they are recycled while
+  scrolling, so memory and painting do not grow with the number of objects. Selection (Ctrl+A, selection rectangle,
+  group drop), renaming and dropping work for invisible objects too; renaming scrolls the object into view.
+- **Efficiency:** adding, moving and removing an object take constant time (removal does not walk the siblings), and
+  the pane's layout is computed once, a moment (20 ms) after the changes, so sending thousands of `item_add` messages
+  in a row is fast. When a module ends, all its objects are removed in linear time. Measured (offscreen): adding and
+  laying out 50 000 objects in under a second, 20 000 removals in under a second.
+- **The module's responsibility:** `debug_scene` and the other test commands that return the whole state are O(n);
+  the module's own storage (PKDesktop writes the whole desktop file after every change) scales accordingly.
 
-Testikomennot (`--allow-debug`): `debug_pane_info` (`container_id`: vastaus `debug_pane_info`: `total` olioita, `visible_icons` ikoni-widgettejä,
-`scroll_y`, `content_height`, `view_height`) ja `debug_scroll` (`container_id`, `y`: vierittää ja vastaa kuten `debug_pane_info`).
+Test commands (`--allow-debug`): `debug_pane_info` (`container_id`: reply `debug_pane_info`: `total` objects,
+`visible_icons` icon widgets, `scroll_y`, `content_height`, `view_height`) and `debug_scroll` (`container_id`, `y`:
+scrolls and replies like `debug_pane_info`).
 
-### 7.5 Kysymys
+### 7.5 Question
 
-`prompt` näyttää tekstikysymyksen (ei estä muuta toimintaa); vastaus tulee tapahtumana `prompt_result`
-(`value` on merkkijono tai `null`, jos käyttäjä perui). Sen avulla moduuli voi esimerkiksi kysyä määrän
-pudotuksen yhteydessä: pudotus → `item_drop` → `prompt` → `prompt_result` → `item_move` + `drop_result`.
+`prompt` shows a text question (it does not block anything else); the answer arrives as the event `prompt_result`
+(`value` is a string, or `null` if the user cancelled). With it a module can, for example, ask for a quantity during a
+drop: drop → `item_drop` → `prompt` → `prompt_result` → `item_move` + `drop_result`.
 
-### 7.6 Valikot
+### 7.6 Menus
 
-Tyhjän kohdan valikko tarjoaa *Uusi `<label>`…* kaikille `creatable`-tyypeille, jotka kohde hyväksyy
-(työpöydällä kaikkien moduulien tyypit, säiliössä sen moduulin hyväksytyt tyypit). Nimen kysymisen jälkeen
-isäntä lähettää `item_create_request`in. Ikonin valikko: *Avaa*, *Nimeä uudelleen…* (7.9) ja *Poista…* (`item_delete_request`).
-Poiston varmistus kuuluu moduulille (esim. `message_box`).
+The empty spot's menu offers *New `<label>`…* for all `creatable` types that the target accepts (on the desktop the
+types of all modules, in a container the accepted types of its module). After asking for the name the host sends an
+`item_create_request`. The icon's menu: *Open*, *Rename…* (7.9) and *Delete…* (`item_delete_request`). Confirming a
+delete belongs to the module (e.g. `message_box`).
 
-### 7.7 Moduulin päättyminen
+### 7.7 When a module ends
 
-Kun moduuli päättyy, sen oliot poistetaan työpöydältä ja säiliöikkunat suljetaan (kuten ikkunat, luku 4).
-Isäntä ei tallenna oliotietoja: tallennus on moduulin vastuulla, ja moduuli lähettää sisällön uudelleen
-käynnistyessään.
+When a module ends, its objects are removed from the desktop and its container windows are closed (like windows,
+chapter 4). The host does not store object data: storage is the module's responsibility, and the module sends the
+contents again when it starts.
 
-## 8. Täysruudun näkymät (versio 2.0)
+## 8. Full-screen views (version 2.0)
 
-Moduuli voi näyttää **täysruudun näkymän**: koko kuoren (työpöydän ja tehtäväpalkin) peittävä sivu, jonka sisältö
-rakennetaan samoilla komponenteilla kuin ikkunan (luku 3.2). Näin esimerkiksi kirjautumis-, tervetulo- ja lukitusruutu
-ovat moduulin koodia: **isäntä ei tiedä kirjautumisesta mitään**, se vain piirtää näkymän ja välittää syötteen. Tunnukset,
-salasanat ja työpöytätiedostot kuuluvat moduulille (`SPEC.md` luku 5.1). PKDesktopin kirjautumis- ja tervetuloruudun
-tekstit ja ajat ovat tiedostossa [`screens.xml`](examples/pkdesktop/spec/screens.xml), ulkoasu teemassa (`theme.xml`).
+A module can show a **full-screen view**: a page covering the whole shell (the desktop and the taskbar), whose
+contents are built from the same components as a window's (3.2). This way, for example, login, welcome and lock
+screens are the module's code: **the host knows nothing about logging in**, it only draws the view and passes on the
+input. User names, passwords and desktop files belong to the module (`SPEC.md` chapter 5.1). The texts and timings of
+PKDesktop's login and welcome screens are in the file [`screens.xml`](examples/pkdesktop/spec/screens.xml), the look in
+the theme (`theme.xml`).
 
 ### 8.1 `create_screen`
 
-Kentät: `screen_id` (pakollinen, yksilöllinen samassa nimiavaruudessa kuin `window_id`; sama tunnus kahdesti antaa virheen
-`duplicate_window`), `layout` ja `components` kuten `create_window`issa sekä:
+Fields: `screen_id` (required, unique in the same namespace as `window_id`; the same identifier twice gives the error
+`duplicate_window`), `layout` and `components` as in `create_window`, and:
 
-| Kenttä | Oletus | Merkitys |
+| Field | Default | Meaning |
 |---|---|---|
-| `background` | `"wallpaper"` | teeman taustakuva tai väri (`"#102030"`) |
-| `fade_in`, `fade_out` | 0 | häivytys sisään/ulos, ms (0–10000) |
-| `hold` | 0 | > 0: näkymä sulkeutuu itsestään tämän ajan jälkeen (ms, enintään 3 600 000) |
-| `dismiss` | `"none"` | `click`, `key` tai `any`: käyttäjä voi sulkea näkymän hiirellä ja/tai näppäimellä |
-| `margins` | `[0,0,0,0]` | `[vasen, ylä, oikea, ala]`, px |
-| `spacing` | tyylin oletus | komponenttien väli, px (0–200) |
+| `background` | `"wallpaper"` | the theme's wallpaper or a color (`"#102030"`) |
+| `fade_in`, `fade_out` | 0 | fading in/out, ms (0–10000) |
+| `hold` | 0 | > 0: the view closes by itself after this time (ms, at most 3 600 000) |
+| `dismiss` | `"none"` | `click`, `key` or `any`: the user can close the view with the mouse and/or a key |
+| `margins` | `[0,0,0,0]` | `[left, top, right, bottom]`, px |
+| `spacing` | the style's default | space between components, px (0–200) |
 
-**Näppäimistö:** kun täysruudun näkymä avautuu, isäntä ottaa näppäimistökohdistuksen aktiiviselta ohjelman ikkunalta näkymälle (2.14; muuten esim. hakupaletille kirjoitettu teksti menisi ohjelmalle) ja antaa sen takaisin samalle ikkunalle, kun viimeinen näkymä sulkeutuu. Testi: `host/tests/test_screenfocus.py`.
+**Keyboard:** when a full-screen view opens, the host takes the keyboard focus from the active program window to the
+view (2.14; otherwise e.g. text typed into a search palette would go to the program) and gives it back to the same
+window when the last view closes. Test: `host/tests/test_screenfocus.py`.
 
-Virheellinen arvo antaa `bad_window`-virheen eikä luo mitään. Komponentit toimivat kuten ikkunassa: `set_property`,
-`user_action`-tapahtumat (`button_click`, `text_submitted`...), `close_window` ja `set_title` (ei vaikutusta) käyttävät
-`window_id`:nä näkymän tunnusta. Painike, jolla on `default: true`, aktivoituu Enterillä; `autofocus` valitsee
-kohdistettavan komponentin. Uusi näkymä tulee aiempien päälle.
+An invalid value gives a `bad_window` error and creates nothing. Components work as in a window: `set_property`,
+`user_action` events (`button_click`, `text_submitted`...), `close_window` and `set_title` (no effect) use the view's
+identifier as `window_id`. A button with `default: true` is activated by Enter; `autofocus` chooses the component to
+focus. A new view comes on top of the earlier ones.
 
-### 8.2 Sulkeutuminen
+### 8.2 Closing
 
-- Moduuli sulkee näkymän komennolla `close_window`; tästä ei tule tapahtumaa.
-- Kun näkymä sulkeutuu itsestään tai käyttäjästä, moduuli saa `window_closed`-tapahtuman, jonka `reason` on `timeout`
-  (`hold` kului) tai `dismissed` (klikkaus tai näppäin `dismiss`-asetuksen mukaan).
-- Moduulin päättyessä sen näkymät poistuvat (kuten ikkunat, luku 4).
+- The module closes a view with the command `close_window`; no event follows.
+- When a view closes by itself or because of the user, the module gets a `window_closed` event whose `reason` is
+  `timeout` (`hold` elapsed) or `dismissed` (a click or a key according to the `dismiss` setting).
+- When the module ends, its views go away (like windows, chapter 4).
 
-### 8.3 Nimetyt tyylit
+### 8.3 Named styles
 
-`style` valitsee ulkoasun teemasta: `clock_big`, `clock_small`, `title`, `subtitle`, `muted`, `text`, `error`, `welcome`
-(labelit ja kello), `card` (säiliö: lasimainen kortti), `field` (`text_input`) sekä `primary`, `link`, `bottom_button`
-(`button`). Värit ja mitat (`card_bg`, `card_radius`, `accent`, `clock_big_size`...) ovat teemassa (luku 9), joten moduuli
-ei määrää pikseleitä eikä värejä.
+`style` picks a look from the theme: `clock_big`, `clock_small`, `title`, `subtitle`, `muted`, `text`, `error`,
+`welcome` (labels and the clock), `card` (container: a glassy card), `field` (`text_input`) and `primary`, `link`,
+`bottom_button` (`button`). Colors and sizes (`card_bg`, `card_radius`, `accent`, `clock_big_size`...) are in the
+theme (chapter 9), so the module decides neither pixels nor colors.
 
-### 8.4 Sammutuspyyntö
+### 8.4 Shutdown request
 
-`request_shutdown` (`confirm`, oletus tosi) sammuttaa työpöydän: varmistuksella kuten Käynnistä-valikon *Sammuta* (isännän oma QML-ikkuna `spec/qml/shutdown.qml`,
-luku 13: värit teemasta ja tekstit kielipaketista `shutdown.title`, `shutdown.question`, `button.yes`, `button.no`; oletus ja Esc ovat *Ei*; jos ikkunan QML puuttuu, käytetään
-Qt:n valintaikkunaa), tai heti
-(`confirm: false`). Moduulit saavat `shutdown`-tapahtuman kuten ennenkin.
+`request_shutdown` (`confirm`, default true) shuts the desktop down: with a confirmation like the start menu's *Shut
+down* (the host's own QML window `shutdown`, chapter 13: colors from the theme and texts from the language pack
+`shutdown.title`, `shutdown.question`, `button.yes`, `button.no`; the default and Esc are *No*; if the window's QML is
+missing, a Qt dialog is used), or at once (`confirm: false`). Modules get the `shutdown` event as before.
 
-### 8.5 Kirjautuminen moduulin tehtävänä
+### 8.5 Login as the module's task
 
-Kirjautuminen on siis tavallinen moduulin näkymä (PKDesktopissa ulkoasu on QML:ää, luku 13: `spec/qml/login.qml` ja `welcome.qml`; moduuli antaa QML:lle tekstit,
-värit ja tilan `host.data`:lla ja saa tapahtumat `submit`, `toggle` ja `shutdown`): PKDesktop-moduuli näyttää ruudun (`login`), tarkistaa tunnukset itse,
-sulkee ruudun, näyttää tervetuloruudun (`welcome`: kuva `%`-koossa, `fade_in`/`hold`/`fade_out`, `dismiss: any`) ja lähettää
-sitten oliot. Uloskirjautuminen on Käynnistä-valikon kohta, jonka moduuli itse määrittelee (luku 10) ja josta se saa
-`menu_action`-tapahtuman. Salasana kulkee vain moduulin socketin kautta; isäntä ei tallenna eikä kirjaa sitä, ja moduulin pitää
-tallentaa vain tiiviste (esim. PBKDF2) ja tyhjentää vastaanotetut merkit käytön jälkeen.
+Login is thus an ordinary view of the module (in PKDesktop the look is QML, chapter 13: `spec/qml/login.qml` and
+`welcome.qml`; the module gives the QML its texts, colors and state with `host.data` and gets the events `submit`,
+`toggle` and `shutdown`): the PKDesktop module shows the screen (`login`), checks the credentials itself, closes the
+screen, shows the welcome screen (`welcome`: an image sized in `%`, `fade_in`/`hold`/`fade_out`, `dismiss: any`) and
+then sends the objects. Logging out is a start menu item that the module defines itself (chapter 10) and from which it
+gets a `menu_action` event. The password travels only through the module's socket; the host neither stores nor logs
+it, and the module should store only a hash (e.g. PBKDF2) and clear the received characters after use.
 
-## 9. Teema ja tekstit (versio 1.3)
+## 9. Theme and texts (version 1.3)
 
-Isännän **ulkoasu ja kaikki käyttöliittymätekstit ovat moduulin määrättävissä**. Isännässä on sisäänrakennetut oletukset (se toimii
-ilman moduulia), ja moduuli ohittaa niistä haluamansa. Asetukset ovat **kerroksia**: jokaisella moduulilla on oma kerroksensa,
-osittaiset päivitykset kertyvät, uudemman moduulin kerros voittaa vanhemman, ja kun moduuli päättyy, sen kerros poistuu ja
-oletukset (tai muiden moduulien asetukset) palaavat. Muutokset näkyvät heti myös jo avoimissa ikkunoissa.
+The host's **look and all user interface texts can be set by the module**. The host has built-in defaults (it works
+without a module), and a module overrides the ones it wants. The settings are **layers**: every module has a layer of
+its own, partial updates accumulate, a newer module's layer wins over an older one's, and when a module ends its layer
+goes away and the defaults (or other modules' settings) return. Changes show at once in windows that are already open.
 
-| `action` | Kentät | Vaikutus |
+| `action` | Fields | Effect |
 |---|---|---|
-| `set_theme` | `theme` (objekti) | asettaa teeman osia (9.1) |
-| `set_strings` | `strings` (objekti: avain → teksti) | asettaa tekstejä (9.2) |
+| `set_theme` | `theme` (object) | sets parts of the theme (9.1) |
+| `set_strings` | `strings` (object: key → text) | sets texts (9.2) |
 
-**Virheet:** virheellinen arvo (väärä tyyppi, alue tai väri) hylkää **koko viestin** (`error`, `code` `bad_theme` tai
-`bad_strings`, eikä mikään muutu). Tuntemattomat avaimet ohitetaan ja niistä ilmoitetaan virheellä `unknown_theme_keys` tai
-`unknown_string_keys` (tunnetut avaimet sovelletaan), jolloin uudempi moduuli toimii vanhemman isännän kanssa.
+**Errors:** an invalid value (wrong type, range or color) rejects **the whole message** (`error`, `code` `bad_theme` or
+`bad_strings`, and nothing changes). Unknown keys are skipped and reported with the error `unknown_theme_keys` or
+`unknown_string_keys` (the known keys are applied), so a newer module works with an older host.
 
-### 9.1 Teema
+### 9.1 Theme
 
 ```json
 {"action":"set_theme","theme":{
   "colors":{"accent":"#E11D48"},
   "metrics":{"taskbar_height":56},
-  "wallpaper":{"type":"image","file":"taivas.png","mode":"fill"}}}
+  "wallpaper":{"type":"image","file":"sky.png","mode":"fill"}}}
 ```
 
-**Värit** (`colors`): `#RGB`, `#RRGGBB`, `#RRGGBBAA`, `rgb(r,g,b)`, `rgba(r,g,b,a)` (a = 0..1 tai prosentti) tai värinimi.
+**Colors** (`colors`): `#RGB`, `#RRGGBB`, `#RRGGBBAA`, `rgb(r,g,b)`, `rgba(r,g,b,a)` (a = 0..1 or a percentage) or a
+color name.
 
-| Avain | Oletus | Käyttö |
+| Key | Default | Use |
 |---|---|---|
-| `accent` | `#4F7CFFFF` | korostusväri (painikkeet, valinta, kohdistus) |
-| `accent_hover` | `#6B92FFFF` | korostusvärin hover-sävy |
-| `button_disabled` | `#5A6078FF` | käytöstä pois olevan painikkeen tausta |
-| `card_bg` | `#0E1226AF` | kortin (`card`) tausta |
-| `card_border` | `#FFFFFF26` | kortin (`card`) reunus |
-| `desktop_icon_tint` | `#EBEEFFFF` | yksiväristen ikonien sävytys tummalla taustalla |
-| `desktop_text` | `#F0F3FFFF` | ikonien nimet työpöydällä |
-| `drop_accept` | `#3CC878FF` | pudotuskohteen reunus (hyväksyy) |
-| `drop_deny` | `#EB5050FF` | pudotuskohteen reunus (hylkää) |
-| `error` | `#FF8C8CFF` | virheilmoitusten väri |
-| `field_bg` | `#FFFFFF14` | syöttökentän tausta |
-| `field_bg_focus` | `#FFFFFF22` | kohdistetun kentän tausta |
-| `field_border` | `#FFFFFF2D` | syöttökentän reunus |
-| `frame_active` | `#308CC6FF` | ikkunan otsikkopalkki, aktiivinen (kaikki ikkunat, myös muiden ohjelmien) |
-| `frame_active_text` | `#FFFFFFFF` | aktiivisen otsikkopalkin teksti |
-| `frame_inactive` | `#EFEFEFFF` | ei-aktiivisen ikkunan otsikkopalkki |
-| `frame_inactive_text` | `#000000FF` | ei-aktiivisen otsikkopalkin teksti |
-| `notice` | `#FBBF24FF` | tehtäväpalkin ilmoitusteksti |
-| `panel_bg` | `#F4F5FAFF` | säiliöikkunan tausta |
-| `panel_text` | `#1E2130FF` | ikonien nimet säiliöikkunassa |
-| `splash_bg` | `#000000FF` | aloitusruudun tausta |
-| `taskbar_active` | `#FFFFFF28` | aktiivisen ikkunan painike |
-| `taskbar_bg` | `#0C0F20EB` | tehtäväpalkin tausta |
-| `taskbar_border` | `#FFFFFF1E` | tehtäväpalkin yläreuna |
-| `taskbar_hover` | `#FFFFFF2D` | tehtäväpalkin painikkeen hover |
-| `taskbar_text` | `#FFFFFFFF` | tehtäväpalkin teksti |
-| `taskbar_text_muted` | `#B4BCDCFF` | tehtäväpalkin päivämäärä |
-| `text` | `#EBEEFFFF` | pääteksti tummilla pinnoilla |
-| `text_muted` | `#A0A8C8FF` | himmeä teksti (selitteet) |
+| `accent` | `#4F7CFFFF` | accent color (buttons, selection, focus) |
+| `accent_hover` | `#6B92FFFF` | hover shade of the accent |
+| `button_disabled` | `#5A6078FF` | background of a disabled button |
+| `card_bg` | `#0E1226AF` | background of a card (`card`) |
+| `card_border` | `#FFFFFF26` | border of a card (`card`) |
+| `desktop_icon_tint` | `#EBEEFFFF` | tint of monochrome icons on a dark background |
+| `desktop_text` | `#F0F3FFFF` | icon names on the desktop |
+| `drop_accept` | `#3CC878FF` | border of a drop target (accepts) |
+| `drop_deny` | `#EB5050FF` | border of a drop target (rejects) |
+| `error` | `#FF8C8CFF` | color of error messages |
+| `field_bg` | `#FFFFFF14` | background of an input field |
+| `field_bg_focus` | `#FFFFFF22` | background of a focused field |
+| `field_border` | `#FFFFFF2D` | border of an input field |
+| `frame_active` | `#308CC6FF` | a window's title bar, active (all windows, other programs' too) |
+| `frame_active_text` | `#FFFFFFFF` | text of the active title bar |
+| `frame_inactive` | `#EFEFEFFF` | title bar of an inactive window |
+| `frame_inactive_text` | `#000000FF` | text of an inactive title bar |
+| `notice` | `#FBBF24FF` | the taskbar's notice text |
+| `panel_bg` | `#F4F5FAFF` | background of a container window |
+| `panel_text` | `#1E2130FF` | icon names in a container window |
+| `splash_bg` | `#000000FF` | background of the splash screen |
+| `taskbar_active` | `#FFFFFF28` | the active window's button |
+| `taskbar_bg` | `#0C0F20EB` | background of the taskbar |
+| `taskbar_border` | `#FFFFFF1E` | top edge of the taskbar |
+| `taskbar_hover` | `#FFFFFF2D` | hover of a taskbar button |
+| `taskbar_text` | `#FFFFFFFF` | text of the taskbar |
+| `taskbar_text_muted` | `#B4BCDCFF` | the taskbar's date |
+| `text` | `#EBEEFFFF` | main text on dark surfaces |
+| `text_muted` | `#A0A8C8FF` | dim text (captions) |
 
-**Mitat** (`metrics`, kokonaisluvut):
+**Sizes** (`metrics`, integers):
 
-| Avain | Oletus | Alue | Käyttö |
+| Key | Default | Range | Use |
 |---|---|---|---|
-| `card_radius` | 28 | 0–60 | kortin kulmien pyöristys (px) |
-| `clock_big_size` | 84 | 24–200 | suuren kellon (`clock_big`) fonttikoko (px) |
-| `control_radius` | 14 | 0–30 | kenttien ja painikkeiden pyöristys (px) |
-| `icon_height` | 98 | 48–300 | ikonin ruudun korkeus (px) |
-| `icon_margin` | 10 | 0–100 | ikonien reunus ja automaattinen väli (px) |
-| `icon_size` | 48 | 16–128 | ikonin kuvan koko (px) |
-| `icon_width` | 92 | 48–300 | ikonin ruudun leveys (px) |
-| `taskbar_height` | 48 | 24–200 | tehtäväpalkin korkeus (px) |
+| `card_radius` | 28 | 0–60 | rounding of a card's corners (px) |
+| `clock_big_size` | 84 | 24–200 | font size of the big clock (`clock_big`) (px) |
+| `control_radius` | 14 | 0–30 | rounding of fields and buttons (px) |
+| `icon_height` | 98 | 48–300 | height of an icon's cell (px) |
+| `icon_margin` | 10 | 0–100 | icons' margin and automatic spacing (px) |
+| `icon_size` | 48 | 16–128 | size of an icon's image (px) |
+| `icon_width` | 92 | 48–300 | width of an icon's cell (px) |
+| `taskbar_height` | 48 | 24–200 | height of the taskbar (px) |
 
-**Ajat** (`timing`, millisekunteja):
+**Timings** (`timing`, milliseconds):
 
-| Avain | Oletus | Alue | Käyttö |
+| Key | Default | Range | Use |
 |---|---|---|---|
-| `drop_timeout` | 10000 | 1000–120000 | kauanko moduulia odotetaan pudotuksessa |
-| `long_press` | 800 | 0–10000 | pitkä painallus (ms) ikonilla tai tyhjässä kohdassa avaa valikon kuin oikea painike (kosketusnäyttö); 0 = pois käytöstä |
-| `notice_duration` | 6000 | 500–60000 | tehtäväpalkin ilmoituksen näkymisaika |
-| `splash_fade_in` | 1500 | 0–10000 | aloitusruudun häivytys sisään |
-| `splash_fade_out` | 900 | 0–10000 | aloitusruudun häivytys pois |
-| `splash_hold` | 1300 | 0–10000 | aloitusruudun pito |
+| `drop_timeout` | 10000 | 1000–120000 | how long the module is waited for on a drop |
+| `long_press` | 800 | 0–10000 | a long press (ms) on an icon or an empty spot opens the menu like the right button (touch screen); 0 = off |
+| `notice_duration` | 6000 | 500–60000 | how long a taskbar notice shows |
+| `splash_fade_in` | 1500 | 0–10000 | fading in of the splash screen |
+| `splash_fade_out` | 900 | 0–10000 | fading out of the splash screen |
+| `splash_hold` | 1300 | 0–10000 | how long the splash screen stays |
 
-**Fontti** (`font`): `family` (teksti, tyhjä = järjestelmän oletus) ja `size` (kokonaisluku 0–48 pt, 0 = oletus).
+**Font** (`font`): `family` (text, empty = the system default) and `size` (integer 0–48 pt, 0 = default).
 
-**Liput** (`flags`, totuusarvoja, oletus kaikki `true`): `taskbar_visible` (koko tehtäväpalkki), `taskbar_start` (Käynnistä-painike),
-`taskbar_windows` (ikkunapainikkeet) ja `taskbar_clock` (kello). Piilottamalla osia moduuli voi rakentaa oman tehtäväpalkin tai poistaa sen.
+**Flags** (`flags`, booleans, all `true` by default): `taskbar_visible` (the whole taskbar), `taskbar_start` (the
+start button), `taskbar_windows` (window buttons) and `taskbar_clock` (the clock). By hiding parts a module can build
+a taskbar of its own or remove it.
 
-**Taustakuva** (`wallpaper`): `type` (`gradient` oletus tai `image`), `from` ja `to` (liukuvärin päät), `glows` (lista enintään 8
-pehmeää värihehkua: `x`, `y` 0–1 ruudun suhteen, `radius` 0,05–3 (suhteessa ruudun suurempaan sivuun) ja `color`), `file` ja `mode`.
-Kuva haetaan **nimellä** (vain tiedostonimi, ei polkua) kansioista `spec/wallpapers/` ja `cache_dir/wallpapers/`; `mode` on `fill`
-(täyttää, oletus), `fit` (sovittaa), `center` tai `tile`. Jos kuvaa ei löydy, käytetään liukuväriä. Oletus: `from` `#090D1FFF`, `to` `#1E1B4BFF` ja kolme hehkua (`spec/theme.xml`).
+**Wallpaper** (`wallpaper`): `type` (`gradient`, the default, or `image`), `from` and `to` (the ends of the gradient),
+`glows` (a list of at most 8 soft color glows: `x`, `y` 0–1 relative to the screen, `radius` 0.05–3 (relative to the
+screen's larger side) and `color`), `file` and `mode`. The image is looked up **by name** (a file name only, no path)
+in the directories `spec/wallpapers/` and `cache_dir/wallpapers/`; `mode` is `fill` (fills, the default), `fit`,
+`center` or `tile`. If the image is not found, the gradient is used. Default: `from` `#090D1FFF`, `to` `#1E1B4BFF` and
+three glows (`spec/theme.xml`).
 
-### 9.2 Tekstit
+### 9.2 Texts
 
-Avain → teksti. `{nimi}` korvataan ajon aikana. Tekstit ovat enintään 500 merkkiä. Aikamuotoavaimet (`*_format`) ovat Qt:n
-muotoilumerkkijonoja (`HH:mm`, `d.M.yyyy`, `dddd d. MMMM`) ja `locale` on kielikoodi päivämäärien nimille (`fi`, `en`...).
+Key → text. `{name}` is replaced at run time. Texts are at most 500 characters. The time format keys (`*_format`) are
+Qt format strings (`HH:mm`, `yyyy-MM-dd`, `dddd d. MMMM`), and `locale` is a language code for the names in dates
+(`en`, `fi`...). The built-in defaults are English; a module sends its own language.
 
-| Avain | Oletus | Paikanvaraajat |
+| Key | Default | Placeholders |
 |---|---|---|
-| `button.cancel` | Peruuta | – |
-| `button.no` | Ei | – |
+| `button.cancel` | Cancel | – |
+| `button.no` | No | – |
 | `button.ok` | OK | – |
-| `button.yes` | Kyllä | – |
-| `clock.date_format` | d.M.yyyy | – |
+| `button.yes` | Yes | – |
+| `clock.date_format` | yyyy-MM-dd | – |
 | `clock.time_format` | HH:mm | – |
-| `item.delete` | Poista… | – |
-| `item.rename` | Nimeä uudelleen… | – |
-| `item.name_label` | Nimi: | – |
-| `item.new` | Uusi {type}… | type |
-| `item.new_title` | Uusi {type} | type |
-| `item.open` | Avaa | – |
-| `locale` | fi | – |
+| `item.delete` | Delete… | – |
+| `item.rename` | Rename… | – |
+| `item.name_label` | Name: | – |
+| `item.new` | New {type}… | type |
+| `item.new_title` | New {type} | type |
+| `item.open` | Open | – |
+| `locale` | en | – |
 | `menu.host_name` | Qonduit | – |
-| `menu.no_modules` | (ei moduuleja) | – |
-| `menu.shutdown` | Sammuta | – |
-| `notice.drop_invalid` | Pudotus ei kelpaa | – |
-| `notice.drop_rejected` | «{name}» ei hyväksy tätä tyyppiä | name |
-| `notice.drop_timeout` | Moduuli ei vastannut pudotukseen | – |
-| `notice.module_ended` | {app} päättyi | app |
-| `notice.module_start_failed` | Moduulin käynnistys epäonnistui: {name} | name |
-| `shutdown.question` | Sammutetaanko Qonduit? | – |
-| `shutdown.title` | Sammuta | – |
-| `taskbar.start` | Käynnistä | – |
-| `window.above` | Pidä päällimmäisenä | tehtäväpalkin ikkunavalikon vähimmäisvalikko (luku 14) |
-| `window.close` | Sulje | ikkunakehyksen painikkeen vihje |
-| `window.maximize` | Suurenna | – |
-| `window.minimize` | Pienennä | – |
-| `window.restore` | Palauta | – |
+| `menu.no_modules` | (no modules) | – |
+| `menu.shutdown` | Shut down | – |
+| `notice.drop_invalid` | Invalid drop | – |
+| `notice.drop_rejected` | «{name}» does not accept this type | name |
+| `notice.drop_timeout` | The module did not answer the drop | – |
+| `notice.module_ended` | {app} ended | app |
+| `notice.module_start_failed` | Starting the module failed: {name} | name |
+| `shutdown.question` | Shut down Qonduit? | – |
+| `shutdown.title` | Shut down | – |
+| `taskbar.start` | Start | – |
+| `window.above` | Always on top | – |
+| `window.close` | Close | – |
+| `window.maximize` | Maximize | – |
+| `window.minimize` | Minimize | – |
+| `window.restore` | Restore | – |
 
-### 9.3 Määrittelytiedostot
+The `window.*` texts are used in the minimal menu of the taskbar's window menu (chapter 14) and as the tooltips of the
+window frame's buttons.
 
-Kieliriippumaton määrittely sisältää oletukset XML:nä: [`theme.xml`](examples/pkdesktop/spec/theme.xml) ja [`strings.xml`](examples/pkdesktop/spec/strings.xml). PKDesktop-moduuli
-lähettää ne isännälle käynnistyessään, joten **ulkoasun tai kielen vaihtaminen vaatii vain näiden tiedostojen muokkaamisen**.
-Niiden oletusarvot ovat samat kuin isännän sisäänrakennetut (testi varmistaa tämän).
+### 9.3 Definition files
+
+The language-independent definition holds the defaults as XML: [`theme.xml`](examples/pkdesktop/spec/theme.xml) and
+[`strings.xml`](examples/pkdesktop/spec/strings.xml). The PKDesktop module sends them to the host when it starts, so
+**changing the look or the language only takes editing these files**. Their default values are the same as the host's
+built-in ones (a test makes sure of it).
 
 
-## 10. Valikot ja tehtäväpalkki (versio 1.4)
+## 10. Menus and the taskbar (version 1.4)
 
-Valikot määrittelee **moduuli**, isäntä piirtää ne. Isännän sisäänrakennetut valikot (ikonin *Avaa*, *Nimeä uudelleen…* ja *Poista…*, tyhjän kohdan
-*Uusi …* sekä Käynnistä-valikon moduululuettelo ja *Sammuta*) ovat käytössä vain silloin, kun moduuli ei ole määritellyt omaansa.
+Menus are defined by the **module**, and the host draws them. The host's built-in menus (the icon's *Open*, *Rename…*
+and *Delete…*, the empty spot's *New …*, and the start menu's list of modules and *Shut down*) are used only when the
+module has not defined its own.
 
-### 10.1 Valikon kohdat
+### 10.1 Menu items
 
-Valikko on lista kohtia. Jokainen kohta on objekti:
+A menu is a list of items. Every item is an object:
 
-| Kenttä | Merkitys |
+| Field | Meaning |
 |---|---|
-| `type` | `item` (oletus, valittava), `separator`, `header` (ei-valittava otsikko) tai `submenu` (alivalikko) |
-| `label` | teksti (pakollinen muille paitsi erottimelle; enintään 200 merkkiä) |
-| `id` | valittavan kohdan tunniste (enintään 128 merkkiä); tulee moduulille tapahtumassa |
-| `action` | isännän suorittama toiminto `id`:n sijaan; tuettu: `shutdown` (sammutus varmistuksella) |
-| `enabled` | `false` = näkyy harmaana (oletus `true`) |
-| `icon` | valinnainen kuvake: `theme:<nimi>` tai `path:/polku` (7.14) |
-| `check`, `checked` | valintamerkki (2.14; vain `item`): `check` on `"check"` (ruksi) tai `"radio"`, `checked` (oletus `false`) kertoo tilan; moduuli päivittää tilan lähettämällä valikon uudelleen. QML-valikko (`contextmenu`) piirtää merkin |
-| `items` | `submenu`n kohdat |
+| `type` | `item` (default, selectable), `separator`, `header` (a non-selectable heading) or `submenu` |
+| `label` | text (required for all but a separator; at most 200 characters) |
+| `id` | identifier of a selectable item (at most 128 characters); it comes to the module in the event |
+| `action` | an action the host performs instead of an `id`; supported: `shutdown` (shut down with confirmation) |
+| `enabled` | `false` = shown grey (default `true`) |
+| `icon` | optional icon: `theme:<name>` or `path:/path` (7.14) |
+| `check`, `checked` | check mark (2.14; `item` only): `check` is `"check"` (a tick) or `"radio"`, `checked` (default `false`) gives the state; the module updates the state by sending the menu again. The QML menu (`contextmenu`) draws the mark |
+| `items` | the items of a `submenu` |
 
-`item`illä pitää olla `id` tai `action`. Rajat: enintään 4 sisäkkäistä tasoa ja 300 kohtaa. Virheellinen valikko hylätään kokonaan
-(`error`, `code` `bad_menu`).
+An `item` must have an `id` or an `action`. Limits: at most 4 nested levels and 300 items. An invalid menu is rejected
+as a whole (`error`, `code` `bad_menu`).
 
-### 10.2 Käynnistä-valikko
+### 10.2 Start menu
 
-| `action` | Kentät | Vaikutus |
+| `action` | Fields | Effect |
 |---|---|---|
-| `set_start_menu` | `items` | asettaa moduulin osan Käynnistä-valikosta (korvaa saman moduulin aiemman; tyhjä lista poistaa osan) |
+| `set_start_menu` | `items` | sets the module's part of the start menu (replaces the same module's earlier part; an empty list removes the part) |
 
-Usean moduulin osat näkyvät peräkkäin ja niiden väliin tulee erotin; moduulin päättyessä sen osa poistuu. Valinnasta isäntä lähettää
-osan omistajalle tapahtuman `{"event":"menu_action","menu":"start","id":"..."}` (`action`-kohdat isäntä hoitaa itse). Kun yksikään
-moduuli ei ole määritellyt valikkoa, näkyy isännän oma (otsikko, `~/.config/qonduit/modules/*.json`-moduulit ja *Sammuta*).
+The parts of several modules show one after another with a separator between them; when a module ends, its part goes
+away. On a selection the host sends the part's owner the event `{"event":"menu_action","menu":"start","id":"..."}`
+(the host handles `action` items itself). When no module has defined a menu, the host's own shows (a heading, the
+`~/.config/qonduit/modules/*.json` modules and *Shut down*).
 
-### 10.3 Ikonin valikko
+### 10.3 The icon's menu
 
-`define_type` saa kentän `menu` (lista kohtia). Se korvaa oletuksen (*Avaa*, *Nimeä uudelleen…*, *Poista…*). Tunniste **`rename`** avaa nimen muokkauksen (7.9). Tunnisteet **`open`** (kuten kaksoisklikkaus:
-säiliö avautuu isännän ikkunaksi, muu lähettää `item_open`) ja **`delete`** (lähettää `item_delete_request`) suorittaa isäntä; muista
-tulee moduulille `{"event":"item_menu","item_id":"...","id":"..."}`. Valikko luetaan aina kun se avataan, joten tyypin
-uudelleenmäärittely päivittää sen.
+`define_type` gets the field `menu` (a list of items). It replaces the default (*Open*, *Rename…*, *Delete…*). The
+identifier **`rename`** opens name editing (7.9). The identifiers **`open`** (like a double click: a container opens as
+the host's window, anything else sends `item_open`) and **`delete`** (sends `item_delete_request`) are performed by the
+host; the others come to the module as `{"event":"item_menu","item_id":"...","id":"..."}`. The menu is read every time
+it opens, so redefining the type updates it.
 
-### 10.4 Tyhjän kohdan valikko
+### 10.4 The empty spot's menu
 
-Tyhjän kohdan valikossa on ensin luontikohdat *Uusi `<tyyppi>`…* (`creatable`-tyypeistä, protokolla 7.6) ja niiden jälkeen erottimella
-moduulin omat kohdat:
+The empty spot's menu has first the creation items *New `<type>`…* (from the `creatable` types, protocol 7.6) and after
+them, behind a separator, the module's own items:
 
-- säiliölle: `define_type`n kenttä `background_menu` (vain säiliötyypeille);
-- työpöydälle: komento `set_desktop_menu` (`items`; usean moduulin kohdat peräkkäin, moduulin päättyessä poistuvat).
+- for a container: `define_type`'s field `background_menu` (container types only);
+- for the desktop: the command `set_desktop_menu` (`items`; the items of several modules one after another, they go
+  away when the module ends).
 
-Näissä valikoissa ei ole alivalikkoja (`bad_menu`). Valinnasta tulee omistajalle
-`{"event":"background_menu","container_id":"desktop"|<tunniste>,"id":"...","x":..,"y":..}` (klikkauskohta säiliön koordinaateissa).
+These menus have no submenus (`bad_menu`). A selection gives the owner
+`{"event":"background_menu","container_id":"desktop"|<identifier>,"id":"...","x":..,"y":..}` (the click position in
+the container's coordinates).
 
-### 10.5 Tehtäväpalkin osat
+### 10.5 Parts of the taskbar
 
-Tehtäväpalkin osat (`taskbar_visible`, `taskbar_start`, `taskbar_windows`, `taskbar_clock`) piilotetaan teeman lipuilla (9.1).
-Moduuli voi siis piilottaa koko palkin tai vaikkapa vain kellon ja rakentaa tilalle omat ikkunansa.
+The parts of the taskbar (`taskbar_visible`, `taskbar_start`, `taskbar_windows`, `taskbar_clock`) are hidden with the
+theme's flags (9.1). A module can thus hide the whole bar, or just the clock, and build windows of its own instead.
 
-## 11. Testaus
+## 11. Testing
 
-Isäntä voidaan käynnistää testitilaan `--allow-debug`, jolloin lisäksi tuetaan komentoja (vain testausta varten):
-`debug_click` (`window_id`, `target_id`), `debug_activate_row` (`window_id`, `target_id`, `row`),
-`debug_screenshot` (`path`), `debug_widgets` (`window_id`: palauttaa tapahtuman `debug_widgets`, jossa komponenttien tekstit),
-`debug_close_window` (`window_id`: kuin käyttäjä sulkisi ikkunan), `debug_theme` (palauttaa voimassa olevan teeman ja tekstit)
-`debug_ui` (palauttaa isännän käyttöliittymän nykyiset tekstit ja mitat),
-`debug_start_menu` / `debug_start_click` (`id`), `debug_item_menu` / `debug_item_menu_click` (`item_id`, `id`) ja
-`debug_background_menu` / `debug_background_menu_click` (`container_id`, `id`, `x`, `y`) valikoiden tarkastukseen ja valintaan, `debug_screen_dismiss` (`window_id`, `kind`: `click`/`key` – simuloi klikkausta tai näppäintä näkymälle, vastaus `debug_dismiss` kentällä `closed`), `debug_type` (`window_id`, `target_id`, `text`: kirjoittaa kenttään) ja `debug_state` (palauttaa tapahtuman `debug_state`, jossa ikkunat ja näkymät (`screen`: tosi), avoimet kysymykset ja viestiruudut) sekä
-oliotyöpöydälle `debug_drop` (`item_id`, `target_id`, `x`, `y`, `copy`), `debug_open` (`item_id`),
-`debug_request_delete` (`item_id`), `debug_request_create` (`parent_id`, `type`, `name`) ja `debug_scene`
-(palauttaa tapahtuman `debug_scene` olioista ja avoimista säiliöikkunoista).
-Moduuli voi näin testata protokollaa ilman näyttöä (`QT_QPA_PLATFORM=offscreen`).
+The host can be started in test mode with `--allow-debug`, and then it also supports these commands (for testing only):
+`debug_click` (`window_id`, `target_id`), `debug_activate_row` (`window_id`, `target_id`, `row`), `debug_screenshot`
+(`path`), `debug_widgets` (`window_id`: returns the event `debug_widgets` with the components' texts),
+`debug_close_window` (`window_id`: as if the user closed the window), `debug_theme` (returns the current theme and
+texts), `debug_ui` (returns the current texts and sizes of the host's user interface), `debug_start_menu` /
+`debug_start_click` (`id`), `debug_item_menu` / `debug_item_menu_click` (`item_id`, `id`) and `debug_background_menu` /
+`debug_background_menu_click` (`container_id`, `id`, `x`, `y`) for inspecting and choosing in menus,
+`debug_screen_dismiss` (`window_id`, `kind`: `click`/`key` – simulates a click or a key on a view, reply
+`debug_dismiss` with the field `closed`), `debug_type` (`window_id`, `target_id`, `text`: types into a field) and
+`debug_state` (returns the event `debug_state` with the windows and views (`screen`: true), open questions and message
+boxes), and for the object desktop `debug_drop` (`item_id`, `target_id`, `x`, `y`, `copy`), `debug_open` (`item_id`),
+`debug_request_delete` (`item_id`), `debug_request_create` (`parent_id`, `type`, `name`) and `debug_scene` (returns
+the event `debug_scene` about the objects and the open container windows).
+A module can thus test the protocol without a display (`QT_QPA_PLATFORM=offscreen`).
 
-## 12. Ikkunanhallinta (X11, versiot 2.1–2.3)
+## 12. Window management (X11, versions 2.1–2.3)
 
-Qonduit voi toimia **X11-ikkunanhallitsijana**: muiden ohjelmien ikkunat tulevat työpöydälle samanlaisina ikkunoina kuin moduulien
-ikkunat (kehys, otsikko, pienennys, tehtäväpalkin painike). Hallinta alkaa, kun kuori on näkyvissä, ja vain jos mikään muu
-ikkunanhallitsija ei ole käynnissä (muuten isäntä toimii ennallaan) ja alusta on X11 (`--no-wm` kytkee pois). Wayland-istuntoa ei tueta.
-Työnjako: isäntä hoitaa nopeat asiat (kehykset, raahaus, koonmuutos, kohdistus), **moduuli päättää säännöt** (sijoittelu, koko,
-tila, kehys, tehtäväpalkki) ja voi ohjata ikkunoita komennoilla. Kun ikkunanhallinta ei ole käytössä, kaikki `wm_*`-komennot
-vastaavat virheellä `no_wm`.
+Qonduit can act as an **X11 window manager**: other programs' windows come to the desktop as windows just like the
+modules' windows (frame, title, minimizing, a taskbar button). Management starts when the shell is visible, and only
+if no other window manager is running (otherwise the host works as before) and the platform is X11 (`--no-wm` turns it
+off). Wayland sessions are not supported. Division of labor: the host handles the fast things (frames, dragging,
+resizing, focus), **the module decides the rules** (placement, size, state, frame, taskbar) and can control windows
+with commands. When window management is not in use, all `wm_*` commands answer with the error `no_wm`.
 
-### 12.1 Mekanismi (versio 2.1)
+### 12.1 Mechanism (version 2.1)
 
-- **Kohdistus:** uusi ikkuna aktivoituu; klikkaus ikkunan sisään aktivoi sen ja klikkaus välitetään silti ohjelmalle. Näppäimistö
-  seuraa aktiivista ikkunaa. Qonduitin oma ikkuna (esim. kirjautumiskenttä) saa näppäimistön takaisin klikkauksella.
-- **Sulkeminen:** kehyksen sulkupainike lähettää `WM_DELETE_WINDOW` (ohjelma voi kysyä tallennusta); jos ohjelma ei tue sitä,
-  yhteys katkaistaan. Ikkuna poistuu, kun ohjelma sulkee sen tai kuolee, tai piilottaa sen itse (withdraw).
-- **Koko ja paikka:** ikkuna saa pyytämänsä koon (ei alle 120×60 px), ellei sääntö toisin määrää; oletuspaikka on porrastus.
-  Ohjelman myöhemmät koko- ja paikkapyynnöt (`ConfigureRequest`) eivät muuta kehystä; ohjelmalle ilmoitetaan voimassa oleva geometria.
-- **Otsikko:** `_NET_WM_NAME` tai `WM_NAME`; muutokset päivittyvät.
-- **Rajaukset:** `_NET_WM_WINDOW_TYPE_DOCK` ja `_DESKTOP` -ikkunat näytetään sellaisenaan ilman kehystä; override-redirect-ikkunat
-  (valikot, vihjeet) ja Qonduitin omat ikkunat (valintaikkunat) jäävät hallitsematta. Ennen Qonduitia avatut ikkunat otetaan hallintaan
-  käynnistyksessä. Qonduitin päättyessä hallitut ikkunat palautetaan juureen ja jäävät eloon.
-- **EWMH:** `_NET_SUPPORTING_WM_CHECK` (nimi `Qonduit`), `_NET_CLIENT_LIST`, `_NET_ACTIVE_WINDOW` (myös asiakasviesteinä:
-  `wmctrl -a`), `_NET_CLOSE_WINDOW` (`wmctrl -c`), `_NET_NUMBER_OF_DESKTOPS` (1), `WM_STATE` ja `WM_CHANGE_STATE` (pienennys).
-- **Telakat (strut):** `_NET_WM_WINDOW_TYPE_DOCK`-ikkunan `_NET_WM_STRUT_PARTIAL` (tai `_NET_WM_STRUT`) varaa reunan: isäntä siirtää työpöydän ja tehtäväpalkin sen alta (usean telakan suurin vaatimus kullakin reunalla),
-  julkaisee `_NET_WORKAREA`n ja palauttaa alueen telakan kadotessa; suurennetut ikkunat täyttävät vain jäljelle jäävän alueen. `debug_wm` kertoo `struts`. Testi: `host/tests/test_strut.py`.
-- **Huomiopyyntö ja koko ruutu:** `WM_HINTS`in urgency-lippu ja `_NET_WM_STATE_DEMANDS_ATTENTION` merkitsevät ikkunan (`urgent` wm-kuvauksessa ja tehtäväpalkin `tasks`-listassa), ja QML-palkki korostaa painikkeen;
-  aktivointi kuittaa sen (aktiivinen ikkuna ei merkitty). `_NET_WM_STATE_MAXIMIZED_*` käsitellään suurennuksena. `_NET_WM_STATE_FULLSCREEN` (viestinä tai ohjelman omana ominaisuutena ennen kartoitusta; myös sääntö `state: fullscreen`) täyttää koko ruudun:
-  ikkuna suurennetaan, moduulin QML-kehys piilottaa otsikkopalkkinsa ja reunuksensa (`WindowFrame::setChrome`; Qt:n oma kehys jää näkyviin), tehtäväpalkki ja telakoiden reunavaraukset väistyvät niin kauan kuin koko ruudun
-  ikkuna on aktiivinen ja näkyvissä, ja `_NET_WM_STATE` kertoo tilan ohjelmalle. Tila palautuu poistettaessa, toista ikkunaa aktivoitaessa ja ikkunan sulkeutuessa. `fullscreen` näkyy wm-kuvauksessa.
-- **Kokovihjeet:** `WM_NORMAL_HINTS`in pienin ja suurin koko (`PMinSize`, `PMaxSize`) rajaavat ikkunan alkukoon, kehyksen reunoista vedon, `wm_move_resize`n ja suurennuksen ulkopuolisen koon; vihjeiden muutos
-  (jossa rajat ovat mukana) päivittyy. Qt kirjoittaa upotetun ikkunan vihjeet itse uudelleen ilman rajoja, joten rajojen poistaminen jälkikäteen ei päivity. Kasvatusaskeleet (`PResizeInc`, `PBaseSize`) ja kuvasuhde (`PAspect`) pakotetaan, kun käyttäjä vetää ikkunaa kehyksen reunasta tai kulmasta (vastakkainen reuna pysyy paikallaan); säännöt (12.3) ja moduulin komennot (`wm_move_resize`)
-  antavat tarkan koon pelkillä rajoilla (pienin/suurin).
-  `min_size`, `max_size` ja `resize_inc` näkyvät wm-kuvauksessa. Testi: `host/tests/test_wmhints.py`.
-- **Sijoittelu ilman sääntöä:** jos ohjelma on määrännyt ikkunan paikan (`WM_NORMAL_HINTS` USPosition tai PPosition; pelkkä PPosition paikassa 0,0 ei lasketa), paikka kunnioitetaan ja rajataan työalueelle; muuten ikkunat porrastetaan. `notification`-tyypin ikkuna (`_NET_WM_WINDOW_TYPE_NOTIFICATION`) on oletuksena kehyksetön, ilman tehtäväpalkin painiketta ja kohdistusta, pyydetyssä paikassa; säännöt ohittavat nämä.
-- **Ikkunatyyppi:** ikkuna on `splash`, jos sillä on `_NET_WM_WINDOW_TYPE_SPLASH` (aloituskuva); `dialog`, jos sillä on `WM_TRANSIENT_FOR` tai `_NET_WM_WINDOW_TYPE_DIALOG`; muuten `normal`.
+- **Focus:** a new window is activated; a click inside a window activates it, and the click is still passed to the
+  program. The keyboard follows the active window. Qonduit's own window (e.g. a login field) gets the keyboard back
+  with a click.
+- **Closing:** the frame's close button sends `WM_DELETE_WINDOW` (the program can ask about saving); if the program
+  does not support it, its connection is killed. The window goes away when the program closes it or dies, or hides it
+  itself (withdraw).
+- **Size and position:** a window gets the size it asks for (not below 120×60 px) unless a rule says otherwise; the
+  default position is cascading. The program's later size and position requests (`ConfigureRequest`) do not change
+  the frame; the program is told the geometry in effect.
+- **Title:** `_NET_WM_NAME` or `WM_NAME`; changes are followed.
+- **Exclusions:** `_NET_WM_WINDOW_TYPE_DOCK` and `_DESKTOP` windows are shown as they are, without a frame;
+  override-redirect windows (menus, tooltips) and Qonduit's own windows (dialogs) are not managed. Windows opened before
+  Qonduit are taken under management at startup. When Qonduit ends, the managed windows are returned to the root and
+  stay alive.
+- **EWMH:** `_NET_SUPPORTING_WM_CHECK` (name `Qonduit`), `_NET_CLIENT_LIST`, `_NET_ACTIVE_WINDOW` (also as client
+  messages: `wmctrl -a`), `_NET_CLOSE_WINDOW` (`wmctrl -c`), `_NET_NUMBER_OF_DESKTOPS` (1), `WM_STATE` and
+  `WM_CHANGE_STATE` (minimizing).
+- **Docks (struts):** the `_NET_WM_STRUT_PARTIAL` (or `_NET_WM_STRUT`) of a `_NET_WM_WINDOW_TYPE_DOCK` window reserves
+  an edge: the host moves the desktop and the taskbar out from under it (with several docks, the largest demand on each
+  edge), publishes `_NET_WORKAREA` and gives the area back when the dock goes away; maximized windows fill only the
+  remaining area. `debug_wm` reports `struts`. Test: `host/tests/test_strut.py`.
+- **Attention and full screen:** the urgency flag of `WM_HINTS` and `_NET_WM_STATE_DEMANDS_ATTENTION` mark the window
+  (`urgent` in the wm description and in the taskbar's `tasks` list), and the QML bar highlights the button; activating
+  acknowledges it (the active window is not marked). `_NET_WM_STATE_MAXIMIZED_*` is handled as maximizing.
+  `_NET_WM_STATE_FULLSCREEN` (as a message or as the program's own property before mapping; also the rule `state:
+  fullscreen`) fills the whole screen: the window is maximized, the module's QML frame hides its title bar and border
+  (`WindowFrame::setChrome`; Qt's own frame stays visible), the taskbar and the docks' edge reservations give way as long
+  as the full-screen window is active and visible, and `_NET_WM_STATE` tells the program the state. The state is undone
+  on removal, when another window is activated and when the window closes. `fullscreen` shows in the wm description.
+- **Size hints:** the minimum and maximum size of `WM_NORMAL_HINTS` (`PMinSize`, `PMaxSize`) limit the window's initial
+  size, dragging from the frame's edges, `wm_move_resize` and the non-maximized size; a change of the hints (with the
+  limits included) is followed. Qt rewrites an embedded window's hints itself without limits, so removing the limits
+  afterwards is not followed. Resize increments (`PResizeInc`, `PBaseSize`) and the aspect ratio (`PAspect`) are
+  enforced when the user drags the window by an edge or a corner of the frame (the opposite edge stays put); rules
+  (12.3) and the module's commands (`wm_move_resize`) give an exact size limited only by the minimum and maximum.
+  `min_size`, `max_size` and `resize_inc` show in the wm description. Test: `host/tests/test_wmhints.py`.
+- **Placement without a rule:** if the program has set the window's position (`WM_NORMAL_HINTS` USPosition or
+  PPosition; PPosition alone at 0,0 does not count), the position is respected and clamped to the work area; otherwise
+  windows cascade. A `notification` window (`_NET_WM_WINDOW_TYPE_NOTIFICATION`) is by default frameless, without a
+  taskbar button and focus, at the requested position; rules override these.
+- **Window type:** a window is `splash` if it has `_NET_WM_WINDOW_TYPE_SPLASH` (a splash image); `dialog` if it has
+  `WM_TRANSIENT_FOR` or `_NET_WM_WINDOW_TYPE_DIALOG`; otherwise `normal`.
 
-### 12.2 Tapahtumat ja komennot (versio 2.2)
+### 12.2 Events and commands (version 2.2)
 
-Ikkunan kuvaus (`window`): `xid`, `title`, `class` (WM_CLASS-luokka), `instance`, `type` (`normal`/`dialog`/`splash`/`notification`), `x`, `y`, `width`,
-`height` (**asiakasalue**, ohjelman oma sisältö ilman kehystä, työpöytäalueen koordinaateissa), `state` (`normal`, `maximized`,
-`minimized`), `visible` (epätosi myös toisen työtilan ikkunalle), `active`, `decorated`, `taskbar`, `workspace` (0 alkaen, -1 = kaikki) ja
-`frame` (`left`, `top`, `right`, `bottom`: kehyksen reunat asiakasalueen ympärillä px; niillä asetellaan ikkunat kehys mukaan lukien).
+Window description (`window`): `xid`, `title`, `class` (the WM_CLASS class), `instance`, `type`
+(`normal`/`dialog`/`splash`/`notification`), `x`, `y`, `width`, `height` (the **client area**, the program's own
+content without the frame, in desktop area coordinates), `state` (`normal`, `maximized`, `minimized`), `visible` (also
+false for a window on another workspace), `active`, `decorated`, `taskbar`, `workspace` (from 0, -1 = all) and `frame`
+(`left`, `top`, `right`, `bottom`: the frame's edges around the client area in px; use them to lay out windows frame
+included).
 
-| `action` | Kentät | Vaikutus |
+| `action` | Fields | Effect |
 |---|---|---|
-| `wm_subscribe` | – | alkaa lähettää ikkunatapahtumat; ensin `wm_area` ja jokaisesta olemassa olevasta ikkunasta `wm_window_added` |
-| `wm_unsubscribe` | – | lopettaa tapahtumat (myös yhteyden päättyessä) |
-| `wm_list` | – | vastaus `wm_windows`: `windows` ja `area` |
-| `wm_set_rules` | `rules` | moduulin ikkunasäännöt (12.3); korvaa tämän moduulin aiemmat; virhe `bad_rules` |
-| `wm_move_resize` | `xid`, `x`?, `y`?, `width`?, `height`? | asettaa asiakasalueen paikan ja/tai koon (leveys, korkeus ≥ 50); palauttaa suurennetun tai pienennetyn ikkunan normaaliksi |
-| `wm_state` | `xid`, `state` | `normal`, `maximized` tai `minimized` |
-| `wm_activate` | `xid` | tuo ikkunan etualalle ja kohdistaa sen |
-| `wm_close` | `xid` | pyytää ohjelmaa sulkemaan ikkunan (12.1); poistuminen tulee tapahtumana |
+| `wm_subscribe` | – | starts sending window events; first `wm_area` and a `wm_window_added` for every existing window |
+| `wm_unsubscribe` | – | stops the events (also when the connection ends) |
+| `wm_list` | – | reply `wm_windows`: `windows` and `area` |
+| `wm_set_rules` | `rules` | the module's window rules (12.3); replaces this module's earlier ones; error `bad_rules` |
+| `wm_move_resize` | `xid`, `x`?, `y`?, `width`?, `height`? | sets the client area's position and/or size (width, height ≥ 50); returns a maximized or minimized window to normal |
+| `wm_state` | `xid`, `state` | `normal`, `maximized` or `minimized` |
+| `wm_activate` | `xid` | brings the window to the front and focuses it |
+| `wm_close` | `xid` | asks the program to close the window (12.1); the removal comes as an event |
 
-Virheet: `no_wm`, `bad_rules`, `not_found` (tuntematon `xid`), `bad_wm_command` (virheellinen arvo).
+Errors: `no_wm`, `bad_rules`, `not_found` (unknown `xid`), `bad_wm_command` (invalid value).
 
-| `event` | Kentät | Milloin |
+| `event` | Fields | When |
 |---|---|---|
-| `wm_area` | `width`, `height` | tilauksen alussa ja työpöytäalueen koon muuttuessa (ikkunoiden koordinaatisto, tehtäväpalkki pois lukien) |
-| `wm_window_added` | `window` | uusi ikkuna (säännöt on jo sovellettu) |
-| `wm_window_removed` | `xid` | ikkuna suljettiin, ohjelma kuoli tai piilotti sen |
-| `wm_window_changed` | `xid`, `title` | otsikko muuttui |
-| `wm_window_activated` | `xid` | aktiivinen ikkuna vaihtui (0 = ei muiden ohjelmien ikkunaa, esim. Qonduitin oma) |
-| `wm_window_state` | `xid`, `state` | tila muuttui (myös käyttäjän pienennys ja suurennus kehyksestä) |
-| `wm_window_above` | `xid`, `above` | ”pidä päällimmäisenä” muuttui (2.14; luku 14) |
+| `wm_area` | `width`, `height` | at the start of the subscription and when the desktop area's size changes (the windows' coordinate system, excluding the taskbar) |
+| `wm_window_added` | `window` | a new window (the rules have already been applied) |
+| `wm_window_removed` | `xid` | the window was closed, or the program died or hid it |
+| `wm_window_changed` | `xid`, `title` | the title changed |
+| `wm_window_activated` | `xid` | the active window changed (0 = no window of another program, e.g. Qonduit's own) |
+| `wm_window_state` | `xid`, `state` | the state changed (also the user's minimizing and maximizing from the frame) |
+| `wm_window_above` | `xid`, `above` | "always on top" changed (2.14; chapter 14) |
 
-Paikan ja koon muutokset käyttäjän raahatessa eivät lähetä tapahtumaa; `wm_list` antaa ajantasaisen geometrian.
+Position and size changes while the user drags send no event; `wm_list` gives the current geometry.
 
-### 12.3 Ikkunasäännöt
+### 12.3 Window rules
 
-`wm_set_rules` ottaa listan sääntöjä. Sääntö on objekti, jonka kentät ovat `match` (ehdot) ja toimet:
+`wm_set_rules` takes a list of rules. A rule is an object whose fields are `match` (conditions) and actions:
 
-| Kenttä | Arvo | Merkitys |
+| Field | Value | Meaning |
 |---|---|---|
-| `match.class` | merkkijono | WM_CLASS-luokka tai -instanssi, kirjainkoolla ei väliä |
-| `match.title_contains` | merkkijono | otsikko sisältää tekstin (kirjainkoolla ei väliä) |
-| `match.type` | `normal`/`dialog`/`splash`/`notification` | ikkunatyyppi |
-| `place` | `cascade` (oletus), `center`, `client`, `top_left`, `top_right`, `bottom_left`, `bottom_right` | sijoitus työpöytäalueella; `client` = ohjelman oma pyytämä paikka |
-| `x`, `y` | kokonaisluvut (annetaan yhdessä) | kiinteä paikka (voittaa `place`n) |
-| `workspace` | -1–15 | työtila, johon ikkuna avautuu (-1 = kaikki; liian suuri luku rajataan viimeiseen työtilaan); avautuu piilossa, jos se ei ole nykyinen |
-| `width`, `height` | 50–16384 | koko (asiakasalue) |
-| `state` | `normal`, `maximized`, `minimized`, `fullscreen` | alkutila; `fullscreen` täyttää työpöytäalueen ilman kehystä (tehtäväpalkki jää näkyviin) |
-| `decorated` | totuusarvo | epätosi: ei kehystä eikä otsikkopalkkia (ei raahausta) |
-| `taskbar` | totuusarvo | epätosi: ei painiketta tehtäväpalkissa |
+| `match.class` | string | WM_CLASS class or instance, case-insensitive |
+| `match.title_contains` | string | the title contains the text (case-insensitive) |
+| `match.type` | `normal`/`dialog`/`splash`/`notification` | window type |
+| `place` | `cascade` (default), `center`, `client`, `top_left`, `top_right`, `bottom_left`, `bottom_right` | placement in the desktop area; `client` = the position the program asked for |
+| `x`, `y` | integers (given together) | a fixed position (wins over `place`) |
+| `workspace` | -1–15 | the workspace the window opens on (-1 = all; a number too large is clamped to the last workspace); it opens hidden if that is not the current one |
+| `width`, `height` | 50–16384 | size (client area) |
+| `state` | `normal`, `maximized`, `minimized`, `fullscreen` | initial state; `fullscreen` fills the desktop area without a frame (the taskbar stays visible) |
+| `decorated` | boolean | false: no frame and no title bar (no dragging) |
+| `taskbar` | boolean | false: no button in the taskbar |
 
-Ehdoton sääntö (ei `match`ia) osuu kaikkiin. **Ratkaisu:** kerroksista (yksi per moduuli, uusin ensin) ja kerroksen säännöistä
-(järjestyksessä) jokaisen ominaisuuden asettaa ensimmäinen sitä määrittelevä osuva sääntö. Enintään 500 sääntöä. Tuntematon kenttä tai
-virheellinen arvo hylkää koko listan (`bad_rules`, jolloin aiemmat säännöt pysyvät). Moduulin päättyessä sen säännöt perutaan.
-PKDesktop-moduuli lukee säännöt tiedostosta [`windows.xml`](examples/pkdesktop/spec/windows.xml).
+A rule without conditions (no `match`) matches everything. **Resolution:** across layers (one per module, newest
+first) and the rules of a layer (in order), every property is set by the first matching rule that defines it. At most
+500 rules. An unknown field or an invalid value rejects the whole list (`bad_rules`, and the earlier rules stay). When
+a module ends, its rules are cancelled. The PKDesktop module reads its rules from the file
+[`windows.xml`](examples/pkdesktop/spec/windows.xml).
 
-### 12.3b Useat näytöt
+### 12.3b Several monitors
 
-Usealla näytöllä kuori peittää koko työpöydän (kaikkien näyttöjen yhdiste; kehyksetön ikkuna), tehtäväpalkki on sen alareunassa. Näytöt tulevat Qt:ltä tai `--monitors "x,y,LxK;x,y,LxK"` -valinnasta (työpöytäalueen
-koordinaatit; hyödyllinen, kun Qt ei näe näyttöjä, esim. pelkkä Xinerama). Usean näytön tilassa suurennus (`maximized`, myös `fullscreen`) täyttää **sen näytön, jolla ikkuna on**, ja palautus muistaa edellisen koon ja paikan;
-koon asettaminen komennolla tai käyttäjän raahaus poistaa täytön. Reunaan kiinnitys toimii näytön reunoihin: vasen/oikea reuna = näytön puolikas, yläreuna = näytön täyttö. Yhdellä näytöllä käytetään Qt:n omaa suurennusta.
-Testi: `host/tests/test_monitors.py`.
+With several monitors the shell covers the whole desktop (the union of all monitors; a frameless window), and the
+taskbar is at its bottom edge. The monitors come from Qt or from the option `--monitors "x,y,WxH;x,y,WxH"` (desktop
+area coordinates; useful when Qt does not see the monitors, e.g. plain Xinerama). In multi-monitor mode maximizing
+(`maximized`, also `fullscreen`) fills **the monitor the window is on**, and restoring remembers the previous size and
+position; setting the size with a command or the user dragging removes the fill. Edge snapping works with the
+monitor's edges: left/right edge = half of the monitor, top edge = fill the monitor. With one monitor Qt's own
+maximizing is used. Test: `host/tests/test_monitors.py`.
 
-### 12.4 Kehysten ulkoasu
+### 12.4 Look of the frames
 
-Kaikkien ikkunoiden (myös moduulien omien) otsikkopalkin värit tulevat teemasta: `frame_active`, `frame_active_text`,
-`frame_inactive`, `frame_inactive_text` (luku 9). Teeman vaihtaminen päivittää avoimet ikkunat. Otsikkopalkin voi korvata moduulin QML:llä (luku 13.6, `windowframe`).
-### 12.5 Pikanäppäimet (versio 2.3)
+The title bar colors of all windows (the modules' own too) come from the theme: `frame_active`, `frame_active_text`,
+`frame_inactive`, `frame_inactive_text` (chapter 9). Changing the theme updates the open windows. The title bar can be
+replaced by the module's QML (chapter 13.6, `windowframe`).
 
-| `action` | Kentät | Vaikutus |
+### 12.5 Shortcuts (version 2.3)
+
+| `action` | Fields | Effect |
 |---|---|---|
-| `wm_set_keys` | `keys` | asettaa moduulin globaalit pikanäppäimet; korvaa tämän moduulin aiemmat; virhe `bad_keys` |
+| `wm_set_keys` | `keys` | sets the module's global shortcuts; replaces this module's earlier ones; error `bad_keys` |
 
-`keys` on lista olioita `{"id": "...", "key": "Super+Shift+Return"}`. Yhdistelmä on muokkaimia (`Ctrl`, `Alt`, `Shift`, `Super`; myös `Mod1`,
-`Mod4`, `Win`, `Meta`) ja yksi näppäin: kirjain, numero, `F1`–`F12`, `Return`, `Tab`, `Escape`, `Space`, `BackSpace`, `Delete`, `Insert`,
-`Home`, `End`, `PageUp`, `PageDown`, `Left`, `Right`, `Up`, `Down`, `Print`, `minus`, `plus`, `comma`, `period`, `slash`, `backslash`, `equal`,
-`semicolon`, `apostrophe`, `grave`. Isäntä kaappaa yhdistelmät koko ruudulta (myös silloin, kun muun ohjelman ikkuna on aktiivinen), eikä
-Caps Lock tai Num Lock estä niitä. Painalluksesta moduuli saa tapahtuman `wm_key` (`id`); vain yhdistelmän omistava moduuli saa sen.
+`keys` is a list of objects `{"id": "...", "key": "Super+Shift+Return"}`. A combination is modifiers (`Ctrl`, `Alt`,
+`Shift`, `Super`; also `Mod1`, `Mod4`, `Win`, `Meta`) and one key: a letter, a digit, `F1`–`F12`, `Return`, `Tab`,
+`Escape`, `Space`, `BackSpace`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, `Left`, `Right`, `Up`, `Down`,
+`Print`, `minus`, `plus`, `comma`, `period`, `slash`, `backslash`, `equal`, `semicolon`, `apostrophe`, `grave`. The host
+grabs the combinations for the whole screen (also when another program's window is active), and Caps Lock or Num Lock
+do not prevent them. On a press the module gets the event `wm_key` (`id`); only the module owning the combination gets
+it.
 
-- Enintään 200 kohtaa; `id` 1–64 merkkiä ja yksilöllinen; sama yhdistelmä kahdesti (esim. `Super+a` ja `super+A`) on virhe. Virheellinen lista
-  hylätään kokonaan ja aiemmat näppäimet pysyvät.
-- Jos kaksi moduulia kaappaa saman yhdistelmän, uudempi kerros voittaa; sen päättyessä vanhempi palaa voimaan. Jos jokin toinen X-ohjelma
-  on jo kaapannut yhdistelmän, isäntä lähettää tapahtuman `wm_key_failed` (`ids`: epäonnistuneiden kohtien tunnukset); muut kohdat toimivat.
-- Moduulin päättyessä sen pikanäppäimet perutaan.
+- At most 200 entries; `id` 1–64 characters and unique; the same combination twice (e.g. `Super+a` and `super+A`) is
+  an error. An invalid list is rejected as a whole and the earlier keys stay.
+- If two modules grab the same combination, the newer layer wins; when it ends, the older one takes effect again. If
+  some other X program has already grabbed the combination, the host sends the event `wm_key_failed` (`ids`: the
+  identifiers of the failed entries); the other entries work.
+- When a module ends, its shortcuts are cancelled.
 
-### 12.6 Työtilat (versio 2.3)
+### 12.6 Workspaces (version 2.3)
 
-Ikkunalla on työtila (0 alkaen) tai se näkyy kaikissa (-1). Vain nykyisen työtilan ikkunat ovat näkyvissä ja tehtäväpalkissa; muut piilotetaan
-(tila `normal`/`maximized` säilyy, ja pienennetty ikkuna pysyy pienennettynä palatessa). Työtiloja on oletuksena yksi. Kun niitä on useampi,
-tehtäväpalkissa on työtilapainikkeet. Työtilat koskevat muiden ohjelmien ikkunoita; moduulien omat ikkunat näkyvät aina.
+A window has a workspace (from 0) or shows on all of them (-1). Only the windows of the current workspace are visible
+and in the taskbar; the others are hidden (the state `normal`/`maximized` is kept, and a minimized window stays
+minimized when coming back). There is one workspace by default. When there are several, the taskbar has workspace
+buttons. Workspaces apply to other programs' windows; the modules' own windows always show.
 
-| `action` | Kentät | Vaikutus |
+| `action` | Fields | Effect |
 |---|---|---|
-| `wm_set_workspaces` | `count` (1–16), `names`? | asettaa työtilojen määrän ja nimet (enintään 32 merkkiä; puuttuva nimi on numero); vähennys siirtää ikkunat viimeiseen jäljelle jäävään |
-| `wm_workspace` | `index` | vaihtaa työtilaa; aktivoi työtilan edellisen aktiivisen (tai päällimmäisen) ikkunan |
-| `wm_move_to_workspace` | `xid`, `workspace` | siirtää ikkunan työtilaan (-1 = kaikki) |
+| `wm_set_workspaces` | `count` (1–16), `names`? | sets the number and names of workspaces (at most 32 characters; a missing name is a number); reducing moves windows to the last remaining one |
+| `wm_workspace` | `index` | switches workspace; activates the workspace's previous active (or topmost) window |
+| `wm_move_to_workspace` | `xid`, `workspace` | moves the window to a workspace (-1 = all) |
 
-Tapahtumat: `wm_workspace` (`index`, `count`, `names`; tilauksessa heti ja jokaisen muutoksen jälkeen) ja `wm_window_workspace` (`xid`, `workspace`).
-Virheet: `bad_wm_command`, `not_found`. EWMH: `_NET_NUMBER_OF_DESKTOPS`, `_NET_CURRENT_DESKTOP` (myös asiakasviestinä: `wmctrl -s`) ja
-`_NET_WM_DESKTOP` (myös asiakasviestinä).
+Events: `wm_workspace` (`index`, `count`, `names`; at once on subscription and after every change) and
+`wm_window_workspace` (`xid`, `workspace`). Errors: `bad_wm_command`, `not_found`. EWMH: `_NET_NUMBER_OF_DESKTOPS`,
+`_NET_CURRENT_DESKTOP` (also as a client message: `wmctrl -s`) and `_NET_WM_DESKTOP` (also as a client message).
 
-### 12.7 Asettelut ja politiikka Javassa
+### 12.7 Layouts and policy in Java
 
-Asettelut (ruudukko, pääikkuna + pino...) eivät ole isännän tehtävä: moduuli laskee suorakulmiot ja asettaa ikkunat `wm_move_resize`llä. Java-kirjastossa
-`WmLayouts` (ruudukko, pääikkuna + pino) ja `HostWm.placeOuter` (asettaa ikkunan kehys mukaan lukien kuvauksen `frame`-reunoilla) tekevät tämän.
-PKDesktop-moduuli toteuttaa kokonaisen politiikan tiedoston [`keys.xml`](examples/pkdesktop/spec/keys.xml) pohjalta ([`WmPolicy`](examples/pkdesktop/src/pkdesktop/app/WmPolicy.java)):
-työtilat, pikanäppäimet, ikkunoiden kierto, suurennus, sulkeminen ja asettelun vaihto työtilakohtaisesti.
+Layouts (grid, master + stack...) are not the host's job: the module computes the rectangles and places the windows
+with `wm_move_resize`. In the Java library `WmLayouts` (grid, master + stack) and `HostWm.placeOuter` (places a window
+frame included, using the description's `frame` edges) do this. The PKDesktop module implements a whole policy based on
+the file [`keys.xml`](examples/pkdesktop/spec/keys.xml)
+([`WmPolicy`](examples/pkdesktop/src/pkdesktop/app/WmPolicy.java)): workspaces, shortcuts, cycling windows,
+maximizing, closing and switching the layout per workspace.
 
-### 12.8 Testaus
+### 12.8 Testing
 
-Testikomennot (`--allow-debug`): `debug_wm` (vastaus `debug_wm`: `enabled` ja `windows`), `debug_wm_close` ja `debug_wm_activate`
-(`xid`). Testit: `host/tests/test_wm.py` (Xephyr, xterm, xdotool, wmctrl).
+Test commands (`--allow-debug`): `debug_wm` (reply `debug_wm`: `enabled` and `windows`), `debug_wm_close` and
+`debug_wm_activate` (`xid`). Tests: `host/tests/test_wm.py` (Xephyr, xterm, xdotool, wmctrl).
 
-## 13. QML-komponentti (versio 2.8)
+## 13. QML component (version 2.8)
 
-Komponentti `qml` näyttää **QML-ulkoasun** ikkunan (tai täysruudun näkymän) sisällä: ulkoasu, animaatiot ja sommittelu ovat QML:ää, logiikka pysyy moduulissa.
-Moduuli lähettää QML-tekstin komponentin kentässä `source`; isäntä ajaa sen Qt Quickilla (ohjelmistopiirto, joten Xephyr ja ympäristöt ilman GL:ää
-toimivat; `QONDUIT_QML_GL=1` käyttää GPU:ta; Controls-tyyli on Basic).
+The component `qml` shows a **QML layout** inside a window (or a full-screen view): the look, animations and
+composition are QML, the logic stays in the module. The module sends the QML text in the component's field `source`;
+the host runs it with Qt Quick (software rendering, so Xephyr and environments without GL work; `QONDUIT_QML_GL=1` uses
+the GPU; the Controls style is Basic).
 
 ```json
 {"type": "qml", "id": "ui", "data": {"count": 0},
- "source": "import QtQuick\nRectangle { color: 'navy'\n  Text { text: host.data.count; color: 'white' }\n  MouseArea { anchors.fill: parent; onClicked: host.send('lisaa') } }"}
+ "source": "import QtQuick\nRectangle { color: 'navy'\n  Text { text: host.data.count; color: 'white' }\n  MouseArea { anchors.fill: parent; onClicked: host.send('add') } }"}
 ```
 
-- **Kentät:** `id` ja `source` ovat pakollisia; `data` (objekti) antaa `host.data`:n alkuarvot; `background` (väri) on tausta (oletus ikkunan väri);
-  `stretch` on oletuksena 1. QML:n juuren pitää olla visuaalinen kohde (`Item`, `Rectangle`...). Virhe: `bad_qml` (viestissä rivi:sarake) ja ikkunaa ei luoda.
-- **`host`-olio** on QML:n ainoa yhteys moduuliin:
-  - `host.data` on moduulin asettama arvokartta; sitomukset (`text: host.data.count`) päivittyvät, kun moduuli muuttaa sitä.
-  - `host.send(nimi, arvo)` lähettää moduulille tapahtuman: `user_action`, jonka `action_type` on `qml_event`, `target_id` komponentin `id` ja lisäkentät
-    `name` (1–64 merkkiä) ja `value` (JS-arvo JSONina: objekti, taulukko, merkkijono, luku, totuusarvo tai null; arvo saa olla enintään 64 kt, muuten
-    tapahtuma pudotetaan). `form_state` on tyhjä sen osalta (QML ei ole syöttökenttä).
-  - QML:n ajonaikainen virhe tai varoitus lähetetään moduulille tapahtumana `user_action` (`action_type` `qml_error`, kenttä `message`), enintään 20 kertaa komponenttia kohden.
-- **Moduulin asetukset** (`set_property`, `target_id` = komponentti): `data` (objekti; yhdistää: annetut avaimet muuttuvat, muut säilyvät, null poistaa avaimen),
-  `data.<avain>` (yksi arvo; null poistaa) ja `source` (korvaa QML:n; virhe `bad_qml` jättää vanhan voimaan). Muu ominaisuus: `bad_property`.
-- **Rajat:** QML-teksti enintään 256 kt.
-- **Hiekkalaatikko** (suojaa virheiltä ja kömpelöiltä kiertoteiltä; ei turvaraja pahantahtoista saman käyttäjän prosessia vastaan, koska moduuli ajaa muutenkin
-  käyttäjän oikeuksilla, ks. luku 1):
-  - Sallitut importit (otsikossa, versio ja `as` sallittu): `QtQuick`, `QtQuick.Controls`, `QtQuick.Layouts`, `QtQuick.Shapes`, `QtQml`, `QtQml.Models`.
-    Muut importit, tiedosto-/hakemistoimportit sekä `pragma` ja `.import` hylätään.
-  - Kielletyt tunnisteet: `XMLHttpRequest`, `createQmlObject`, `createComponent`, `Qt.include`, `openUrlExternally`, `WorkerScript`, `LocalStorage`, `eval(`, `Function(`.
-  - Verkko on estetty (verkkoresurssi, esim. `Image { source: "http://…" }`, päättyy virheeseen), ja URL-vartija sallii vain `qrc:`- ja `data:`-osoitteet
-    sekä Qt:n omat moduulit: `file:`-osoitteet (myös `Image`, `Loader`) epäonnistuvat.
-- **Käyttö:** ikkunassa ja täysruudun näkymässä (`create_screen`) sekä sekoitettuna muihin komponentteihin. Java: `Ui.qml(id, source).data(Map)`,
-  `HostWindow.onQmlEvent`, `onQmlError`, `setQmlData`, `setQml`; esimerkki [`QmlDemo`](java/src/qonduit/demo/QmlDemo.java).
+- **Fields:** `id` and `source` are required; `data` (object) gives the initial values of `host.data`; `background`
+  (color) is the background (default the window's color); `stretch` is 1 by default. The QML root must be a visual item
+  (`Item`, `Rectangle`...). Error: `bad_qml` (line:column in the message), and the window is not created.
+- **The `host` object** is the QML's only link to the module:
+  - `host.data` is a map of values set by the module; bindings (`text: host.data.count`) update when the module
+    changes it.
+  - `host.send(name, value)` sends the module an event: `user_action` whose `action_type` is `qml_event`, `target_id`
+    the component's `id`, with the extra fields `name` (1–64 characters) and `value` (the JS value as JSON: object,
+    array, string, number, boolean or null; the value may be at most 64 kB, otherwise the event is dropped).
+    `form_state` has nothing for it (QML is not an input field).
+  - A QML run-time error or warning is sent to the module as the event `user_action` (`action_type` `qml_error`, field
+    `message`), at most 20 times per component.
+- **Settings from the module** (`set_property`, `target_id` = the component): `data` (object; merges: the given keys
+  change, the others stay, null removes a key), `data.<key>` (one value; null removes) and `source` (replaces the QML;
+  the error `bad_qml` keeps the old one). Any other property: `bad_property`.
+- **Limits:** QML text at most 256 kB.
+- **Sandbox** (protects against mistakes and clumsy workarounds; not a security boundary against a malicious process of
+  the same user, because the module runs with the user's rights anyway, see chapter 1):
+  - Allowed imports (in the header, version and `as` allowed): `QtQuick`, `QtQuick.Controls`, `QtQuick.Layouts`,
+    `QtQuick.Shapes`, `QtQml`, `QtQml.Models`. Other imports, file/directory imports, `pragma` and `.import` are
+    rejected.
+  - Forbidden identifiers: `XMLHttpRequest`, `createQmlObject`, `createComponent`, `Qt.include`, `openUrlExternally`,
+    `WorkerScript`, `LocalStorage`, `eval(`, `Function(`.
+  - The network is blocked (a network resource, e.g. `Image { source: "http://…" }`, ends in an error), and the URL
+    guard allows only `qrc:` and `data:` addresses and Qt's own modules: `file:` addresses (also `Image`, `Loader`)
+    fail.
+- **Use:** in a window and in a full-screen view (`create_screen`), and mixed with other components. Java:
+  `Ui.qml(id, source).data(Map)`, `HostWindow.onQmlEvent`, `onQmlError`, `setQmlData`, `setQml`; example
+  [`QmlDemo`](java/src/qonduit/demo/QmlDemo.java).
 
-`debug_shutdown_dialog` (`answer`?: `yes`, `no`, `escape`, `enter`) palauttaa sammutusvahvistuksen tilan (`open`, `title`, `question`, `buttons`, `default_focus`) ja vastaa siihen.
-Testikomennot (`--allow-debug`; `object` = kohteen `objectName`, tyhjä = juuri; kohde haetaan sekä QObject- että visuaalisesta kohdepuusta, joten Repeaterin
-delegaatit löytyvät): `debug_qml_set` (`object`, `property`, `value`), `debug_qml_invoke` (`object`, `method`, esim. `click`; pois käytöstä oleva kohde ohitetaan),
-`debug_qml_type` (`object`, `text`, `replace`?: kohde saa kohdistuksen ja saa tekstin näppäinpainalluksina) ja `debug_qml_key` (`object`, `key`: `return`, `enter`,
-`escape`, `tab`, `backtab`, `up`, `down`, `delete`, `backspace`, `ctrl+a`, `ctrl+z`, `ctrl+shift+z`) sekä `debug_qml` (`window_id`, `target_id`, `object`?, `property`?: vastaus `debug_qml`: `status` (QQuickWidget: 0 null, 1 ready, 2 loading, 3 error),
-`width`, `height` ja `value` = juuriolion ominaisuus) ja `debug_qml_click` (`window_id`, `target_id`, `x`, `y`: hiiren napsautus komponenttiin). Testi: `host/tests/test_qml.py`.
+`debug_shutdown_dialog` (`answer`?: `yes`, `no`, `escape`, `enter`) returns the state of the shutdown confirmation
+(`open`, `title`, `question`, `buttons`, `default_focus`) and answers it. Test commands (`--allow-debug`; `object` =
+the item's `objectName`, empty = the root; the item is looked up in both the QObject tree and the visual item tree, so
+Repeater delegates are found): `debug_qml_set` (`object`, `property`, `value`), `debug_qml_invoke` (`object`,
+`method`, e.g. `click`; a disabled item is skipped), `debug_qml_type` (`object`, `text`, `replace`?: the item gets the
+focus and receives the text as key presses) and `debug_qml_key` (`object`, `key`: `return`, `enter`, `escape`, `tab`,
+`backtab`, `up`, `down`, `delete`, `backspace`, `ctrl+a`, `ctrl+z`, `ctrl+shift+z`), and `debug_qml` (`window_id`,
+`target_id`, `object`?, `property`?: reply `debug_qml`: `status` (QQuickWidget: 0 null, 1 ready, 2 loading, 3 error),
+`width`, `height` and `value` = a property of the root object) and `debug_qml_click` (`window_id`, `target_id`, `x`,
+`y`: a mouse click on the component). Test: `host/tests/test_qml.py`.
 
 
-### 13.6 Tehtäväpalkin ja Käynnistä-valikon QML (versio 2.10)
+### 13.6 QML for the taskbar and the start menu (version 2.10)
 
-Isäntä ei sisällä omaa tehtäväpalkin tai Käynnistä-valikon ulkoasua: ne tulevat moduulilta. Viesti `set_shell_qml` (`target`: `taskbar`, `startmenu`, `shutdown`, `rename`, `newname`, `contextmenu`, `windowframe`, `iconpane`, `statusbar`, `dragghost`, `tooltip`, `wallpaper` tai `dialog`; `source`?:
-QML-teksti; `data`?: objekti, joka yhdistyy `host.data`-arvoihin) asettaa ulkoasun. Virheestä (`bad_qml`: tuntematon kohde, virheellinen QML, `data` ilman aiemmin lähetettyä
-`taskbar`-QML:ää) kerrotaan, eikä mikään muutu. Asetus on moduulikohtainen ja kerroksellinen (kuten teema): voimassa on uusimman lähteen asettaneen moduulin QML, `data` yhdistyy alimmasta ylimpään, ja kun moduulin yhteys katkeaa, sen kerros poistuu ja edellinen palaa. Kun kerroksia ei ole, isäntä käyttää Qt-widgetteihin (palkki) ja QMenu-valikkoon perustuvaa varavaihtoehtoa. Auki olevat ikkunat päivittävät kehyksensä uuteen QML:ään; jos kerrokset poistuvat kokonaan, ne säilyttävät viimeisen.
-Ilman moduulin QML:ää isäntä käyttää niitä myös muuten, joten isäntä toimii yksinäänkin (luku 6).
+The host contains no taskbar or start menu look of its own: they come from the module. The message `set_shell_qml`
+(`target`: `taskbar`, `startmenu`, `shutdown`, `rename`, `newname`, `contextmenu`, `windowframe`, `iconpane`,
+`statusbar`, `dragghost`, `tooltip`, `wallpaper` or `dialog`; `source`?: QML text; `data`?: an object merged into the
+`host.data` values) sets the look. An error (`bad_qml`: unknown target, invalid QML, `data` without a `taskbar` QML sent
+earlier) is reported, and nothing changes. The setting is per module and layered (like the theme): the QML in effect
+is the one of the module that set the newest source, `data` merges from the lowest layer to the highest, and when a
+module's connection drops its layer goes away and the previous one returns. When there are no layers, the host uses a
+fallback based on Qt widgets (the bar) and QMenu. Open windows update their frames to the new QML; if the layers go
+away completely, they keep the last one. Without a module QML the host uses the fallbacks otherwise too, so the host
+works on its own as well (chapter 6).
 
-- **`taskbar`** (esimerkki [`spec/qml/taskbar.qml`](examples/pkdesktop/spec/qml/taskbar.qml)): isäntä päivittää `host.data`-arvot `colors` (teeman `taskbar_*`, `accent`, `notice`),
-  `flags` (`visible`, `start`, `windows`, `clock`), `height`, `startText`, `startIcon` (data-URL), `notice`, `tasks` (`[{id, title, active, urgent}]`, `tasksNonce`) ja
-  `workspaces` (`{count, current, names}`, `wsNonce`). Moduulin data: kellon `locale`, `timeFormat`, `dateFormat` (QML pitää ajan itse). Tapahtumat isännälle
-  (`host.send`): `start` (`x`: painikkeen vasen reuna), `task` (`id`), `taskMenu` (`id`, `x`, `y`: oikea painike ikkunapainikkeessa, luku 14), `workspace` (`index`); isäntä toteuttaa ne itse (ikkunan palautus/pienennys, työtilan vaihto, valikko).
-  **Muut tapahtumat** (2.14; esim. oma käynnistinpainike `host.send("launch", {id: "xterm"})`) isäntä välittää QML:n asettaneelle moduulille tapahtumana `{"event":"shell_qml_event","target":"taskbar","name":…,"value":…}`, jolloin paneelin omat osat (käynnistimet, äänenvoimakkuus, akku…) ovat kokonaan QML:ää ja Javaa. Data kulkee toiseen suuntaan `set_shell_qml`in `data`-kentällä.
-- **Ilmoitusalue** (`taskbar`-QML:n datassa `tray`, `trayNonce`; luku 13.7): isäntä näyttää työpöydällä pyörivien ohjelmien kuvakkeet, jos tehtäväpalkin QML piirtää ne.
-- **`startmenu`** (esimerkki [`spec/qml/startmenu.qml`](examples/pkdesktop/spec/qml/startmenu.qml)): ponnahdusikkuna palkin yläpuolella. `host.data.items` on `set_start_menu`-viestin
-  sisältö riveinä (`kind`: `item`, `separator`, `header`, `submenu` + `children`; `label`, `enabled`, `ref`), `colors` teemasta; moduulin `data` yhdistyy. Tapahtumat:
-  `choose` (`ref`: valinta → isäntä sulkee valikon ja lähettää `menu_action`) ja `close`.
-- **`shutdown`** (esimerkki [`spec/qml/shutdown.qml`](examples/pkdesktop/spec/qml/shutdown.qml)): sammutusvahvistuksen modaalinen ikkuna (440×190). `host.data`: `colors`
-  (`panel_bg`, `panel_text`, `accent`, `accent_hover`), `title`, `question`, `yes`, `no` (kielipaketista); moduulin `data` yhdistyy. Tapahtuma: `answer` (`{button: "yes" | "no"}`);
-  `yes` lähettää `shutdown`-tapahtuman. Ilman moduulin QML:ää isäntä näyttää Qt:n valintaikkunan.
-- **`rename`** (esimerkki [`spec/qml/rename.qml`](examples/pkdesktop/spec/qml/rename.qml)): olion nimen muokkain ikonin nimen päällä (leveys vähintään 110 px, korkeus 26 px). `host.data`: `colors`
-  (`field_bg`, `field_bg_focus`, `field_border`, `accent`, `text`, `desktop_text`, `error`), `text` (nykyinen nimi), `maxLength` (128); moduulin `data` yhdistyy. Tapahtumat:
-  `commit` (`{text}`, Enter) ja `cancel` (Esc); kohdistuksen menetys vahvistaa nimen (isäntä lukee kentän, jonka `objectName` on `field`). Isäntä lähettää `item_rename_request`
-  vain, jos nimi muuttui. Ilman moduulin QML:ää tai QML:n latausvirheessä käytetään QLineEditiä.
-- **`newname`** (esimerkki [`spec/qml/newname.qml`](examples/pkdesktop/spec/qml/newname.qml)): uuden olion nimikysely, kun käyttäjä valitsee valikosta luontikohdan (`Uusi …`). Modaalinen ikkuna
-  (420×200). `host.data`: `colors` (`panel_bg`, `panel_text`, `accent`, `accent_hover`, `field_border`), `title` ("Uusi {tyyppi}"), `label`, `ok`, `cancel` (kielipaketista), `text` (alkuarvo,
-  tyhjä); moduulin `data` yhdistyy. Vastaus: `answer` (`{button: "ok", value}` tai `{button: "cancel"}`); isäntä lähettää `item_create_request`in vain, kun nimi (trimmattu) ei ole tyhjä.
-  Yksi kysely kerrallaan. Ilman moduulin QML:ää tai latausvirheessä käytetään QInputDialogia.
-- **`contextmenu`** (esimerkki [`spec/qml/contextmenu.qml`](examples/pkdesktop/spec/qml/contextmenu.qml)): olion valikko sekä työpöydän ja säiliön tyhjän kohdan valikko (luku 10) ponnahdusikkunana
-  hiiren kohdalla (pidetään ruudun sisällä). `host.data`: `items` (rivit kuten `startmenu`: `kind` `item`/`separator`/`header`/`submenu` + `children`, `label`, `enabled`, `ref`; ilmoitusalueen valikoissa lisäksi valinnaiset `icon` (data-URL), `shortcut` (esim. `Ctrl+Q`), `check` (`check`/`radio`) ja `checked`), `colors`
-  (`panel_bg`, `panel_text`, `accent`, `field_border`); moduulin `data` yhdistyy. Tapahtumat: `choose` (`ref`) ja `close`; isäntä sulkee valikon ja toteuttaa valinnan (`item_menu`,
-  `background_menu` tai `item_create_request`). Yksi valikko kerrallaan; ilman moduulin QML:ää tai latausvirheessä käytetään QMenua.
-- **`windowframe`** (esimerkki [`spec/qml/windowframe.qml`](examples/pkdesktop/spec/qml/windowframe.qml)): Ikkunan (oma ylätason X-ikkuna, `FrameWindow`) otsikkopalkki. Uudet ikkunat (moduulien ikkunat, olioiden säiliöikkunat ja muiden ohjelmien
-  X11-ikkunat, joille sääntö ei kiellä kehystä) saavat kehyksen QML:stä; jo auki olevat säilyttävät omansa. Ikkuna on kehyksetön alikkuna, jonka sisällä on otsikkopalkki ja sisältö, joten
-  ikkunanhallinta (koot, kehyksen mitat `frame`, `decorated`) toimii kuten ennen. Koko kehyksen pinta (reunus ja otsikkopalkki) on QML:ää (värit teemasta); isäntä asettaa ikkunan sisällön reunusten ja otsikon sisään, hoitaa koonmuutoksen reunoista ja kulmista (reunuksella ei ole QML:n hiirikohteita)
-  sekä toteuttaa tapahtumat. `host.data`: `colors` (`frame_active`, `frame_active_text`, `frame_inactive`, `frame_inactive_text`, `accent`), `title`, `active`, `maximized`;
-  moduulin `data` voi antaa `titleHeight` (oletus 30) ja `border` (oletus 4). Tapahtumat: `activate`, `move` (`dx`, `dy`), `moveEnd` (`x`, `y`: raahaus päättyi; työpöytäalueen vasempaan tai oikeaan reunaan päättynyt raahaus kiinnittää ikkunan puolikkaaseen ja yläreunaan päättynyt suurentaa sen), `minimize`, `maximize` (myös kaksoisklikkaus), `close`.
-  Ilman moduulin QML:ää tai latausvirheessä käytetään Qt:n omaa kehystä.
-- **`iconpane`** (esimerkki [`spec/qml/iconpane.qml`](examples/pkdesktop/spec/qml/iconpane.qml)): työpöydän ja säiliöikkunoiden ikonipaneeli. QML piirtää ikonit, nimet, valinnan, valintakehyksen ja
-  pudotuskorostuksen; isäntä laskee asettelun (kiinteät ja automaattiset paikat, rivitys, vieritys, virtualisointi) ja hoitaa syötteet (klikkaus, Ctrl/Shift, raahaus ja pudotus, tiedostojen
-  pudotus, pitkä painallus, kehyksen veto, vieritys, valikot, näppäimet): ikonien widgetit ovat QML:n päällä läpinäkyvä syötekerros, joten käytös on sama kuin varapiirrossa. QML on läpinäkyvä
-  (taustakuva tai paneelin väri tulee isännältä). `host.data`: `items` (näkyvät ikonit ±1 rivi: `key`, `x`, `y` asettelun koordinaateissa, `name`, `icon` data-URL; lista vaihtuu vain, kun
-  joukko, nimi tai kuva muuttuu, ja `itemsNonce` kasvaa), `scrollY`, `scrollbar` (`visible`, `x`, `w`, `h`, `thumbY`, `thumbH`, `hover`, `pressed`: Qt-palkki hoitaa syötteen eli raahauksen, sivutuksen ja pyörän, QML piirtää palkin tämän mukaan), `selected` (`{avain: true}`), `dragActive`, `fileHover` (avain tai tyhjä), `band` (`active`, `x`, `y`, `w`, `h` paneelin
-  koordinaateissa), `dropState` (`none`/`accept`/`deny`), `isRoot`, `onDark`, `colors` (`accent`, `drop_accept`, `drop_deny`, `desktop_text`, `panel_text`), `cellW`, `cellH`, `iconSize`;
-  moduulin `data` yhdistyy. Näppäimistö: nuolet siirtävät kohdistusta (Shift laajentaa valintaa, ylös/alas liikkuu lähimpään ikoniin suunnassa), Home/End valitsevat ensimmäisen ja viimeisen, kirjoitus valitsee nimen alun mukaan (tauko yli 0,8 s aloittaa alusta, sama kirjain toistuvasti kiertää) ja kohde vieritetään näkyviin. Raahauksen haamu piirretään edelleen isännässä. QML ei lähetä tapahtumia. Ilman moduulin QML:ää tai latausvirheessä paneeli piirtää ikonit itse.
-- **`statusbar`** (esimerkki [`spec/qml/statusbar.qml`](examples/pkdesktop/spec/qml/statusbar.qml)): säiliöikkunan tilarivi (olion `status`-teksti, esim. tilauksen yhteenveto). `host.data`: `text`, `colors` (`panel_bg`, `panel_text`,
-  `field_border`, `accent`); moduulin `data` voi antaa `height` (oletus 26). Rivi piilotetaan, kun teksti on tyhjä; ilman QML:ää käytetään QLabelia. Testauksessa `@statusbar:<säiliön id>`.
-- **`dragghost`** (esimerkki [`spec/qml/dragghost.qml`](examples/pkdesktop/spec/qml/dragghost.qml)): raahattavan ikonin haamu kaikkien ikkunoiden päällä. `host.data`: `icon` (data-URL), `name`, `count` (raahattavien lukumäärä; yli 1 näyttää
-  merkin), `colors`, `cellW`, `cellH`, `iconSize`. Näkymä on läpinäkyvä eikä ota hiirtä; isäntä liikuttaa sitä. Ilman QML:ää haamu piirretään C++:lla.
-- **`tooltip`** (esimerkki [`spec/qml/tooltip.qml`](examples/pkdesktop/spec/qml/tooltip.qml)): vihje ikonin yli viipyvän hiiren kohdalle. `host.data`: `text`, `colors` (`panel_bg`, `panel_text`, `field_border`). Näkymän koko on juuriolion koko;
-  isäntä sijoittaa sen hiiren alle ruudun sisään ja piilottaa sen poistuttaessa, painettaessa ja 10 sekunnin jälkeen. Ilman QML:ää käytetään Qt:n vihjettä.
-- **`wallpaper`** (esimerkki [`spec/qml/wallpaper.qml`](examples/pkdesktop/spec/qml/wallpaper.qml)): työpöydän taustakuva. `host.data.wallpaper`: `type` (`gradient`/`image`), `mode` (`fill`/`fit`/`center`/`tile`), `from`, `to`, `glows`
-  (`x`, `y`, `radius`, `color`) ja `image` (data-URL; isäntä lukee tiedoston teeman hakukansioista). Päivittyy teeman vaihtuessa; ikkunat ja ikonit piirtyvät sen päälle. Ilman QML:ää isäntä piirtää taustan itse.
-- **`dialog`** (esimerkki [`spec/qml/dialog.qml`](examples/pkdesktop/spec/qml/dialog.qml); sama tiedosto kuin PKDesktopin omissa ikkunoissa): isännän `message_box`- ja `prompt`-komentojen ikkuna (kehyksetön, ei-modaali, keskitetty).
-  `host.data`: `title`, `text`, `kind`, `input`, `initial`, `buttons` (`id`, `label` kielipaketista), `defaultId`, `cancelId`, `colors`. Vastaus `answer {button, value}` muuttuu `message_box_result`- tai
-  `prompt_result`-tapahtumaksi; Esc on peruutus ja Enter oletuspainike. Ilman QML:ää käytetään QMessageBoxia ja QInputDialogia. Testauksessa `@dialog`; `debug_answer_box` ja `debug_answer_prompt` vastaavat myös näihin.
-- Testaus: `debug_qml*`-komennoissa `window_id` `@taskbar`, `@startmenu` tai `@rename` (avoin nimen muokkain) `@wallpaper`, `@dialog`, `@dragghost`, `@tooltip` (avoimet näkymät), `@statusbar:<säiliön id>`, `@iconpane` (työpöydän paneeli) tai `@iconpane:<säiliön id>`, `@frame` (aktiivisen ikkunan otsikkopalkki) tai `@frame:<otsikko>`, `@contextmenu` (avoin kontekstivalikko; `debug_popup` listaa sen rivit) tai `@newname` (avoin nimikysely; avataan `debug_background_menu_click`illä, kun `dialog` on tosi). Testi: `host/tests/test_taskbar.py`. Java: `HostUi.setShellQml`, `ShellUi`.
+- **`taskbar`** (example [`spec/qml/taskbar.qml`](examples/pkdesktop/spec/qml/taskbar.qml)): the host updates the
+  `host.data` values `colors` (the theme's `taskbar_*`, `accent`, `notice`), `flags` (`visible`, `start`, `windows`,
+  `clock`), `height`, `startText`, `startIcon` (data URL), `notice`, `tasks` (`[{id, title, active, urgent}]`,
+  `tasksNonce`) and `workspaces` (`{count, current, names}`, `wsNonce`). The module's data: the clock's `locale`,
+  `timeFormat`, `dateFormat` (the QML keeps the time itself). Events for the host (`host.send`): `start` (`x`: the
+  button's left edge), `task` (`id`), `taskMenu` (`id`, `x`, `y`: the right button on a window button, chapter 14),
+  `workspace` (`index`); the host carries them out itself (restoring/minimizing a window, switching workspace, the
+  menu). **Other events** (2.14; e.g. a launcher button of its own, `host.send("launch", {id: "xterm"})`) the host
+  forwards to the module that set the QML as the event
+  `{"event":"shell_qml_event","target":"taskbar","name":…,"value":…}`, so the panel's own parts (launchers, volume,
+  battery…) are entirely QML and Java. Data flows the other way in the `data` field of `set_shell_qml`.
+- **Notification area** (`tray`, `trayNonce` in the `taskbar` QML's data; chapter 13.7): the host shows the icons of
+  programs running on the desktop if the taskbar QML draws them.
+- **`startmenu`** (example [`spec/qml/startmenu.qml`](examples/pkdesktop/spec/qml/startmenu.qml)): a popup above the
+  bar. `host.data.items` is the content of the `set_start_menu` message as rows (`kind`: `item`, `separator`, `header`,
+  `submenu` + `children`; `label`, `enabled`, `ref`), `colors` from the theme; the module's `data` merges. Events:
+  `choose` (`ref`: a choice → the host closes the menu and sends `menu_action`) and `close`.
+- **`shutdown`** (example [`spec/qml/shutdown.qml`](examples/pkdesktop/spec/qml/shutdown.qml)): the modal window of
+  the shutdown confirmation (440×190). `host.data`: `colors` (`panel_bg`, `panel_text`, `accent`, `accent_hover`),
+  `title`, `question`, `yes`, `no` (from the language pack); the module's `data` merges. Event: `answer` (`{button:
+  "yes" | "no"}`); `yes` sends the `shutdown` event. Without a module QML the host shows a Qt dialog.
+- **`rename`** (example [`spec/qml/rename.qml`](examples/pkdesktop/spec/qml/rename.qml)): an object's name editor over
+  the icon's name (width at least 110 px, height 26 px). `host.data`: `colors` (`field_bg`, `field_bg_focus`,
+  `field_border`, `accent`, `text`, `desktop_text`, `error`), `text` (the current name), `maxLength` (128); the module's
+  `data` merges. Events: `commit` (`{text}`, Enter) and `cancel` (Esc); losing the focus confirms the name (the host
+  reads the field whose `objectName` is `field`). The host sends `item_rename_request` only if the name changed. Without
+  a module QML, or on a QML load error, a QLineEdit is used.
+- **`newname`** (example [`spec/qml/newname.qml`](examples/pkdesktop/spec/qml/newname.qml)): asking for a new object's
+  name when the user picks a creation item (`New …`) from a menu. A modal window (420×200). `host.data`: `colors`
+  (`panel_bg`, `panel_text`, `accent`, `accent_hover`, `field_border`), `title` ("New {type}"), `label`, `ok`,
+  `cancel` (from the language pack), `text` (initial value, empty); the module's `data` merges. Answer: `answer`
+  (`{button: "ok", value}` or `{button: "cancel"}`); the host sends `item_create_request` only when the name (trimmed)
+  is not empty. One question at a time. Without a module QML or on a load error a QInputDialog is used.
+- **`contextmenu`** (example [`spec/qml/contextmenu.qml`](examples/pkdesktop/spec/qml/contextmenu.qml)): the object's
+  menu and the menu of an empty spot on the desktop or in a container (chapter 10) as a popup at the mouse position
+  (kept inside the screen). `host.data`: `items` (rows as in `startmenu`: `kind` `item`/`separator`/`header`/`submenu` +
+  `children`, `label`, `enabled`, `ref`; in notification area menus also the optional `icon` (data URL), `shortcut`
+  (e.g. `Ctrl+Q`), `check` (`check`/`radio`) and `checked`), `colors` (`panel_bg`, `panel_text`, `accent`,
+  `field_border`); the module's `data` merges. Events: `choose` (`ref`) and `close`; the host closes the menu and carries
+  out the choice (`item_menu`, `background_menu` or `item_create_request`). One menu at a time; without a module QML or
+  on a load error a QMenu is used.
+- **`windowframe`** (example [`spec/qml/windowframe.qml`](examples/pkdesktop/spec/qml/windowframe.qml)): the title bar
+  of a window (its own top-level X window, `FrameWindow`). New windows (the modules' windows, the objects' container
+  windows and other programs' X11 windows whose rule does not forbid a frame) get their frame from the QML; windows
+  already open keep theirs. The window is a frameless window containing the title bar and the content, so window
+  management (sizes, the frame sizes `frame`, `decorated`) works as before. The whole surface of the frame (border and
+  title bar) is QML (colors from the theme); the host places the window's content inside the border and the title,
+  handles resizing from the edges and corners (the border has no QML mouse areas) and carries out the events.
+  `host.data`: `colors` (`frame_active`, `frame_active_text`, `frame_inactive`, `frame_inactive_text`, `accent`),
+  `title`, `active`, `maximized`; the module's `data` can give `titleHeight` (default 30) and `border` (default 4).
+  Events: `activate`, `move` (`dx`, `dy`), `moveEnd` (`x`, `y`: the drag ended; a drag that ended at the left or right
+  edge of the desktop area snaps the window to a half, and one that ended at the top edge maximizes it), `minimize`,
+  `maximize` (also a double click), `close`. Without a module QML or on a load error Qt's own frame is used.
+- **`iconpane`** (example [`spec/qml/iconpane.qml`](examples/pkdesktop/spec/qml/iconpane.qml)): the icon pane of the
+  desktop and of container windows. The QML draws the icons, names, the selection, the selection rectangle and the
+  drop highlight; the host computes the layout (fixed and automatic positions, wrapping, scrolling, virtualization)
+  and handles the input (clicks, Ctrl/Shift, dragging and dropping, dropping files, long press, the rectangle drag,
+  scrolling, menus, keys): the icons' widgets are a transparent input layer above the QML, so the behavior is the same
+  as with the fallback painting. The QML is transparent (the wallpaper or the pane's color comes from the host).
+  `host.data`: `items` (the visible icons ±1 row: `key`, `x`, `y` in layout coordinates, `name`, `icon` data URL; the
+  list changes only when the set, a name or an image changes, and `itemsNonce` grows), `scrollY`, `scrollbar`
+  (`visible`, `x`, `w`, `h`, `thumbY`, `thumbH`, `hover`, `pressed`: a Qt scroll bar handles the input, i.e. dragging,
+  paging and the wheel, and the QML draws the bar accordingly), `selected` (`{key: true}`), `dragActive`, `fileHover`
+  (a key or empty), `band` (`active`, `x`, `y`, `w`, `h` in the pane's coordinates), `dropState`
+  (`none`/`accept`/`deny`), `isRoot`, `onDark`, `colors` (`accent`, `drop_accept`, `drop_deny`, `desktop_text`,
+  `panel_text`), `cellW`, `cellH`, `iconSize`; the module's `data` merges. Keyboard: the arrows move the focus (Shift
+  extends the selection, up/down move to the nearest icon in that direction), Home/End select the first and the last,
+  typing selects by the start of the name (a pause over 0.8 s starts over, the same letter repeated cycles) and the
+  target is scrolled into view. The drag ghost is still drawn in the host. The QML sends no events. Without a module
+  QML or on a load error the pane draws the icons itself.
+- **`statusbar`** (example [`spec/qml/statusbar.qml`](examples/pkdesktop/spec/qml/statusbar.qml)): the status line of
+  a container window (the object's `status` text, e.g. an order's summary). `host.data`: `text`, `colors` (`panel_bg`,
+  `panel_text`, `field_border`, `accent`); the module's `data` can give `height` (default 26). The line is hidden when
+  the text is empty; without QML a QLabel is used. In tests `@statusbar:<container id>`.
+- **`dragghost`** (example [`spec/qml/dragghost.qml`](examples/pkdesktop/spec/qml/dragghost.qml)): the ghost of the
+  dragged icon above all windows. `host.data`: `icon` (data URL), `name`, `count` (the number of dragged objects; above
+  1 shows a badge), `colors`, `cellW`, `cellH`, `iconSize`. The view is transparent and does not take the mouse; the
+  host moves it. Without QML the ghost is drawn in C++.
+- **`tooltip`** (example [`spec/qml/tooltip.qml`](examples/pkdesktop/spec/qml/tooltip.qml)): a tooltip at the mouse
+  lingering over an icon. `host.data`: `text`, `colors` (`panel_bg`, `panel_text`, `field_border`). The view's size is
+  the root object's size; the host places it under the mouse inside the screen and hides it on leaving, on a press and
+  after 10 seconds. Without QML Qt's tooltip is used.
+- **`wallpaper`** (example [`spec/qml/wallpaper.qml`](examples/pkdesktop/spec/qml/wallpaper.qml)): the desktop's
+  wallpaper. `host.data.wallpaper`: `type` (`gradient`/`image`), `mode` (`fill`/`fit`/`center`/`tile`), `from`, `to`,
+  `glows` (`x`, `y`, `radius`, `color`) and `image` (data URL; the host reads the file from the theme's search
+  directories). It updates when the theme changes; windows and icons are drawn on top of it. Without QML the host draws
+  the background itself.
+- **`dialog`** (example [`spec/qml/dialog.qml`](examples/pkdesktop/spec/qml/dialog.qml); the same file as in
+  PKDesktop's own windows): the window of the host's `message_box` and `prompt` commands (frameless, non-modal,
+  centered). `host.data`: `title`, `text`, `kind`, `input`, `initial`, `buttons` (`id`, `label` from the language pack),
+  `defaultId`, `cancelId`, `colors`. The answer `answer {button, value}` becomes a `message_box_result` or a
+  `prompt_result` event; Esc is cancel and Enter the default button. Without QML a QMessageBox and a QInputDialog are
+  used. In tests `@dialog`; `debug_answer_box` and `debug_answer_prompt` answer these too.
+- Testing: in the `debug_qml*` commands `window_id` is `@taskbar`, `@startmenu` or `@rename` (an open name editor),
+  `@wallpaper`, `@dialog`, `@dragghost`, `@tooltip` (open views), `@statusbar:<container id>`, `@iconpane` (the
+  desktop's pane) or `@iconpane:<container id>`, `@frame` (the active window's title bar) or `@frame:<title>`,
+  `@contextmenu` (an open context menu; `debug_popup` lists its rows) or `@newname` (an open name question; opened with
+  `debug_background_menu_click` when `dialog` is true). Test: `host/tests/test_taskbar.py`. Java: `HostUi.setShellQml`,
+  `ShellUi`.
 
-**Virheet:** QML:n lataus- ja ajonaikaiset virheet (varoitukset mukaan lukien) lähetetään sille moduulille, jonka QML on voimassa, tapahtumana `shell_qml_error` (`target`, `message`), enintään 20 kertaa kohdetta kohden. Isäntä toimii silti varavaihtoehdolla, joten ilman tätä tapahtumaa virhe jäisi huomaamatta. Java: `HostUi.onShellQmlError`. Testi: `host/tests/test_shellqml.py`.
+**Errors:** QML load and run-time errors (warnings included) are sent to the module whose QML is in effect as the
+event `shell_qml_error` (`target`, `message`), at most 20 times per target. The host still works with the fallback, so
+without this event the error would go unnoticed. Java: `HostUi.onShellQmlError`. Test: `host/tests/test_shellqml.py`.
 
-### 13.7 Ilmoitusalue (system tray)
+### 13.7 Notification area (system tray)
 
-Isäntä toteuttaa ilmoitusalueen kahdella tavalla; kuvakkeet piirtää tehtäväpalkin QML ([`spec/qml/taskbar.qml`](examples/pkdesktop/spec/qml/taskbar.qml)), isäntä hoitaa vain väylät:
+The host implements the notification area in two ways; the icons are drawn by the taskbar QML
+([`spec/qml/taskbar.qml`](examples/pkdesktop/spec/qml/taskbar.qml)), and the host only handles the buses:
 
-- **StatusNotifierItem (D-Bus, istuntobussi)** – nykyaikaiset ohjelmat. Isäntä on `org.kde.StatusNotifierWatcher` ja -host, jos kukaan muu ei ole (muuten asiakas: se liittyy olemassa olevan watcherin isännäksi ja
-  näyttää sen kuvakkeet). Jokaisen kuvakkeen `Id`, `Title`, `Status`, `IconName`/`IconPixmap` (+ `IconThemePath`), `AttentionIconName`, `ToolTip`, `Menu` ja `ItemIsMenu` luetaan, ja
-  muutossignaalit (`NewIcon`, `NewTitle`, `NewStatus`, `NewToolTip`, …) päivittävät ne; `Passive` piilottaa kuvakkeen, `NeedsAttention` korostaa sen; vihje on `ToolTip`in otsikko ja teksti (HTML-merkinnät poistetaan) ja `OverlayIconName`/`OverlayIconPixmap` piirretään kuvakkeen oikeaan alakulmaan. Kuvake katoaa, kun ohjelma poistuu väylältä.
-  Vasen painike kutsuu `Activate(x, y)`, keskipainike `SecondaryActivate`, pyörä ja vaakapyörä `Scroll` (`vertical`/`horizontal`) ja oikea painike valikon: `com.canonical.dbusmenu`-valikko (`GetLayout`, `AboutToShow`, `Event … "clicked"`)
-  näytetään isännän kontekstivalikkona (`contextmenu`-QML, luku 13.6; kuvakkeet `icon-data`/`icon-name`, pikanäppäimet `shortcut`, valinta- ja radiomerkit `toggle-type`/`toggle-state`; `LayoutUpdated` hakee avoimen valikon uudelleen), muuten kutsutaan ohjelman `ContextMenu(x, y)`. Kohteen `ItemIsMenu` avaa valikon myös vasemmalla painikkeella.
-- **XEmbed (`_NET_SYSTEM_TRAY_S0`)** – vanhat ohjelmat (Wine, GTK2, Qt4). Vaatii X11-ikkunanhallinnan. Isäntä ottaa valinnan (jos toinen tray-hallinta ei ole jo olemassa), lähettää `MANAGER`-ilmoituksen,
-  ottaa `_NET_SYSTEM_TRAY_OPCODE`-telakointipyynnöt vastaan, upottaa kuvakkeen 24×24-kokoisena natiiviin widgettiin tehtäväpalkin päälle (`XEMBED_EMBEDDED_NOTIFY`, `_XEMBED_INFO`) ja poistaa sen katoamisen myötä.
+- **StatusNotifierItem (D-Bus, session bus)** – modern programs. The host is `org.kde.StatusNotifierWatcher` and the
+  host if nobody else is (otherwise a client: it joins the existing watcher as a host and shows its icons). Each icon's
+  `Id`, `Title`, `Status`, `IconName`/`IconPixmap` (+ `IconThemePath`), `AttentionIconName`, `ToolTip`, `Menu` and
+  `ItemIsMenu` are read, and the change signals (`NewIcon`, `NewTitle`, `NewStatus`, `NewToolTip`, …) update them;
+  `Passive` hides the icon, `NeedsAttention` highlights it; the tooltip is the `ToolTip`'s title and text (HTML markup
+  removed), and `OverlayIconName`/`OverlayIconPixmap` is drawn in the icon's bottom right corner. The icon goes away
+  when the program leaves the bus. The left button calls `Activate(x, y)`, the middle button `SecondaryActivate`, the
+  wheel and the horizontal wheel `Scroll` (`vertical`/`horizontal`) and the right button the menu: a
+  `com.canonical.dbusmenu` menu (`GetLayout`, `AboutToShow`, `Event … "clicked"`) is shown as the host's context menu
+  (`contextmenu` QML, chapter 13.6; icons `icon-data`/`icon-name`, shortcuts `shortcut`, check and radio marks
+  `toggle-type`/`toggle-state`; `LayoutUpdated` fetches an open menu again), otherwise the program's `ContextMenu(x, y)`
+  is called. An item's `ItemIsMenu` opens the menu with the left button too.
+- **XEmbed (`_NET_SYSTEM_TRAY_S0`)** – old programs (Wine, GTK2, Qt4). Needs X11 window management. The host takes the
+  selection (if another tray manager does not already exist), sends the `MANAGER` announcement, accepts
+  `_NET_SYSTEM_TRAY_OPCODE` dock requests, embeds the icon at 24×24 in a native widget above the taskbar
+  (`XEMBED_EMBEDDED_NOTIFY`, `_XEMBED_INFO`) and removes it when it goes away.
 
-`taskbar`-QML:n `host.data.tray` on lista `{id, appId, category, title, tip, icon (data-URL), status, hasMenu}`, järjestettynä luokan mukaan (`ApplicationStatus`, `Communications`, `SystemServices`, `Hardware`, muut; ryhmän sisällä rekisteröintijärjestys); XEmbed-kuvakkeilla lisäksi `embed: true` (ei kuvaa: paikka). QML lähettää tapahtumat
-`tray {id, button: "left"|"right"|"middle"|"scroll"|"hscroll", x, y, delta}` (x, y = kuvakkeen vasen alakulma palkin koordinaateissa) ja XEmbed-paikan `trayGeometry {id, x, y, w, h}`.
-Moduuli voi piilottaa kuvakkeita ja asettaa järjestyksen `taskbar`-datalla: `trayHidden` (lista `appId`-tunnuksia) ja `trayOrder` (`appId`-lista, jonka kuvakkeet tulevat ensin; loput perään). Näppäimistö: kuvakkeet ovat Tab-järjestyksessä, Enter/Väli aktivoi, Menu tai Shift+F10 avaa valikon ja ←/→ siirtää kohdistuksen kuvakkeiden välillä.
-Ilman moduulin `taskbar`-QML:ää kuvakkeet näkyvät widget-varapalkissa painikkeina (vasen, keski ja oikea painike sekä pyörä toimivat samoin); XEmbed-kuvakkeet vaativat QML-palkin. **ARGB-kuvakkeet:** jos X-palvelimessa on Composite- ja Damage-laajennukset, isäntä ilmoittaa 32-bittisen visuaalin (`_NET_SYSTEM_TRAY_VISUAL`) ja piirtää alfakanavalliset kuvakkeet
-(ikkuna ohjataan manuaalisesti, sisältö haetaan Damage-tapahtumista ja piirretään palkin taustaa vasten); muuten kuvakkeet ovat tavallisia 24-bittisiä.
+The `taskbar` QML's `host.data.tray` is a list of `{id, appId, category, title, tip, icon (data URL), status,
+hasMenu}`, ordered by category (`ApplicationStatus`, `Communications`, `SystemServices`, `Hardware`, others; within a
+group in registration order); XEmbed icons also have `embed: true` (no image: a slot). The QML sends the events
+`tray {id, button: "left"|"right"|"middle"|"scroll"|"hscroll", x, y, delta}` (x, y = the icon's bottom left corner in
+the bar's coordinates) and the XEmbed slot's `trayGeometry {id, x, y, w, h}`. A module can hide icons and set the order
+with the `taskbar` data: `trayHidden` (a list of `appId`s) and `trayOrder` (a list of `appId`s whose icons come first;
+the rest after them). Keyboard: the icons are in the Tab order, Enter/Space activates, Menu or Shift+F10 opens the menu
+and ←/→ move the focus between icons. Without a module `taskbar` QML the icons show in the widget fallback bar as
+buttons (the left, middle and right buttons and the wheel work the same); XEmbed icons need the QML bar. **ARGB icons:**
+if the X server has the Composite and Damage extensions, the host announces a 32-bit visual
+(`_NET_SYSTEM_TRAY_VISUAL`) and draws icons with an alpha channel (the window is redirected manually, the content is
+fetched from Damage events and drawn against the bar's background); otherwise the icons are ordinary 24-bit ones.
 
-Valinnat: `--no-tray` tai ympäristömuuttuja `QONDUIT_TRAY=0` ottaa koko ilmoitusalueen pois (testit käyttävät sitä oletuksena, jottei isäntä liity käyttäjän istuntoon). Testaus: `debug_tray` palauttaa
-`{running, mode: "watcher" | "client", items}`, `debug_tray_click` (`id`, `button`, `delta`) kulkee saman reitin kuin palkin painike; kuvakkeen QML-kohteet ovat `tray:<id>` ja `tray:x<xid>` (`click`, `rightClick`, `middleClick`). Testit: `host/tests/test_tray.py` (oma dbus-daemon,
-python3-gi-simulaatiot) ja `host/tests/test_xembed.py` (Xephyr, python3-xcffib).
+Options: `--no-tray` or the environment variable `QONDUIT_TRAY=0` turns the whole notification area off (the tests use
+it by default, so the host does not join the user's session). Testing: `debug_tray` returns `{running, mode: "watcher"
+| "client", items}`, `debug_tray_click` (`id`, `button`, `delta`) takes the same route as the bar's button; an icon's QML
+items are `tray:<id>` and `tray:x<xid>` (`click`, `rightClick`, `middleClick`). Tests: `host/tests/test_tray.py` (its
+own dbus-daemon, python3-gi simulations) and `host/tests/test_xembed.py` (Xephyr, python3-xcffib).
 
-## 14. Ikkunan valikko ja ikkunakäskyt (versio 2.13, laajennus 2.14)
+## 14. Window menu and window commands (version 2.13, extended in 2.14)
 
-Oikea hiiren painike tehtäväpalkin ikkunapainikkeessa **tai ikkunan otsikkopalkissa** (2.14) avaa valikon, jossa on ikkunaa koskevia käskyjä (sulje, pakota sulkeminen, pienennä, suurenna, siirrä, pidä päällimmäisenä…). Noudattaen periaatetta ”isäntä on tyhmä” **valikon sisällön päättää moduuli**: isäntä
-ilmoittaa klikkauksesta, näyttää moduulin lähettämän valikon ja suorittaa moduulin antamat käskyt. Ilman tilaajaa isäntä näyttää oman vähimmäisvalikon (*Pienennä*/*Palauta*, *Suurenna*, *Sulje*; tekstit kielipaketin avaimista
-`window.minimize`, `window.restore`, `window.maximize`, `window.above` ja `window.close`; *Pidä päällimmäisenä* on valintamerkillinen), joten oikea painike toimii myös yksinään.
+The right mouse button on a taskbar window button **or on a window's title bar** (2.14) opens a menu with commands for
+the window (close, force close, minimize, maximize, move, always on top…). Following the principle "the host is dumb",
+**the module decides the menu's contents**: the host reports the click, shows the menu the module sends and carries out
+the commands the module gives. Without a subscriber the host shows a minimum menu of its own (*Minimize*/*Restore*,
+*Maximize*, *Close*; texts from the language pack keys `window.minimize`, `window.restore`, `window.maximize`,
+`window.above` and `window.close`; *Always on top* has a check mark), so the right button also works on its own.
 
-Ikkunaa tunnistaa `task_id`: pysyvä kokonaisluku, jonka isäntä antaa ikkunalle sen luontihetkellä (ei tehtäväpalkin rivin järjestysnumero). Se koskee sekä moduulien omia ikkunoita että muiden ohjelmien (X11) ikkunoita.
+A window is identified by `task_id`: a stable integer the host gives the window when it is created (not the row number
+in the taskbar). It applies both to the modules' own windows and to other programs' (X11) windows.
 
-| Viesti | Suunta | Kentät |
+| Message | Direction | Fields |
 |---|---|---|
-| `task_menu_subscribe` / `task_menu_unsubscribe` (`action`) | moduuli → isäntä | ei kenttiä. Tilaaja saa `task_menu_request`-tapahtumat; jos tilaajia on useita, uusin saa pyynnön. Tilaus päättyy yhteyden katketessa |
-| `task_menu_request` (`event`) | isäntä → tilaaja | `task_id`, `title`, `minimized`, `maximized`, `active`, `above` (2.14), `owner` (`module` tai `x11`), `x`, `y` (valikon paikka, kuoren globaalit koordinaatit), X11-ikkunalle lisäksi `xid`, `workspace` (-1 = kaikki) ja `sticky` (2.14; `workspace` = -1) |
-| `popup_menu` (`action`) | moduuli → isäntä | `menu` (`"task"`), `ref` (`task_id`), `items` (luvun 10.1 muoto; alivalikot sallittu), `x`?, `y`? (puuttuessaan viimeisen pyynnön paikka) |
-| `menu_action` (`event`) | isäntä → moduuli | `menu` (`"task"`), `ref` (`task_id`), `id` (valittu kohta). Vain kohdat, joilla on `id`, lähettävät tapahtuman |
-| `task_command` (`action`) | moduuli → isäntä | `task_id`, `command`, lisäksi komennon kentät: `workspace`, `on`, `dx`, `dy`, `dw`, `dh` |
+| `task_menu_subscribe` / `task_menu_unsubscribe` (`action`) | module → host | no fields. The subscriber gets `task_menu_request` events; if there are several subscribers, the newest gets the request. The subscription ends when the connection drops |
+| `task_menu_request` (`event`) | host → subscriber | `task_id`, `title`, `minimized`, `maximized`, `active`, `above` (2.14), `owner` (`module` or `x11`), `x`, `y` (the menu's position, the shell's global coordinates), for an X11 window also `xid`, `workspace` (-1 = all) and `sticky` (2.14; `workspace` = -1) |
+| `popup_menu` (`action`) | module → host | `menu` (`"task"`), `ref` (`task_id`), `items` (the format of chapter 10.1; submenus allowed), `x`?, `y`? (when missing, the position of the last request) |
+| `menu_action` (`event`) | host → module | `menu` (`"task"`), `ref` (`task_id`), `id` (the chosen item). Only items with an `id` send the event |
+| `task_command` (`action`) | module → host | `task_id`, `command`, plus the command's fields: `workspace`, `on`, `dx`, `dy`, `dw`, `dh` |
 
-**Käskyt** (`command`): `activate` (palauttaa pienennetyn ja aktivoi), `close` (kuten otsikkopalkin sulku), `minimize`, `restore` (palauttaa pienennetyn tai purkaa suurennuksen), `maximize` (täyttää näytön työalueen, jolla ikkuna on),
-`snap_left` ja `snap_right` (näytön vasen tai oikea puolikas; purkaa suurennuksen ja palauttaa pienennetyn) sekä `to_workspace` (`workspace`: 0 alkaen tai -1 = kaikki; vain muiden ohjelmien ikkunoille, luku 12.6).
-Versiossa 2.14 lisättiin:
+**Commands** (`command`): `activate` (restores a minimized window and activates it), `close` (like the title bar's
+close), `minimize`, `restore` (restores a minimized window or undoes maximizing), `maximize` (fills the work area of
+the monitor the window is on), `snap_left` and `snap_right` (the left or right half of the monitor; undoes maximizing
+and restores a minimized window) and `to_workspace` (`workspace`: from 0 or -1 = all; only for other programs'
+windows, chapter 12.6). Version 2.14 added:
 
-| `command` | Kentät | Vaikutus |
+| `command` | Fields | Effect |
 |---|---|---|
-| `above` | `on`? | **Pidä päällimmäisenä**: ikkuna pysyy tavallisten ikkunoiden päällä (tehtäväpalkki on silti sen päällä), myös toista ikkunaa aktivoitaessa. `on` puuttuessaan vaihtaa tilaa. Ohjelman ikkunalle isäntä päivittää `_NET_WM_STATE_ABOVE`:n ja ohjelma voi pyytää samaa itse (`_NET_WM_STATE`-viesti tai alkutila); wm-kuvauksessa kenttä `above` ja tapahtuma `wm_window_above` (`xid`, `above`) |
-| `sticky` | `on`? | **Kaikissa työtiloissa** (`workspace` -1) tai vain nykyisessä; `on` puuttuessaan vaihtaa tilaa. Vain muiden ohjelmien ikkunoille |
-| `kill` | – | **Pakota sulkeminen**: `XKillClient` katkaisee ohjelman X-yhteyden, ja jos ohjelman prosessi (`_NET_WM_PID`) on 1,5 s kuluttua yhä olemassa, se lopetetaan SIGKILL:lla. Prosessiin ei kosketa, ellei `WM_CLIENT_MACHINE` ole tämä kone eikä tunniste ole järkevä (ei Qonduit itse tai sen vanhempi). Vain muiden ohjelmien ikkunoille; ohjelma ei saa tallentaa mitään, joten valikon pitää erottaa tämä *Sulje*-kohdasta |
-| `move_by` | `dx`, `dy` | Siirtää ikkunaa. Otsikkopalkki jää aina tavoitettavaan paikkaan (ikkunaa ei voi viedä kokonaan työpöydältä pois). Suurennetulle tai pienennetylle ikkunalle `bad_command` |
-| `resize_by` | `dw`, `dh` | Muuttaa kokoa; kehyksen vähimmäiskoko (140×80) ja ohjelman `WM_NORMAL_HINTS` rajaavat tuloksen. Suurennetulle tai pienennetylle ikkunalle `bad_command` |
+| `above` | `on`? | **Always on top**: the window stays above ordinary windows (the taskbar is still above it), also when another window is activated. Without `on` it toggles. For a program's window the host updates `_NET_WM_STATE_ABOVE`, and the program can ask for the same itself (a `_NET_WM_STATE` message or the initial state); the field `above` in the wm description and the event `wm_window_above` (`xid`, `above`) |
+| `sticky` | `on`? | **On all workspaces** (`workspace` -1) or only on the current one; without `on` it toggles. Only for other programs' windows |
+| `kill` | – | **Force close**: `XKillClient` cuts the program's X connection, and if the program's process (`_NET_WM_PID`) still exists after 1.5 s, it is ended with SIGKILL. The process is not touched unless `WM_CLIENT_MACHINE` is this machine and the identifier is sensible (not Qonduit itself or its parent). Only for other programs' windows; the program gets no chance to save anything, so the menu must keep this apart from *Close* |
+| `move_by` | `dx`, `dy` | Moves the window. The title bar always stays reachable (a window cannot be moved completely off the desktop). For a maximized or minimized window `bad_command` |
+| `resize_by` | `dw`, `dh` | Resizes; the frame's minimum size (140×80) and the program's `WM_NORMAL_HINTS` limit the result. For a maximized or minimized window `bad_command` |
 
-Siirto ja koonmuutos käskyinä (eikä isäntään rakennettuna ”siirtotilana”) tekevät myös näppäimistöllä siirtämisestä moduulin asian: moduuli varaa nuolinäppäimet väliaikaisesti pikanäppäimiksi (`wm_set_keys`, luku 12.6) ja antaa `move_by`-käskyjä.
+Moving and resizing as commands (and not as a "move mode" built into the host) also make moving with the keyboard the
+module's business: the module temporarily reserves the arrow keys as shortcuts (`wm_set_keys`, chapter 12.5) and
+gives `move_by` commands.
 
-**Virheet** (`error`): `not_found` (tuntematon tai jo suljettu `task_id`), `bad_command` (tuntematon käsky; `to_workspace`, `sticky` tai `kill` moduulin omalle ikkunalle; virheellinen työtila; `move_by`/`resize_by` suurennetulle ikkunalle), `bad_menu` (virheellinen tai tyhjä valikko, kuten luku 10.1),
-`bad_request` (puuttuva `task_id` tai `ref`, muu `menu` kuin `"task"`).
+**Errors** (`error`): `not_found` (unknown or already closed `task_id`), `bad_command` (unknown command;
+`to_workspace`, `sticky` or `kill` for a module's own window; invalid workspace; `move_by`/`resize_by` for a maximized
+window), `bad_menu` (invalid or empty menu, as in chapter 10.1), `bad_request` (missing `task_id` or `ref`, a `menu`
+other than `"task"`).
 
-**Kulku:**
+**Flow:**
 
-1. QML-palkin ikkunapainike (`taskbar.qml`, luku 13.6) lähettää isännälle tapahtuman `taskMenu` ja ikkunakehyksen otsikkopalkki (`windowframe.qml`) tapahtuman `menu`; varapalkissa sama tulee painikkeen kontekstivalikkopyynnöstä.
-2. Isäntä lähettää tilaajalle `task_menu_request`in (tai näyttää vähimmäisvalikon, jos tilaajaa ei ole).
-3. Moduuli vastaa `popup_menu`lla; isäntä piirtää valikon `contextmenu`-QML:llä (luku 13.6; ilman sitä QMenulla).
-4. Valinnasta isäntä lähettää `menu_action`in, ja moduuli antaa `task_command`in.
+1. A window button in the QML bar (`taskbar.qml`, chapter 13.6) sends the host the event `taskMenu`, and the title bar
+   of the window frame (`windowframe.qml`) the event `menu`; in the fallback bar the same comes from the button's
+   context menu request.
+2. The host sends the subscriber a `task_menu_request` (or shows the minimum menu if there is no subscriber).
+3. The module answers with `popup_menu`; the host draws the menu with the `contextmenu` QML (chapter 13.6; without it
+   with QMenu).
+4. On a choice the host sends `menu_action`, and the module gives a `task_command`.
 
-Isäntä ei vastaa `popup_menu`un, jos valikko ei avaudu (esim. toinen ponnahdusvalikko avattiin välissä); moduulin ei pidä jäädä odottamaan sitä.
-Testaus: `debug_task_menu` (`row`: tehtäväpalkin rivi 0 alkaen) kulkee saman reitin kuin oikea painike (virhe `not_found`, jos riviä ei ole); QML-palkissa painikkeen kohde `task:<rivi>` (`rightClick`). Otsikkopalkissa kohde `titlebar-menu` (`rightClick`, `window_id` `@frame` tai `@frame:<otsikko>`). Testit: `host/tests/test_taskmenu.py` ja `test_taskmenu_x11.py` (Xephyr).
+The host does not answer `popup_menu` if the menu does not open (e.g. another popup menu was opened in between); the
+module should not wait for it. Testing: `debug_task_menu` (`row`: the taskbar row from 0) takes the same route as the
+right button (error `not_found` if there is no such row); in the QML bar the button's item is `task:<row>`
+(`rightClick`). In the title bar the item is `titlebar-menu` (`rightClick`, `window_id` `@frame` or `@frame:<title>`).
+Tests: `host/tests/test_taskmenu.py` and `test_taskmenu_x11.py` (Xephyr).

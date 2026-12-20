@@ -1,7 +1,7 @@
 #pragma once
-// WindowManagerin yhteiset sisäiset määritykset (ei julkista rajapintaa): include-rivit, atomivakiot, xcb-apufunktiot ja Composite/Damage-laajennusten ajonaikaiset funktiot.
-// WindowManager on jaettu tiedostoihin: WindowManager.cpp (ydin: tapahtumat ja ikkunoiden hallinta), WindowManagerHints.cpp (kokovihjeet, koko ruutu, telakat, huomiopyynnöt),
-// WindowManagerApi.cpp (komennot, säännöt ja kuvaukset), WindowManagerWorkspaces.cpp, WindowManagerKeys.cpp ja WindowManagerTray.cpp (XEmbed, ARGB-kuvakkeet).
+// WindowManager's shared internal definitions (no public interface): include lines, atom constants, xcb helper functions and the run-time functions of the Composite/Damage extensions.
+// WindowManager is split into files: WindowManager.cpp (the core: events and managing windows), WindowManagerHints.cpp (size hints, full screen, docks, attention requests),
+// WindowManagerApi.cpp (commands, rules and descriptions), WindowManagerWorkspaces.cpp, WindowManagerKeys.cpp and WindowManagerTray.cpp (XEmbed, ARGB icons).
 #include "WindowManager.h"
 
 #include "Shell.h"
@@ -28,7 +28,7 @@
 #include <unistd.h>
 
 namespace wmext {
-struct XcbCookie { unsigned int sequence; };   // sama ABI kuin xcb:n evästeet (yksi unsigned int)
+struct XcbCookie { unsigned int sequence; };   // the same ABI as xcb's cookies (one unsigned int)
 struct DamageNotifyEvent {   // xcb_damage_notify_event_t
     uint8_t response_type, level;
     uint16_t sequence;
@@ -53,7 +53,7 @@ struct XExt {
 };
 }  // namespace wmext
 
-// Yksi jaettu esiintymä kaikille käännösyksiköille (ei nimetöntä nimiavaruutta: setupComposite ja tapahtumien käsittely ovat eri tiedostoissa)
+// One shared instance for all translation units (no anonymous namespace: setupComposite and the event handling are in different files)
 inline wmext::XExt g_ext;
 using wmext::XcbCookie;
 using wmext::DamageNotifyEvent;

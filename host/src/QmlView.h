@@ -11,41 +11,41 @@
 class ManagedWindow;
 class QmlBridge;
 
-/// QML-komponentti (protokolla luku 13): moduulin lähettämä QML-teksti ajetaan rajatussa moottorissa (sallitut importit, ei
-/// verkkoa eikä tiedostoja, ei dynaamista koodin lataamista). Moduuli ja QML keskustelevat vain `host`-oliolla: `host.data`
-/// (moduulin asettamat arvot, sitova) ja `host.send(nimi, arvo)` (tapahtuma moduulille).
+/// A QML component (protocol chapter 13): the QML text sent by the module runs in a restricted engine (allowed imports, no
+/// network or files, no dynamic code loading). The module and the QML talk only through the `host` object: `host.data`
+/// (values set by the module, bindable) and `host.send(name, value)` (an event for the module).
 class QmlView : public QQuickWidget {
     Q_OBJECT
 public:
     QmlView(ManagedWindow* window, const QString& id, const QVariantMap& initialData);
 
 signals:
-    /// QML:n `host.send(nimi, arvo)` myös isännän omalle koodille (esim. sammutusvahvistus), ikkunaan sidotun tapahtuman lisäksi.
+    /// The QML's `host.send(name, value)` also for the host's own code (e.g. the shutdown confirmation), in addition to the event bound to the window.
     void qmlEvent(const QString& name, const QJsonValue& value);
-    /// QML:n ajonaikainen virhe tai varoitus (enintään 20 kertaa näkymää kohden).
+    /// A QML run-time error or warning (at most 20 times per view).
     void runtimeError(const QString& message);
 
 public:
-    /// Lataa (tai korvaa) QML-lähdekoodin. Virheessä aiempi sisältö jää ennalleen ja `error` kertoo syyn.
+    /// Loads (or replaces) the QML source. On an error the earlier content stays and `error` tells the reason.
     bool load(const QString& source, QString* error);
 
-    /// Moduulin asetukset: `data` (yhdistää), `data.<avain>` (yksi arvo; null poistaa) ja `source` (korvaa QML:n).
+    /// The module's settings: `data` (merges), `data.<key>` (one value; null removes) and `source` (replaces the QML).
     bool setProperty(const QString& property, const QJsonValue& value, QString* error);
 
-    /// Isännän oma koodi päivittää `host.data`-arvoja (kuten moduulin `data`-asetus); null poistaa avaimen.
+    /// The host's own code updates `host.data` values (like the module's `data` setting); null removes a key.
     void mergeData(const QVariantMap& values);
 
-    /// Taustaväri, joka näkyy ennen QML:n omaa sisältöä (oletus ikkunan väri).
+    /// The background color shown before the QML's own content (default the window's color).
     void setBackground(const QColor& color) { setClearColor(color); }
 
-    /// Näppäimen välitys QML:lle `host`-olion `keyPressed(key, text, modifiers)`-signaalina (ponnahdusikkunat, joille Qt ei anna näppäinkohdistusta ikkunanhallintana toimiessa).
+    /// Passes a key to the QML as the `host` object's `keyPressed(key, text, modifiers)` signal (popups that Qt gives no key focus when acting as the window manager).
     void injectKey(int key, const QString& text, int modifiers);
 
-    /// Testaus: juuriolion (object tyhjä) tai objectName-nimisen kohteen ominaisuus; null = kohdetta ei löydy.
+    /// Testing: a property of the root object (object empty) or of the item named by objectName; null = the item is not found.
     QObject* findObject(const QString& objectName) const;
     QVariant rootProperty(const QString& name) const;
 
-    /// Tarkistaa QML-tekstin staattisesti (koko, importit, kielletyt tunnisteet); palauttaa virheen tai tyhjän.
+    /// Checks the QML text statically (size, imports, forbidden identifiers); returns the error or empty.
     static QString validate(const QString& source);
 
 private:

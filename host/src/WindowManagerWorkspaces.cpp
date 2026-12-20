@@ -1,6 +1,6 @@
 #include "WindowManagerInternal.h"
 
-// --- työtilat (protokolla 12.7) -----------------------------------------------------------------
+// --- workspaces (protocol 12.7) -----------------------------------------------------------------
 
 QJsonObject WindowManager::workspaceEvent() const {
     QJsonArray names;
@@ -21,7 +21,7 @@ void WindowManager::publishWorkspaces() {
     xcb_flush(conn_);
 }
 
-// Näyttää ikkunan vain, jos se kuuluu nykyiseen työtilaan (tai kaikkiin); pienennetty ikkuna pysyy pienennettynä
+// Shows the window only if it belongs to the current workspace (or all); a minimized window stays minimized
 void WindowManager::applyWorkspace(Managed& m) {
     if (!m.sub) return;
     const bool shouldShow = m.workspace < 0 || m.workspace == wsCurrent_;
@@ -46,7 +46,7 @@ bool WindowManager::setWorkspaces(int count, const QStringList& names, QString* 
     }
     for (const QString& n : names) {
         if (n.size() > 32) {
-            if (error) *error = "nimi liian pitkä (enintään 32 merkkiä)";
+            if (error) *error = "name too long (at most 32 characters)";
             return false;
         }
     }
@@ -70,7 +70,7 @@ bool WindowManager::switchWorkspace(int index) {
     for (Managed& m : managed_) applyWorkspace(m);
     publishWorkspaces();
     emit wmEvent(workspaceEvent());
-    // Aktivoi työtilan edellinen aktiivinen ikkuna, muuten päällimmäinen
+    // Activates the workspace's previously active window, otherwise the topmost
     xcb_window_t target = 0;
     auto usable = [&](xcb_window_t w) {
         const Managed* m = find(w);
@@ -100,11 +100,11 @@ int WindowManager::workspaceOf(quint32 xid) const {
 bool WindowManager::moveToWorkspace(quint32 xid, int workspace, QString* error) {
     Managed* m = find(xid);
     if (!m) {
-        if (error) *error = "ikkunaa ei löydy";
+        if (error) *error = "window not found";
         return false;
     }
     if (workspace < -1 || workspace >= wsCount_) {
-        if (error) *error = QString("workspace: -1 (kaikki) tai 0–%1").arg(wsCount_ - 1);
+        if (error) *error = QString("workspace: -1 (all) or 0–%1").arg(wsCount_ - 1);
         return false;
     }
     m->workspace = workspace;

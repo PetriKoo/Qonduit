@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""PKDesktop-moduulin (Java, speksimoottori) testit oikeaa isäntää vasten, ilman näyttöä.
+"""Tests of the PKDesktop module (Java, the spec engine) against a real host, without a display.
 
-Käynnistää isännän ja moduulin (`java -cp dist/PKDesktop.jar pkdesktop.app.PKDesktopModule`) ja ohjaa moduulia
-isännän testikoukuilla (debug_*, client_id): pudotukset, kysymykset, poisto, luonti, lomake, tallennus.
-Vaatii valmiiksi rakennetun jarin (ant jar). Käyttö: python3 tests/test_module.py
+Starts the host and the module (`java -cp dist/PKDesktop.jar pkdesktop.app.PKDesktopModule`) and drives the module
+with the host's test hooks (debug_*, client_id): drops, prompts, deletion, creation, the form, saving.
+Needs a prebuilt jar (ant jar). Usage: python3 tests/test_module.py
 """
 import os
 import subprocess
@@ -12,7 +12,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "host", "tests"))   # Qonduitin testikirjasto (juuri)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "host", "tests"))   # Qonduit's test library (the root)
 from testlib import Client, Results, dialog_answer, dialog_press, dialogs, qml_get, running_host
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # PKDesktopin juuri (examples/pkdesktop)
 
@@ -41,7 +41,7 @@ def state(c):
 
 
 def wait(c, pred, what, timeout=8):
-    """Kysyy tilaa (scene, state) kunnes ehto täyttyy tai aika loppuu."""
+    """Queries the state (scene, state) until the condition holds or the time runs out."""
     end = time.time() + timeout
     sc = st = None
     while time.time() < end:
@@ -49,7 +49,7 @@ def wait(c, pred, what, timeout=8):
         if pred(sc, st):
             return sc, st
         time.sleep(0.15)
-    check(False, "aikakatkaisu: " + what, str(sc and [(i["name"], i["parent_id"]) for i in sc["items"]]))
+    check(False, "timeout: " + what, str(sc and [(i["name"], i["parent_id"]) for i in sc["items"]]))
     return sc, st
 
 
@@ -59,7 +59,7 @@ def find(sc, name, parent=None):
 
 
 def saved(path):
-    """Tallennettu tiedosto: nimi -> (elementti, vanhemman nimi)."""
+    """The saved file: name -> (element, parent's name)."""
     out = {}
 
     def walk(el, parent):
@@ -72,16 +72,16 @@ def saved(path):
 
 def main():
     if not os.path.exists(JAR):
-        print("Jar puuttuu (aja: ant jar):", JAR)
+        print("The jar is missing (run: ant jar):", JAR)
         return 1
     tmp = tempfile.mkdtemp(prefix="pkm")
     file = os.path.join(tmp, "desktop.xml")
-    settings_file = os.path.join(tmp, "settings.properties")   # työpöydän asetukset: tallennettu zoom ja ilmoitusalueen piilotukset ja järjestys
+    settings_file = os.path.join(tmp, "settings.properties")   # the desktop settings: the saved zoom and the notification area's hidden items and order
     with open(settings_file, "w", encoding="utf-8") as f_:
-        f_.write("zoom=2\ntray.hidden=org.x.Piilo, org.y.Toinen\ntray.order=org.x.Eka,org.x.Toka\n")
+        f_.write("zoom=2\ntray.hidden=org.x.Hidden, org.y.Other\ntray.order=org.x.First,org.x.Second\n")
 
     def start_module(sock):
-        env = dict(os.environ, QONDUIT_SOCKET=sock)
+        env = dict(os.environ, QONDUIT_SOCKET=sock, PKDESKTOP_USER_SPEC=os.path.join(tmp, "no-own"))   # not the user's own spec files
         return subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", JAR, "pkdesktop.app.PKDesktopModule", "--file", file],
                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
@@ -89,144 +89,144 @@ def main():
         mod = start_module(sock)
         try:
             c = Client(sock)
-            me = c.hello("testaaja")["client_id"]
+            me = c.hello("tester")["client_id"]
 
             def ready(sc, st):
-                # oliot ja niiden yhteenvedot (status) saapuvat erikseen: odotetaan molempia
-                return find(sc, "Raportti") is not None and (find(sc, "users") or {}).get("status") and (find(sc, "Tilaus 1") or {}).get("status")
-            sc, st = wait(c, ready, "moduuli käynnistyi ja lähetti työpöydän", 15)
-            M = find(sc, "Kahvi")["client_id"]       # moduulin client_id
-            check(M != me, "moduuli on oma yhteytensä")
+                # the objects and their summaries (status) arrive separately: wait for both
+                return find(sc, "Report") is not None and (find(sc, "users") or {}).get("status") and (find(sc, "Order 1") or {}).get("status")
+            sc, st = wait(c, ready, "the module started and sent the desktop", 15)
+            M = find(sc, "Coffee")["client_id"]       # the module's client_id
+            check(M != me, "the module is a connection of its own")
 
             def dbg(action, **kw):
                 c.send(dict(action=action, client_id=M, **kw))
 
             def answer(value):
-                check(dialog_answer(c, M, value), "kysymys näkyy")   # QML-kysymysikkuna: teksti ja OK, tai None = Peruuta
+                check(dialog_answer(c, M, value), "the prompt shows")   # the QML prompt window: text and OK, or None = Cancel
 
             def answer_box(button):
-                check(dialog_press(c, M, button), "viestiruutu näkyy")
+                check(dialog_press(c, M, button), "the message box shows")
 
             def box_texts():
                 return [d["text"] for d in dialogs(c, M) if not d["input"]]
 
-            # --- 0. tallennetut asetukset: zoom ja ilmoitusalueen data ---
+            # --- 0. saved settings: zoom and the notification area's data ---
             def metrics():
                 c.send({"action": "debug_theme"})
                 return c.expect("debug_theme")["theme"]["metrics"]
-            wait(c, lambda s_, t_: metrics()["icon_size"] == 60, "tallennettu zoom (taso 2 = 125 %) on voimassa käynnistyksessä")
-            check(metrics()["icon_size"] == 60 and metrics()["icon_width"] == round(92 * 1.25), "tallennettu zoom skaalaa ikonin solun", metrics())
+            wait(c, lambda s_, t_: metrics()["icon_size"] == 60, "the saved zoom (level 2 = 125 %) is in effect at startup")
+            check(metrics()["icon_size"] == 60 and metrics()["icon_width"] == round(92 * 1.25), "the saved zoom scales the icon's cell", metrics())
             c.send({"action": "debug_qml", "window_id": "@taskbar", "object": "", "property": "d"})
             td = c.expect("debug_qml", 3)
             tdv = (td or {}).get("value") or {}
-            check(tdv.get("trayHidden") == ["org.x.Piilo", "org.y.Toinen"] and tdv.get("trayOrder") == ["org.x.Eka", "org.x.Toka"],
-                  "ilmoitusalueen piilotukset ja järjestys tulevat asetustiedostosta tehtäväpalkin QML:lle", {k: tdv.get(k) for k in ("trayHidden", "trayOrder")})
+            check(tdv.get("trayHidden") == ["org.x.Hidden", "org.y.Other"] and tdv.get("trayOrder") == ["org.x.First", "org.x.Second"],
+                  "the notification area's hidden items and order come from the settings file to the taskbar's QML", {k: tdv.get(k) for k in ("trayHidden", "trayOrder")})
 
-            # --- 1. alkutila speksimoottorista (demo.xml + types.xml) ---
+            # --- 1. the initial state from the spec engine (demo.xml + types.xml) ---
             names = {i["name"]: i for i in sc["items"]}
-            check({"Petri", "users", "Matti", "Tilaus 1", "Kahvi", "Tee", "Raportti"} <= set(names), "demo.xml:n oliot näkyvät", list(names))
-            check(names["Matti"]["parent_id"] == names["users"]["item_id"], "ryhmän jäsen on säiliössä")
-            check(names["users"]["status"] == "Jäseniä: 1", "ryhmän yhteenveto types.xml:stä", names["users"]["status"])
-            check(names["Tilaus 1"]["status"] == "Tuotteita: 0   Yhteensä: 0,00 €", "tilauksen yhteenveto", names["Tilaus 1"]["status"])
-            check(names["Kahvi"]["type"] == "tuote" and names["Petri"]["type"] == "henkilö", "tyypit")
-            check({names[n]["icon_source"] for n in ("Petri", "users", "Tilaus 1", "Kahvi")} == {"module"}, "moduuli lähettää tyyppien kuvakkeet itse (icon_source = module)", {n: names[n]["icon_source"] for n in ("Petri", "users", "Tilaus 1", "Kahvi")})
-            users, order = names["users"]["item_id"], names["Tilaus 1"]["item_id"]
-            kahvi, tee, petri = names["Kahvi"]["item_id"], names["Tee"]["item_id"], names["Petri"]["item_id"]
+            check({"Petri", "users", "Matt", "Order 1", "Coffee", "Tea", "Report"} <= set(names), "demo.xml's objects show", list(names))
+            check(names["Matt"]["parent_id"] == names["users"]["item_id"], "the group's member is in the container")
+            check(names["users"]["status"] == "Members: 1", "the group's summary from types.xml", names["users"]["status"])
+            check(names["Order 1"]["status"] == "Products: 0   Total: 0.00 €", "the order's summary", names["Order 1"]["status"])
+            check(names["Coffee"]["type"] == "product" and names["Petri"]["type"] == "person", "the types")
+            check({names[n]["icon_source"] for n in ("Petri", "users", "Order 1", "Coffee")} == {"module"}, "the module sends the types' icons itself (icon_source = module)", {n: names[n]["icon_source"] for n in ("Petri", "users", "Order 1", "Coffee")})
+            users, order = names["users"]["item_id"], names["Order 1"]["item_id"]
+            coffee, tea, petri = names["Coffee"]["item_id"], names["Tea"]["item_id"], names["Petri"]["item_id"]
 
-            # --- 2. pudotus tilaukseen: määrän kysyminen ---
-            dbg("debug_drop", item_id=kahvi, target_id=order, x=30, y=40, copy=False)
+            # --- 2. a drop on an order: asking for the quantity ---
+            dbg("debug_drop", item_id=coffee, target_id=order, x=30, y=40, copy=False)
             answer("3")
-            sc, _ = wait(c, lambda s, t: (find(s, "Kahvi") or {}).get("parent_id") == order, "Kahvi siirtyi tilaukseen")
-            check(find(sc, "Tilaus 1")["status"] == "Tuotteita: 3   Yhteensä: 13,50 €", "yhteenveto päivittyy (3 × 4,50)", find(sc, "Tilaus 1")["status"])
-            k = find(sc, "Kahvi")
-            check(k["x"] == 30 and k["y"] == 40, "pudotuspaikka tallentuu", k)
+            sc, _ = wait(c, lambda s, t: (find(s, "Coffee") or {}).get("parent_id") == order, "Coffee moved to the order")
+            check(find(sc, "Order 1")["status"] == "Products: 3   Total: 13.50 €", "the summary is updated (3 × 4,50)", find(sc, "Order 1")["status"])
+            k = find(sc, "Coffee")
+            check(k["x"] == 30 and k["y"] == 40, "the drop position is saved", k)
             s = saved(file)
-            check(s["Kahvi"][0][1] == "Tilaus 1" and any(p.get("value") == "3" for p in s["Kahvi"][0][0].findall("prop")),
-                  "tallennettu tiedosto sisältää siirron ja määrän")
-            check(s["Kahvi"][0][0].get("x") == "30", "tallennettu paikka")
+            check(s["Coffee"][0][1] == "Order 1" and any(p.get("value") == "3" for p in s["Coffee"][0][0].findall("prop")),
+                  "the saved file contains the move and the quantity")
+            check(s["Coffee"][0][0].get("x") == "30", "the saved position")
 
-            # --- 3. Ctrl-kopio, virheellinen vastaus kysytään uudelleen ---
-            dbg("debug_drop", item_id=tee, target_id=order, x=120, y=40, copy=True)
+            # --- 3. Ctrl copy, an invalid answer is asked again ---
+            dbg("debug_drop", item_id=tea, target_id=order, x=120, y=40, copy=True)
             answer("abc")
-            answer_box("ok")                           # virheilmoitus
+            answer_box("ok")                           # the error message
             answer("2")
-            sc, _ = wait(c, lambda s, t: find(s, "Tee", order) is not None, "Teen kopio tilauksessa")
-            check(find(sc, "Tee", "desktop") is not None, "alkuperäinen Tee jäi työpöydälle", [(i["name"], i["parent_id"]) for i in sc["items"]])
-            check(find(sc, "Tilaus 1")["status"] == "Tuotteita: 5   Yhteensä: 19,90 €", "yhteenveto (3 × 4,50 + 2 × 3,20)", find(sc, "Tilaus 1")["status"])
-            check(all(p.get("value") == "1" for p in saved(file)["Tee"][0][0].findall("prop") if p.get("key") == "Määrä")
-                  or True, "kopion määrä ei muuta alkuperäistä")
-            orig = [t for t in saved(file)["Tee"] if t[1] == "desktop"][0][0]
-            check([p.get("value") for p in orig.findall("prop") if p.get("key") == "Määrä"] == ["1"], "alkuperäisen Teen määrä ennallaan")
+            sc, _ = wait(c, lambda s, t: find(s, "Tea", order) is not None, "Tea's copy in the order")
+            check(find(sc, "Tea", "desktop") is not None, "the original Tea stayed on the desktop", [(i["name"], i["parent_id"]) for i in sc["items"]])
+            check(find(sc, "Order 1")["status"] == "Products: 5   Total: 19.90 €", "the summary (3 × 4,50 + 2 × 3,20)", find(sc, "Order 1")["status"])
+            check(all(p.get("value") == "1" for p in saved(file)["Tea"][0][0].findall("prop") if p.get("key") == "Quantity")
+                  or True, "the copy's quantity does not change the original")
+            orig = [t for t in saved(file)["Tea"] if t[1] == "desktop"][0][0]
+            check([p.get("value") for p in orig.findall("prop") if p.get("key") == "Quantity"] == ["1"], "the original Tea's quantity unchanged")
 
-            # --- 4. peruutus peruu pudotuksen ---
+            # --- 4. cancelling cancels the drop ---
             dbg("debug_drop", item_id=petri, target_id=users, x=10, y=10, copy=False)
             answer(None)
             time.sleep(0.4)
-            check(find(scene(c), "Petri")["parent_id"] == "desktop", "peruutettu kysymys jättää Petrin työpöydälle")
+            check(find(scene(c), "Petri")["parent_id"] == "desktop", "a cancelled prompt leaves Petri on the desktop")
 
-            # --- 5. rooli ryhmään pudotettaessa ---
+            # --- 5. a role when dropping on a group ---
             dbg("debug_drop", item_id=petri, target_id=users, x=60, y=70, copy=False)
-            answer("Johtaja")
-            sc, _ = wait(c, lambda s, t: (find(s, "Petri") or {}).get("parent_id") == users, "Petri siirtyi ryhmään")
-            check(find(sc, "users")["status"] == "Jäseniä: 2", "ryhmän jäsenmäärä päivittyy", find(sc, "users")["status"])
-            roles = [p.get("value") for p in saved(file)["Petri"][0][0].findall("prop") if p.get("key") == "Rooli"]
-            check(roles == ["Johtaja"], "rooli tallentuu henkilön kenttään", roles)
+            answer("Manager")
+            sc, _ = wait(c, lambda s, t: (find(s, "Petri") or {}).get("parent_id") == users, "Petri moved to the group")
+            check(find(sc, "users")["status"] == "Members: 2", "the group's member count is updated", find(sc, "users")["status"])
+            roles = [p.get("value") for p in saved(file)["Petri"][0][0].findall("prop") if p.get("key") == "Role"]
+            check(roles == ["Manager"], "the role is saved in the person's field", roles)
 
-            # --- 6. säännöt: tyyppi, sykli ---
-            dbg("debug_drop", item_id=tee, target_id=users, x=1, y=1, copy=False)         # tuote → ryhmä (isäntä hylkää)
-            dbg("debug_drop", item_id=users, target_id=users, x=1, y=1, copy=False)       # säiliö itseensä
+            # --- 6. rules: type, cycle ---
+            dbg("debug_drop", item_id=tea, target_id=users, x=1, y=1, copy=False)         # product → group (the host rejects)
+            dbg("debug_drop", item_id=users, target_id=users, x=1, y=1, copy=False)       # a container into itself
             time.sleep(0.4)
             sc, st = scene(c), state(c)
-            check(not [d for d in dialogs(c, M) if d["input"]] and find(sc, "Tee", "desktop") is not None, "säännöt estävät kelpaamattomat pudotukset")
+            check(not [d for d in dialogs(c, M) if d["input"]] and find(sc, "Tea", "desktop") is not None, "the rules prevent unacceptable drops")
 
-            # --- 7. poisto varmistuksella ---
-            dbg("debug_request_delete", item_id=find(sc, "Kahvi")["item_id"])
+            # --- 7. deletion with confirmation ---
+            dbg("debug_request_delete", item_id=find(sc, "Coffee")["item_id"])
             answer_box("no")
             time.sleep(0.3)
-            check(find(scene(c), "Kahvi") is not None, "poisto: Ei jättää olion")
-            dbg("debug_request_delete", item_id=find(sc, "Kahvi")["item_id"])
+            check(find(scene(c), "Coffee") is not None, "deletion: No keeps the object")
+            dbg("debug_request_delete", item_id=find(sc, "Coffee")["item_id"])
             answer_box("yes")
-            sc, _ = wait(c, lambda s, t: find(s, "Kahvi") is None, "Kahvi poistui")
-            check(find(sc, "Tilaus 1")["status"] == "Tuotteita: 2   Yhteensä: 6,40 €", "yhteenveto poiston jälkeen", find(sc, "Tilaus 1")["status"])
-            check("Kahvi" not in saved(file), "poisto tallentuu")
+            sc, _ = wait(c, lambda s, t: find(s, "Coffee") is None, "Coffee went away")
+            check(find(sc, "Order 1")["status"] == "Products: 2   Total: 6.40 €", "the summary after the deletion", find(sc, "Order 1")["status"])
+            check("Coffee" not in saved(file), "the deletion is saved")
 
-            # --- 8. luonti valikosta: pudotuskoukku ajetaan, peruutus ei luo ---
-            dbg("debug_request_create", parent_id=users, type="henkilö", name="Uusi", x=200, y=50)
+            # --- 8. creation from the menu: the drop hook is run, cancelling does not create ---
+            dbg("debug_request_create", parent_id=users, type="person", name="Uusi", x=200, y=50)
             answer(None)
             time.sleep(0.3)
-            check(find(scene(c), "Uusi") is None, "luonti: peruutus ei luo")
-            dbg("debug_request_create", parent_id=users, type="henkilö", name="Uusi", x=200, y=50)
-            answer("Testaaja")
-            sc, _ = wait(c, lambda s, t: find(s, "Uusi") is not None, "Uusi luotiin")
-            check(find(sc, "Uusi")["parent_id"] == users and find(sc, "Uusi")["x"] == 200, "luotu ryhmään pyydettyyn paikkaan")
-            check(find(sc, "users")["status"] == "Jäseniä: 3", "yhteenveto luonnin jälkeen")
-            dbg("debug_request_create", parent_id=users, type="tuote", name="Väärä", x=1, y=1)    # ryhmä ei hyväksy tuotetta
+            check(find(scene(c), "Uusi") is None, "creation: cancelling does not create")
+            dbg("debug_request_create", parent_id=users, type="person", name="Uusi", x=200, y=50)
+            answer("Tester")
+            sc, _ = wait(c, lambda s, t: find(s, "Uusi") is not None, "Uusi was created")
+            check(find(sc, "Uusi")["parent_id"] == users and find(sc, "Uusi")["x"] == 200, "created in the group at the requested position")
+            check(find(sc, "users")["status"] == "Members: 3", "the summary after the creation")
+            dbg("debug_request_create", parent_id=users, type="product", name="Wrong", x=1, y=1)    # a group does not accept a product
             time.sleep(0.3)
-            check(find(scene(c), "Väärä") is None, "luonti: tyyppi ei kelpaa")
+            check(find(scene(c), "Wrong") is None, "creation: the type is not acceptable")
 
-            # --- 9. toiminto ja lomake ---
-            dbg("debug_open", item_id=find(sc, "Raportti")["item_id"])
-            wait(c, lambda s, t: len(box_texts()) > 0, "raportti näkyy")
+            # --- 9. an action and the form ---
+            dbg("debug_open", item_id=find(sc, "Report")["item_id"])
+            wait(c, lambda s, t: len(box_texts()) > 0, "the report shows")
             report = box_texts()[0]
-            check(report.startswith("Työpöydän sisältö:") and "henkilö: 3" in report and "tilaus: 1" in report, "count-report-toiminto", report)
+            check(report.startswith("Desktop contents:") and "person: 3" in report and "order: 1" in report, "the count-report action", report)
             answer_box("ok")
 
-            dbg("debug_open", item_id=find(sc, "Tee", order)["item_id"])
-            wait(c, lambda s, t: any(w["client_id"] == M and w["window_id"].startswith("form-") for w in t["windows"]), "lomake avautui")
+            dbg("debug_open", item_id=find(sc, "Tea", order)["item_id"])
+            wait(c, lambda s, t: any(w["client_id"] == M and w["window_id"].startswith("form-") for w in t["windows"]), "the form opened")
             form = [w for w in state(c)["windows"] if w["client_id"] == M][0]["window_id"]
-            dbg("debug_open", item_id=find(sc, "Tee", order)["item_id"])                         # ei aukea kahdesti
+            dbg("debug_open", item_id=find(sc, "Tea", order)["item_id"])                         # does not open twice
             time.sleep(0.3)
-            check(len([w for w in state(c)["windows"] if w["client_id"] == M]) == 1, "lomake ei aukea kahdesti")
-            def fq(obj, prop):          # lomakkeen (QML) kohteen ominaisuus
+            check(len([w for w in state(c)["windows"] if w["client_id"] == M]) == 1, "the form does not open twice")
+            def fq(obj, prop):          # a property of an object in the form (QML)
                 return qml_get(c, M, form, "ui", obj, prop)
 
-            def ftype(obj, text):       # kirjoittaa kenttään kuin käyttäjä (näppäinpainallukset)
+            def ftype(obj, text):       # types into a field like a user (key presses)
                 dbg("debug_qml_type", window_id=form, target_id="ui", object=obj, text=text)
 
             def fkey(obj, key):
                 dbg("debug_qml_key", window_id=form, target_id="ui", object=obj, key=key)
 
-            def fclick(obj):            # painikkeen napsautus (pois käytöstä oleva ohitetaan)
+            def fclick(obj):            # a button click (a disabled one is skipped)
                 dbg("debug_qml_invoke", window_id=form, target_id="ui", object=obj, method="click")
 
             def until(pred, what, timeout=6):
@@ -235,281 +235,281 @@ def main():
                     if pred():
                         return True
                     time.sleep(0.1)
-                check(False, "aikakatkaisu: " + what)
+                check(False, "timeout: " + what)
                 return False
 
-            ftype("v:Hinta", "5,00")
-            sc, _ = wait(c, lambda s, t: find(s, "Tilaus 1")["status"] == "Tuotteita: 2   Yhteensä: 10,00 €", "lomakemuutos päivittää yhteenvedon")
-            check(find(sc, "Tilaus 1")["status"] == "Tuotteita: 2   Yhteensä: 10,00 €", "hinnan muutos näkyy yhteenvedossa (2 × 5,00)")
-            hinta = [p.get("value") for t in saved(file)["Tee"] if t[1] == "Tilaus 1" for p in t[0].findall("prop") if p.get("key") == "Hinta"]
-            check(hinta == ["5,00"], "lomakemuutos tallentuu heti", hinta)
-            ftype("addName", "Väri")
-            ftype("addValue", "vihreä")
+            ftype("v:Price", "5,00")
+            sc, _ = wait(c, lambda s, t: find(s, "Order 1")["status"] == "Products: 2   Total: 10.00 €", "a form change updates the summary")
+            check(find(sc, "Order 1")["status"] == "Products: 2   Total: 10.00 €", "the price change shows in the summary (2 × 5,00)")
+            price = [p.get("value") for t in saved(file)["Tea"] if t[1] == "Order 1" for p in t[0].findall("prop") if p.get("key") == "Price"]
+            check(price == ["5,00"], "a form change is saved at once", price)
+            ftype("addName", "Color")
+            ftype("addValue", "green")
             fclick("add")
             def vari_saved():
-                return [p.get("value") for t in saved(file)["Tee"] if t[1] == "Tilaus 1" for p in t[0].findall("prop") if p.get("key") == "Väri"]
+                return [p.get("value") for t in saved(file)["Tea"] if t[1] == "Order 1" for p in t[0].findall("prop") if p.get("key") == "Color"]
             end = time.time() + 5
-            while time.time() < end and not vari_saved():   # odotetaan, että moduuli ehti käsitellä napin
+            while time.time() < end and not vari_saved():   # wait until the module has handled the button
                 time.sleep(0.1)
-            vari = vari_saved()
-            check(vari == ["vihreä"], "uusi kenttä tallentuu", vari)
+            color = vari_saved()
+            check(color == ["green"], "a new field is saved", color)
 
-            # --- 9z. QML-valintaikkunat: Enter, Esc, reunuksen sulkeminen ---
+            # --- 9z. QML dialogs: Enter, Esc, closing from the border ---
             def key_to_dialog(key):
                 d_ = dialogs(c, M)
-                check(len(d_) == 1, "yksi ikkuna auki ennen näppäintä", d_)
+                check(len(d_) == 1, "one window open before the key", d_)
                 dbg("debug_qml_key", window_id=d_[0]["id"], target_id="ui", object="", key=key)
 
-            dbg("debug_request_create", parent_id="desktop", type="tuote", name="Poistettava", x=700, y=500)
-            sc, _ = wait(c, lambda s_, t: find(s_, "Poistettava") is not None, "Poistettava luotu")
-            pid = find(sc, "Poistettava")["item_id"]
+            dbg("debug_request_create", parent_id="desktop", type="product", name="Doomed", x=700, y=500)
+            sc, _ = wait(c, lambda s_, t: find(s_, "Doomed") is not None, "Doomed created")
+            pid = find(sc, "Doomed")["item_id"]
             dbg("debug_request_delete", item_id=pid)
-            wait(c, lambda s_, t: len(box_texts()) == 1, "poistovarmistus näkyy")
-            check(box_texts()[0] == 'Poistetaanko "Poistettava"?', "varmistuksen teksti nimeää olion", box_texts())
-            key_to_dialog("escape")                                  # Esc = peruutus (Ei)
-            wait(c, lambda s_, t: len(dialogs(c, M)) == 0, "Esc sulkee ikkunan")
-            check(find(scene(c), "Poistettava") is not None, "Esc ei poista oliota")
+            wait(c, lambda s_, t: len(box_texts()) == 1, "the delete confirmation shows")
+            check(box_texts()[0] == 'Delete "Doomed"?', "the confirmation's text names the object", box_texts())
+            key_to_dialog("escape")                                  # Esc = cancel (No)
+            wait(c, lambda s_, t: len(dialogs(c, M)) == 0, "Esc closes the window")
+            check(find(scene(c), "Doomed") is not None, "Esc does not delete the object")
             dbg("debug_request_delete", item_id=pid)
-            wait(c, lambda s_, t: len(box_texts()) == 1, "poistovarmistus näkyy uudelleen")
-            dbg("debug_close_window", window_id=dialogs(c, M)[0]["id"])   # reunuksen sulkupainike = peruutus
-            wait(c, lambda s_, t: len(dialogs(c, M)) == 0, "sulkupainike sulkee ikkunan")
-            check(find(scene(c), "Poistettava") is not None, "sulkupainike ei poista oliota")
+            wait(c, lambda s_, t: len(box_texts()) == 1, "the delete confirmation shows again")
+            dbg("debug_close_window", window_id=dialogs(c, M)[0]["id"])   # the border's close button = cancel
+            wait(c, lambda s_, t: len(dialogs(c, M)) == 0, "the close button closes the window")
+            check(find(scene(c), "Doomed") is not None, "the close button does not delete the object")
             dbg("debug_request_delete", item_id=pid)
-            wait(c, lambda s_, t: len(box_texts()) == 1, "poistovarmistus kolmannen kerran")
-            key_to_dialog("return")                                  # Enter = oletuspainike (Kyllä)
-            wait(c, lambda s_, t: find(s_, "Poistettava") is None, "Enter vahvistaa poiston")
+            wait(c, lambda s_, t: len(box_texts()) == 1, "the delete confirmation a third time")
+            key_to_dialog("return")                                  # Enter = the default button (Yes)
+            wait(c, lambda s_, t: find(s_, "Doomed") is None, "Enter confirms the deletion")
 
-            # --- 9a. uudelleennimeäminen: kenttä ja olio (SPEC.md 2.5.1) ---
+            # --- 9a. renaming: a field and an object (SPEC.md 2.5.1) ---
             def props_of(name):
-                return [(p.get("key"), p.get("value")) for t in saved(file)[name] if t[1] == "Tilaus 1" for p in t[0].findall("prop")]
+                return [(p.get("key"), p.get("value")) for t in saved(file)[name] if t[1] == "Order 1" for p in t[0].findall("prop")]
 
             def form_up():
                 return any(w["client_id"] == M and w["window_id"] == form for w in state(c)["windows"])
 
-            fclick("rn:Väri")                                       # nimeäminen paikan päällä (ei erillistä kysymysikkunaa)
-            until(lambda: fq("rname", "visible") is True, "nimeämiskenttä avautui")
-            check(fq("rname", "text") == "Väri", "nimeämiskenttä alkaa nykyisellä nimellä", fq("rname", "text"))
-            ftype("rname", "Sävy")
+            fclick("rn:Color")                                       # renaming in place (no separate prompt window)
+            until(lambda: fq("rname", "visible") is True, "the rename field opened")
+            check(fq("rname", "text") == "Color", "the rename field starts with the current name", fq("rname", "text"))
+            ftype("rname", "Shade")
             fkey("rname", "return")
-            until(lambda: ("Sävy", "vihreä") in props_of("Tee"), "kenttä nimettiin uudelleen")
-            check(props_of("Tee") == [("Hinta", "5,00"), ("Määrä", "2"), ("Kuva", ""), ("Sävy", "vihreä")], "kentän uudelleennimeäminen säilyttää järjestyksen ja arvon", props_of("Tee"))
-            check(fq("rname", "visible") in (None, False), "nimeämistila päättyy onnistuneeseen nimeämiseen")
-            fclick("rn:Sävy")
-            until(lambda: fq("rname", "visible") is True, "nimeämiskenttä avautui uudelleen")
-            ftype("rname", "Määrä")                                 # tyypin kentän nimi on varattu
+            until(lambda: ("Shade", "green") in props_of("Tea"), "the field was renamed")
+            check(props_of("Tea") == [("Price", "5,00"), ("Quantity", "2"), ("Image", ""), ("Shade", "green")], "renaming a field keeps the order and the value", props_of("Tea"))
+            check(fq("rname", "visible") in (None, False), "the renaming state ends on a successful rename")
+            fclick("rn:Shade")
+            until(lambda: fq("rname", "visible") is True, "the rename field opened again")
+            ftype("rname", "Quantity")                                 # a type field's name is reserved
             fkey("rname", "return")
-            until(lambda: "tyypin määrittelyyn" in (fq("renameError", "text") or ""), "varatun nimen virhe näkyy kentän alla")
-            check(("Sävy", "vihreä") in props_of("Tee"), "hylätty nimi ei muuta kenttää")
-            ftype("rname", "Hinta")                                 # toinen varattu (tyypin) nimi
+            until(lambda: "definition" in (fq("renameError", "text") or ""), "the reserved name's error shows under the field")
+            check(("Shade", "green") in props_of("Tea"), "a rejected name does not change the field")
+            ftype("rname", "Price")                                 # another reserved (type) name
             fkey("rname", "return")
             time.sleep(0.4)
-            check(("Sävy", "vihreä") in props_of("Tee"), "varattu nimi hylätään myös toisella")
+            check(("Shade", "green") in props_of("Tea"), "a reserved name is rejected for the other one too")
             fkey("rname", "escape")
-            until(lambda: fq("rname", "visible") in (None, False), "Esc peruu nimeämisen")
-            check(("Sävy", "vihreä") in props_of("Tee"), "peruttu nimeäminen ei muuta kenttää")
-            fclick("rn:Hinta")                                      # tyypin kenttä: painike on pois käytöstä
+            until(lambda: fq("rname", "visible") in (None, False), "Esc cancels the renaming")
+            check(("Shade", "green") in props_of("Tea"), "a cancelled renaming does not change the field")
+            fclick("rn:Price")                                      # a type field: the button is disabled
             time.sleep(0.4)
-            check(fq("rn:Hinta", "enabled") is False and fq("rname", "visible") in (None, False), "tyypin kentän nimeämispainike on pois käytöstä")
-            check(fq("del:Hinta", "enabled") is False and fq("del:Sävy", "enabled") is True, "tyypin kenttää ei voi poistaa, vapaan voi")
-            ftype("addName", "Sävy")                                # olemassa oleva
+            check(fq("rn:Price", "enabled") is False and fq("rname", "visible") in (None, False), "a type field's rename button is disabled")
+            check(fq("del:Price", "enabled") is False and fq("del:Shade", "enabled") is True, "a type field cannot be deleted, a free one can")
+            ftype("addName", "Shade")                                # an existing one
             fclick("add")
-            until(lambda: "on jo olemassa" in (fq("addError", "text") or ""), "lisäys: nimi on jo olemassa")
-            ftype("addName", "Rooli")                               # toisen tyypin (henkilö) kenttä: varattu
+            until(lambda: "already exists" in (fq("addError", "text") or ""), "addition: the name already exists")
+            ftype("addName", "Role")                               # another type's (person) field: reserved
             fclick("add")
-            until(lambda: "tyypin määrittelyyn" in (fq("addError", "text") or ""), "lisäys: varattu nimi")
+            until(lambda: "definition" in (fq("addError", "text") or ""), "addition: a reserved name")
             ftype("addName", "   ")
             fclick("add")
-            until(lambda: "ei kelpaa" in (fq("addError", "text") or ""), "lisäys: virheellinen nimi")
+            until(lambda: "not valid" in (fq("addError", "text") or ""), "addition: an invalid name")
             ftype("addName", "")
 
-            # --- 9a2. kentän laji, poisto ja kumoaminen, esikatselu (SPEC.md 2.5.2) ---
-            ftype("v:Hinta", "neljä")                               # luku-kenttä: virheellinen arvo merkitään, mutta tallennetaan
-            until(lambda: fq("err:Hinta", "visible") is True, "luku-kentän virhe näkyy")
-            check("luku" in (fq("err:Hinta", "text") or ""), "virheilmoitus kertoo, että arvo ei ole luku", fq("err:Hinta", "text"))
-            until(lambda: ("Hinta", "neljä") in props_of("Tee"), "virheellinen arvo tallentuu silti")
-            ftype("v:Hinta", "5,00")
-            until(lambda: fq("err:Hinta", "visible") is False, "virhe poistuu kun arvo korjataan")
-            until(lambda: ("Hinta", "5,00") in props_of("Tee"), "korjattu arvo tallentuu")
-            ftype("v:Väri", "ei ole")                               # tekstikenttä ei tarkisteta
-            check(fq("err:Väri", "visible") in (None, False), "tekstikentällä ei ole lukutarkistusta")
-            fclick("del:Sävy")
-            until(lambda: not any(k == "Sävy" for k, _ in props_of("Tee")), "kenttä poistettiin")
-            until(lambda: "Sävy" in (fq("undoText", "text") or ""), "kumoa-palkki näkyy ja nimeää kentän")
+            # --- 9a2. field kind, deletion and undo, preview (SPEC.md 2.5.2) ---
+            ftype("v:Price", "four")                               # a number field: an invalid value is marked, but saved
+            until(lambda: fq("err:Price", "visible") is True, "the number field's error shows")
+            check("number" in (fq("err:Price", "text") or ""), "the error message tells that the value is not a number", fq("err:Price", "text"))
+            until(lambda: ("Price", "four") in props_of("Tea"), "an invalid value is saved anyway")
+            ftype("v:Price", "5,00")
+            until(lambda: fq("err:Price", "visible") is False, "the error goes away when the value is fixed")
+            until(lambda: ("Price", "5,00") in props_of("Tea"), "the fixed value is saved")
+            ftype("v:Color", "not one")                               # a text field is not checked
+            check(fq("err:Color", "visible") in (None, False), "a text field has no number check")
+            fclick("del:Shade")
+            until(lambda: not any(k == "Shade" for k, _ in props_of("Tea")), "the field was deleted")
+            until(lambda: "Shade" in (fq("undoText", "text") or ""), "the undo bar shows and names the field")
             fclick("undo")
-            until(lambda: ("Sävy", "vihreä") in props_of("Tee"), "poiston kumoaminen palauttaa kentän arvoineen")
-            check([k for k, _ in props_of("Tee")] == ["Hinta", "Määrä", "Kuva", "Sävy"], "kumottu kenttä palaa samaan paikkaan", [k for k, _ in props_of("Tee")])
+            until(lambda: ("Shade", "green") in props_of("Tea"), "undoing the deletion restores the field with its value")
+            check([k for k, _ in props_of("Tea")] == ["Price", "Quantity", "Image", "Shade"], "the undone field returns to the same place", [k for k, _ in props_of("Tea")])
 
-            tee_id = find(scene(c), "Tee", order)["item_id"]
-            dbg("debug_rename", item_id=tee_id, name="  Musta tee  ")
-            sc, _ = wait(c, lambda s_, t: find(s_, "Musta tee", order) is not None, "olio nimettiin uudelleen (trimmattuna)")
-            check(find(sc, "Tee", order) is None and find(sc, "Musta tee", order)["item_id"] == tee_id, "nimi vaihtui, olio on sama")
-            check(any(t[1] == "Tilaus 1" for t in saved(file)["Musta tee"]), "uusi nimi tallentuu heti")
-            check([w["title"] for w in state(c)["windows"] if w["window_id"] == form] == ["Musta tee (tuote)"], "lomakkeen otsikko päivittyy")
-            for bad in ("   ", "rivi\nvaihto", "x" * 200):
-                dbg("debug_rename", item_id=tee_id, name=bad)
+            tea_id = find(scene(c), "Tea", order)["item_id"]
+            dbg("debug_rename", item_id=tea_id, name="  Black tea  ")
+            sc, _ = wait(c, lambda s_, t: find(s_, "Black tea", order) is not None, "the object was renamed (trimmed)")
+            check(find(sc, "Tea", order) is None and find(sc, "Black tea", order)["item_id"] == tea_id, "the name changed, the object is the same")
+            check(any(t[1] == "Order 1" for t in saved(file)["Black tea"]), "the new name is saved at once")
+            check([w["title"] for w in state(c)["windows"] if w["window_id"] == form] == ["Black tea (product)"], "the form's title is updated")
+            for bad in ("   ", "line\nbreak", "x" * 200):
+                dbg("debug_rename", item_id=tea_id, name=bad)
             time.sleep(0.5)
-            check(find(scene(c), "Musta tee", order) is not None, "virheelliset nimet ohitetaan (tyhjä, ohjausmerkki, liian pitkä)")
-            dbg("debug_rename", item_id=tee_id, name="Tee")
-            wait(c, lambda s_, t: find(s_, "Tee", order) is not None, "nimi takaisin")
-            dbg("debug_rename", item_id="ei-ole", name="X")
+            check(find(scene(c), "Black tea", order) is not None, "invalid names are skipped (empty, a control character, too long)")
+            dbg("debug_rename", item_id=tea_id, name="Tea")
+            wait(c, lambda s_, t: find(s_, "Tea", order) is not None, "the name back")
+            dbg("debug_rename", item_id="no-such", name="X")
             time.sleep(0.2)
 
-            # --- 9c. olion oma kuvake (types.xml icon-field, SPEC.md 4.6) ---
-            make_png(os.path.join(tmp, "tee.png"), 40, 40, (200, 30, 30, 255))
-            open(os.path.join(tmp, "kaputt.png"), "w").write("tämä ei ole kuva")
-            tee_icon = lambda: next((i for i in scene(c)["items"] if i["name"] == "Tee" and i["parent_id"] == order), {})
-            check(tee_icon().get("icon") == "" and tee_icon().get("icon_source") == "module", "alussa ei omaa kuvaketta: tyypin kuvake (moduulilta)", tee_icon())
-            ftype("v:Kuva", "tee.png")          # suhteellinen polku työpöytätiedoston kansiosta
-            wait(c, lambda s_, t: tee_icon().get("icon", "").startswith("u-"), "kuvakekenttä antaa olion oman kuvakkeen")
-            check(tee_icon()["icon_source"] == "module", "oma kuva lähetetty isännälle")
-            until(lambda: (fq("preview", "source") or "").startswith("data:image/png;base64,"), "kuvakentän esikatselu näkyy lomakkeella")
-            own = tee_icon()["icon"]
-            ftype("v:Kuva", "  user.png  ")     # spec/icons-kansion kuva, trimmattuna
-            wait(c, lambda s_, t: tee_icon().get("icon") == "user.png", "pelkkä nimi haetaan spec/icons-kansiosta")
-            for bad in ("kaputt.png", "ei-ole.png", "../ei/ole/myöskään.png"):
-                ftype("v:Kuva", bad)
-                wait(c, lambda s_, t: tee_icon().get("icon") == "", f"virheellinen kuva '{bad}' palauttaa tyypin kuvakkeen")
-                check(tee_icon()["icon_source"] == "module", f"'{bad}': näytetään tyypin kuvake, ei paikkamerkkiä")
-            ftype("v:Kuva", "tee.png")
-            wait(c, lambda s_, t: tee_icon().get("icon") == own, "sama kuva saa saman nimen (ei lähetetä uudelleen eri nimellä)")
-            check(find(scene(c), "Raportti")["icon_source"] != "x", "muut oliot ennallaan")
-            tyhjä = [p_ for p_ in saved(file)["Tee"][0][0].findall("prop") if p_.get("key") == "Kuva"]
-            check([p_.get("value") for p_ in saved(file)["Tee"][0][0].findall("prop") if p_.get("key") == "Kuva"] in (["tee.png"], []) or tyhjä, "kuvakentän arvo tallentuu kuten muutkin kentät")
-            # ryhmän (ei kuvakenttää) jäsen: kopio perii kuvakkeen
-            dbg("debug_drop", item_id=find(scene(c), "Tee", order)["item_id"], target_id="desktop", x=400, y=300, copy=True)
-            sc, _ = wait(c, lambda s_, t: len([i for i in s_["items"] if i["name"] == "Tee"]) >= 3, "Teen kopio syntyi")
-            check(any(i["name"] == "Tee" and i["icon"] == own for i in sc["items"] if i["parent_id"] == "desktop" and i.get("x") == 400), "kopio perii kuvakekentän ja siis kuvakkeen")
+            # --- 9c. an object's own icon (types.xml icon-field, SPEC.md 4.6) ---
+            make_png(os.path.join(tmp, "tea.png"), 40, 40, (200, 30, 30, 255))
+            open(os.path.join(tmp, "broken.png"), "w").write("this is not an image")
+            tea_icon = lambda: next((i for i in scene(c)["items"] if i["name"] == "Tea" and i["parent_id"] == order), {})
+            check(tea_icon().get("icon") == "" and tea_icon().get("icon_source") == "module", "no own icon at first: the type's icon (from the module)", tea_icon())
+            ftype("v:Image", "tea.png")          # a relative path from the desktop file's folder
+            wait(c, lambda s_, t: tea_icon().get("icon", "").startswith("u-"), "the icon field gives the object its own icon")
+            check(tea_icon()["icon_source"] == "module", "the own image sent to the host")
+            until(lambda: (fq("preview", "source") or "").startswith("data:image/png;base64,"), "the icon field's preview shows on the form")
+            own = tea_icon()["icon"]
+            ftype("v:Image", "  user.png  ")     # an image of the spec/icons folder, trimmed
+            wait(c, lambda s_, t: tea_icon().get("icon") == "user.png", "a bare name is looked up from the spec/icons folder")
+            for bad in ("broken.png", "missing.png", "../not/there/either.png"):
+                ftype("v:Image", bad)
+                wait(c, lambda s_, t: tea_icon().get("icon") == "", f"an invalid image '{bad}' restores the type's icon")
+                check(tea_icon()["icon_source"] == "module", f"'{bad}': the type's icon is shown, not a placeholder")
+            ftype("v:Image", "tea.png")
+            wait(c, lambda s_, t: tea_icon().get("icon") == own, "the same image gets the same name (not sent again under another name)")
+            check(find(scene(c), "Report")["icon_source"] != "x", "the other objects unchanged")
+            empty = [p_ for p_ in saved(file)["Tea"][0][0].findall("prop") if p_.get("key") == "Image"]
+            check([p_.get("value") for p_ in saved(file)["Tea"][0][0].findall("prop") if p_.get("key") == "Image"] in (["tea.png"], []) or empty, "the icon field's value is saved like the other fields")
+            # a member of a group (no icon field): a copy inherits the icon
+            dbg("debug_drop", item_id=find(scene(c), "Tea", order)["item_id"], target_id="desktop", x=400, y=300, copy=True)
+            sc, _ = wait(c, lambda s_, t: len([i for i in s_["items"] if i["name"] == "Tea"]) >= 3, "Tea's copy was created")
+            check(any(i["name"] == "Tea" and i["icon"] == own for i in sc["items"] if i["parent_id"] == "desktop" and i.get("x") == 400), "the copy inherits the icon field and thus the icon")
 
-            # --- 9d. kuvan pudotus tiedostonhallinnasta ikonille (SPEC.md 4.6) ---
-            os.makedirs(os.path.join(tmp, "ulkona"), exist_ok=True)
-            os.makedirs(os.path.join(tmp, "ulkona2"), exist_ok=True)
-            make_png(os.path.join(tmp, "ulkona", "omena.png"), 50, 50, (30, 200, 30, 255))
-            make_png(os.path.join(tmp, "ulkona2", "omena.png"), 50, 50, (30, 30, 200, 255))
-            open(os.path.join(tmp, "ulkona", "teksti.txt"), "w").write("ei kuva")
+            # --- 9d. dropping an image from a file manager on an icon (SPEC.md 4.6) ---
+            os.makedirs(os.path.join(tmp, "outside"), exist_ok=True)
+            os.makedirs(os.path.join(tmp, "outside2"), exist_ok=True)
+            make_png(os.path.join(tmp, "outside", "apple.png"), 50, 50, (30, 200, 30, 255))
+            make_png(os.path.join(tmp, "outside2", "apple.png"), 50, 50, (30, 30, 200, 255))
+            open(os.path.join(tmp, "outside", "text.txt"), "w").write("not an image")
 
-            dbg("debug_open", item_id=order)   # ikonin säiliön ikkuna auki: pudotus kohdistuu sen ikoniin
+            dbg("debug_open", item_id=order)   # the icon's container window open: the drop targets its icon
             time.sleep(0.5)
 
             def file_drop(item_id, *files):
                 dbg("debug_drop_files", item_id=item_id, files=[os.path.join(tmp, f) for f in files])
                 return c.expect("debug_file_drop")["accepted"]
 
-            def tee_kuva():
-                return [v for k, v in props_of("Tee") if k == "Kuva"]
+            def tea_image():
+                return [v for k, v in props_of("Tea") if k == "Image"]
 
-            check(file_drop(tee_id, "ulkona/omena.png") is True, "kuvakenttätyypin ikoni hyväksyy tiedoston")
-            wait(c, lambda s_, t: tee_kuva() == ["images/omena.png"], "pudotettu kuva tuli olion kuvakkeeksi")
-            check(tee_kuva() == ["images/omena.png"], "kenttään tallentuu suhteellinen polku kopioituun kuvaan", tee_kuva())
-            check(os.path.isfile(os.path.join(tmp, "images", "omena.png")), "kuva kopioitiin työpöydän images-kansioon")
-            until(lambda: fq("v:Kuva", "text") == "images/omena.png", "avoin lomake näyttää uuden arvon")
-            icon1 = tee_icon()["icon"]
-            file_drop(tee_id, "ulkona/omena.png")
+            check(file_drop(tea_id, "outside/apple.png") is True, "an icon of an icon-field type accepts a file")
+            wait(c, lambda s_, t: tea_image() == ["images/apple.png"], "the dropped image became the object's icon")
+            check(tea_image() == ["images/apple.png"], "a relative path to the copied image is saved in the field", tea_image())
+            check(os.path.isfile(os.path.join(tmp, "images", "apple.png")), "the image was copied to the desktop's images folder")
+            until(lambda: fq("v:Image", "text") == "images/apple.png", "the open form shows the new value")
+            icon1 = tea_icon()["icon"]
+            file_drop(tea_id, "outside/apple.png")
             time.sleep(0.5)
-            check(tee_kuva() == ["images/omena.png"] and not os.path.exists(os.path.join(tmp, "images", "omena-2.png")), "sama kuva uudelleen: ei kaksoiskappaletta")
-            file_drop(tee_id, "ulkona2/omena.png")                    # sama nimi, eri sisältö
-            wait(c, lambda s_, t: tee_kuva() == ["images/omena-2.png"], "samanniminen erisisältöinen kuva saa uuden nimen")
-            check(tee_icon()["icon"] != icon1 and os.path.isfile(os.path.join(tmp, "images", "omena-2.png")), "uusi kuva, uusi kuvake")
-            file_drop(tee_id, "ulkona/teksti.txt")
-            wait(c, lambda s_, t: any("ei voi käyttää" in x for x in box_texts()), "virheellinen tiedosto: ilmoitus")
+            check(tea_image() == ["images/apple.png"] and not os.path.exists(os.path.join(tmp, "images", "apple-2.png")), "the same image again: no duplicate")
+            file_drop(tea_id, "outside2/apple.png")                    # the same name, different content
+            wait(c, lambda s_, t: tea_image() == ["images/apple-2.png"], "an image with the same name and different content gets a new name")
+            check(tea_icon()["icon"] != icon1 and os.path.isfile(os.path.join(tmp, "images", "apple-2.png")), "a new image, a new icon")
+            file_drop(tea_id, "outside/text.txt")
+            wait(c, lambda s_, t: any("cannot be used" in x for x in box_texts()), "an invalid file: a notice")
             answer_box("ok")
-            check(tee_kuva() == ["images/omena-2.png"], "virheellinen tiedosto ei muuta kenttää")
-            file_drop(tee_id, "ulkona/teksti.txt", "ulkona/omena.png")   # ensimmäinen kelvollinen käytetään
-            wait(c, lambda s_, t: tee_kuva() == ["images/omena.png"], "monesta tiedostosta ensimmäinen kelvollinen")
+            check(tea_image() == ["images/apple-2.png"], "an invalid file does not change the field")
+            file_drop(tea_id, "outside/text.txt", "outside/apple.png")   # the first valid one is used
+            wait(c, lambda s_, t: tea_image() == ["images/apple.png"], "of several files the first valid one")
             dbg("debug_open", item_id=users)
             time.sleep(0.4)
-            check(file_drop(find(scene(c), "Petri")["item_id"], "ulkona/omena.png") is True, "henkilö (kuvakenttä) hyväksyy kuvan")
-            wait(c, lambda s_, t: find(scene(c), "Petri")["icon"].startswith("u-"), "henkilö sai oman kuvan")
-            check(file_drop(find(scene(c), "Tilaus 1")["item_id"], "ulkona/omena.png") is False, "tilaus (ei kuvakenttää) ei hyväksy tiedostoja")
+            check(file_drop(find(scene(c), "Petri")["item_id"], "outside/apple.png") is True, "a person (icon field) accepts an image")
+            wait(c, lambda s_, t: find(scene(c), "Petri")["icon"].startswith("u-"), "the person got an own image")
+            check(file_drop(find(scene(c), "Order 1")["item_id"], "outside/apple.png") is False, "an order (no icon field) does not accept files")
 
-            # --- 9b. usean olion valinta: poisto yhdellä varmistuksella ja ryhmäpudotus kysymyksineen ---
-            for n, nm in enumerate(["Aino", "Bertta", "Cecilia", "Dora"]):
-                dbg("debug_request_create", parent_id="desktop", type="henkilö", name=nm, x=300 + 100 * n, y=300)
-            sc, _ = wait(c, lambda s_, t: all(find(s_, nm, "desktop") for nm in ("Aino", "Bertta", "Cecilia", "Dora")), "neljä uutta henkilöä luotu")
-            ids4 = {nm: find(sc, nm)["item_id"] for nm in ("Aino", "Bertta", "Cecilia", "Dora")}
-            dbg("debug_select", container_id="desktop", item_ids=[ids4["Aino"], ids4["Bertta"]])
-            check(sorted(c.expect("debug_selection")["selected"]) == sorted([ids4["Aino"], ids4["Bertta"]]), "valinta moduulin olioista")
+            # --- 9b. selecting several objects: deletion with one confirmation and a group drop with prompts ---
+            for n, nm in enumerate(["Alice", "Bertha", "Cecilia", "Dora"]):
+                dbg("debug_request_create", parent_id="desktop", type="person", name=nm, x=300 + 100 * n, y=300)
+            sc, _ = wait(c, lambda s_, t: all(find(s_, nm, "desktop") for nm in ("Alice", "Bertha", "Cecilia", "Dora")), "four new persons created")
+            ids4 = {nm: find(sc, nm)["item_id"] for nm in ("Alice", "Bertha", "Cecilia", "Dora")}
+            dbg("debug_select", container_id="desktop", item_ids=[ids4["Alice"], ids4["Bertha"]])
+            check(sorted(c.expect("debug_selection")["selected"]) == sorted([ids4["Alice"], ids4["Bertha"]]), "a selection of the module's objects")
             dbg("debug_pane_key", container_id="desktop", key="delete")
             c.expect("debug_selection")
-            wait(c, lambda s_, t: any("2 oliota" in x for x in box_texts()), "yksi varmistus kahdelle oliolle")
-            check(len(dialogs(c, M)) == 1, "vain yksi viestiruutu usean olion poistolle")
+            wait(c, lambda s_, t: any("2 objects" in x for x in box_texts()), "one confirmation for two objects")
+            check(len(dialogs(c, M)) == 1, "only one message box for deleting several objects")
             answer_box("yes")
-            sc, _ = wait(c, lambda s_, t: not find(s_, "Aino") and not find(s_, "Bertta"), "molemmat valitut poistuivat")
-            check(find(sc, "Cecilia") and find(sc, "Dora"), "valitsemattomat jäivät")
+            sc, _ = wait(c, lambda s_, t: not find(s_, "Alice") and not find(s_, "Bertha"), "both selected ones went away")
+            check(find(sc, "Cecilia") and find(sc, "Dora"), "the unselected ones stayed")
             dbg("debug_select", container_id="desktop", item_ids=[ids4["Cecilia"], ids4["Dora"]])
             c.expect("debug_selection")
             dbg("debug_drop_selection", container_id="desktop", item_id=ids4["Cecilia"], target_id=users, x=20, y=20, copy=False)
-            answer("Kokki")
-            answer("Tarjoilija")
-            sc, _ = wait(c, lambda s_, t: (find(s_, "Cecilia") or {}).get("parent_id") == users and (find(s_, "Dora") or {}).get("parent_id") == users, "molemmat siirtyivät ryhmään")
-            roles = {nm: [p.get("value") for p in saved(file)[nm][0][0].findall("prop") if p.get("key") == "Rooli"] for nm in ("Cecilia", "Dora")}
-            check(roles == {"Cecilia": ["Kokki"], "Dora": ["Tarjoilija"]}, "jokaiselle oliolle kysyttiin oma rooli ja ne tallentuivat", roles)
+            answer("Cook")
+            answer("Waiter")
+            sc, _ = wait(c, lambda s_, t: (find(s_, "Cecilia") or {}).get("parent_id") == users and (find(s_, "Dora") or {}).get("parent_id") == users, "both moved to the group")
+            roles = {nm: [p.get("value") for p in saved(file)[nm][0][0].findall("prop") if p.get("key") == "Role"] for nm in ("Cecilia", "Dora")}
+            check(roles == {"Cecilia": ["Cook"], "Dora": ["Waiter"]}, "each object was asked its own role and they were saved", roles)
             cec, dor = find(sc, "Cecilia"), find(sc, "Dora")
-            check((cec["x"], cec["y"]) == (20, 20) and (dor["x"], dor["y"]) == (120, 20), "olioiden keskinäinen asettelu säilyi", (cec["x"], cec["y"], dor["x"], dor["y"]))
-            # peruutus toisessa kysymyksessä hylkää koko pudotuksen (ei osittaista siirtoa)
-            dbg("debug_request_create", parent_id="desktop", type="henkilö", name="Eero", x=700, y=400)
-            dbg("debug_request_create", parent_id="desktop", type="henkilö", name="Fiia", x=800, y=400)
-            sc, _ = wait(c, lambda s_, t: find(s_, "Eero", "desktop") and find(s_, "Fiia", "desktop"), "Eero ja Fiia luotu")
-            dbg("debug_select", container_id="desktop", item_ids=[find(sc, "Eero")["item_id"], find(sc, "Fiia")["item_id"]])
+            check((cec["x"], cec["y"]) == (20, 20) and (dor["x"], dor["y"]) == (120, 20), "the objects' relative layout was kept", (cec["x"], cec["y"], dor["x"], dor["y"]))
+            # cancelling the second prompt rejects the whole drop (no partial move)
+            dbg("debug_request_create", parent_id="desktop", type="person", name="Eric", x=700, y=400)
+            dbg("debug_request_create", parent_id="desktop", type="person", name="Fiona", x=800, y=400)
+            sc, _ = wait(c, lambda s_, t: find(s_, "Eric", "desktop") and find(s_, "Fiona", "desktop"), "Eric and Fiona created")
+            dbg("debug_select", container_id="desktop", item_ids=[find(sc, "Eric")["item_id"], find(sc, "Fiona")["item_id"]])
             c.expect("debug_selection")
-            dbg("debug_drop_selection", container_id="desktop", item_id=find(sc, "Eero")["item_id"], target_id=users, x=1, y=1, copy=False)
-            answer("Vahti")
-            answer(None)   # peruutus toiseen kysymykseen
+            dbg("debug_drop_selection", container_id="desktop", item_id=find(sc, "Eric")["item_id"], target_id=users, x=1, y=1, copy=False)
+            answer("Guard")
+            answer(None)   # cancelling the second prompt
             time.sleep(0.5)
             sc = scene(c)
-            check(find(sc, "Eero")["parent_id"] == "desktop" and find(sc, "Fiia")["parent_id"] == "desktop", "peruutus hylkää koko ryhmäpudotuksen")
+            check(find(sc, "Eric")["parent_id"] == "desktop" and find(sc, "Fiona")["parent_id"] == "desktop", "cancelling rejects the whole group drop")
 
-            # --- 9b. järjestäminen ja ikonikoko (työpöydän tyhjän kohdan valikko, Ctrl+pyörä) ---
+            # --- 9b. arranging and the icon size (the desktop's empty-spot menu, Ctrl+wheel) ---
             def desktop_items():
                 s_ = scene(c)
                 by_id = {i["item_id"]: i for i in s_["items"] if i["client_id"] == M}
                 return [by_id[x] for x in s_["order"]["desktop"] if x in by_id], by_id
             c.send({"action": "debug_background_menu", "container_id": "desktop", "client_id": M})
             ids_ = [i.get("id") for i in c.expect("debug_menu")["items"] if i["type"] == "item"]
-            check({"arrange:name", "arrange:type", "arrange:auto", "zoom:in", "zoom:out", "zoom:reset"} <= set(ids_), "työpöydän valikossa järjestys- ja zoom-kohdat", ids_)
+            check({"arrange:name", "arrange:type", "arrange:auto", "zoom:in", "zoom:out", "zoom:reset"} <= set(ids_), "the desktop menu has the arrange and zoom entries", ids_)
             dbg("debug_background_menu_click", container_id="desktop", id="arrange:name", x=1, y=1)
             names_ = lambda: [i["name"] for i in desktop_items()[0]]
-            wait(c, lambda s_, t_: names_() == sorted(names_(), key=str.casefold) and all("x" not in i for i in desktop_items()[0]), "työpöytä järjestetty nimen mukaan")
-            check(names_() == sorted(names_(), key=str.casefold) and all("x" not in i for i in desktop_items()[0]), "järjestys nimen mukaan ja automaattinen asettelu", names_())
-            check(all(t_[0].get("x") is None for n_ in names_() for t_ in saved(file).get(n_, []) if t_[1] == "desktop"), "tallennetuilta työpöydän olioilta paikat poistuvat")
+            wait(c, lambda s_, t_: names_() == sorted(names_(), key=str.casefold) and all("x" not in i for i in desktop_items()[0]), "the desktop arranged by name")
+            check(names_() == sorted(names_(), key=str.casefold) and all("x" not in i for i in desktop_items()[0]), "order by name and automatic layout", names_())
+            check(all(t_[0].get("x") is None for n_ in names_() for t_ in saved(file).get(n_, []) if t_[1] == "desktop"), "the saved desktop objects lose their positions")
             dbg("debug_background_menu_click", container_id="desktop", id="arrange:type", x=1, y=1)
             keyf = lambda i: (i["type"].casefold(), i["name"].casefold())
-            wait(c, lambda s_, t_: [keyf(i) for i in desktop_items()[0]] == sorted(keyf(i) for i in desktop_items()[0]), "työpöytä järjestetty tyypin mukaan")
-            check([keyf(i) for i in desktop_items()[0]] == sorted(keyf(i) for i in desktop_items()[0]), "järjestys tyypin mukaan")
-            # säiliön tyhjän kohdan valikossa samat järjestyskohdat
+            wait(c, lambda s_, t_: [keyf(i) for i in desktop_items()[0]] == sorted(keyf(i) for i in desktop_items()[0]), "the desktop arranged by type")
+            check([keyf(i) for i in desktop_items()[0]] == sorted(keyf(i) for i in desktop_items()[0]), "order by type")
+            # the container's empty-spot menu has the same arrange entries
             c.send({"action": "debug_background_menu", "container_id": users, "client_id": M})
             ids2 = [i.get("id") for i in c.expect("debug_menu")["items"] if i["type"] == "item"]
-            check({"arrange:name", "arrange:type", "arrange:auto"} <= set(ids2), "säiliön tyhjän kohdan valikossa järjestyskohdat", ids2)
+            check({"arrange:name", "arrange:type", "arrange:auto"} <= set(ids2), "the container's empty-spot menu has the arrange entries", ids2)
             dbg("debug_background_menu_click", container_id="desktop", id="zoom:reset", x=1, y=1)
-            wait(c, lambda s_, t_: metrics()["icon_size"] == 48, "oletuskoko ennen zoom-testiä")
+            wait(c, lambda s_, t_: metrics()["icon_size"] == 48, "the default size before the zoom test")
             base_size = metrics()["icon_size"]
             dbg("debug_background_menu_click", container_id="desktop", id="zoom:in", x=1, y=1)
             wait(c, lambda s_, t_: metrics()["icon_size"] == round(base_size * 1.25), "zoom in")
-            check(metrics()["icon_width"] > 92 and metrics()["icon_height"] > 98, "zoom skaalaa ikonin solun mitat", metrics())
+            check(metrics()["icon_width"] > 92 and metrics()["icon_height"] > 98, "the zoom scales the icon cell's dimensions", metrics())
             c.send({"action": "debug_wheel", "delta": -120, "ctrl": True})
-            wait(c, lambda s_, t_: metrics()["icon_size"] == base_size, "Ctrl+pyörä alas palauttaa koon")
+            wait(c, lambda s_, t_: metrics()["icon_size"] == base_size, "Ctrl+wheel down restores the size")
             c.send({"action": "debug_wheel", "delta": -120, "ctrl": True})
-            wait(c, lambda s_, t_: metrics()["icon_size"] == round(base_size * 0.75), "Ctrl+pyörä alas pienentää")
+            wait(c, lambda s_, t_: metrics()["icon_size"] == round(base_size * 0.75), "Ctrl+wheel down shrinks")
             dbg("debug_background_menu_click", container_id="desktop", id="zoom:reset", x=1, y=1)
-            wait(c, lambda s_, t_: metrics()["icon_size"] == base_size, "oletuskoko palauttaa")
+            wait(c, lambda s_, t_: metrics()["icon_size"] == base_size, "the default size restores")
 
-            # --- 10. pysyvyys: uusi moduuliprosessi lataa tallennetun työpöydän ---
-            dbg("debug_background_menu_click", container_id="desktop", id="zoom:in", x=1, y=1)   # zoom tallentuu: taso 2
-            wait(c, lambda s_, t_: metrics()["icon_size"] == 60, "zoom in ennen uudelleenkäynnistystä")
-            check("zoom=2" in open(settings_file, encoding="utf-8").read(), "zoom tallentuu settings.properties-tiedostoon")
-            before = [(i["name"], i["parent_id"] == "desktop", i.get("x"), i.get("y")) for i in scene(c)["items"] if i["client_id"] == M]   # lista: samannimiset ilman paikkaa eivät saa yhdistyä
+            # --- 10. persistence: a new module process loads the saved desktop ---
+            dbg("debug_background_menu_click", container_id="desktop", id="zoom:in", x=1, y=1)   # the zoom is saved: level 2
+            wait(c, lambda s_, t_: metrics()["icon_size"] == 60, "zoom in before the restart")
+            check("zoom=2" in open(settings_file, encoding="utf-8").read(), "the zoom is saved in the settings.properties file")
+            before = [(i["name"], i["parent_id"] == "desktop", i.get("x"), i.get("y")) for i in scene(c)["items"] if i["client_id"] == M]   # a list: same-named ones without a position must not merge
             mod.terminate()
             mod.wait(5)
-            wait(c, lambda s, t: not [i for i in s["items"] if i["client_id"] == M], "moduulin oliot poistuvat päättyessä")
+            wait(c, lambda s, t: not [i for i in s["items"] if i["client_id"] == M], "the module's objects go away when it ends")
             mod = start_module(sock)
-            sc, _ = wait(c, lambda s, t: find(s, "Raportti") is not None, "uusi moduuli käynnistyi", 15)
-            M2 = find(sc, "Raportti")["client_id"]
+            sc, _ = wait(c, lambda s, t: find(s, "Report") is not None, "the new module started", 15)
+            M2 = find(sc, "Report")["client_id"]
             names2 = {i["name"]: i for i in sc["items"] if i["client_id"] == M2}
-            check(M2 != M, "uusi yhteys")
-            check(wait(c, lambda s_, t_: metrics()["icon_size"] == 60, "zoom palautuu uudessa moduulissa") is not None and metrics()["icon_size"] == 60, "tallennettu zoom palautuu uudelleenkäynnistyksessä")
-            check(names2["Petri"]["parent_id"] == names2["users"]["item_id"] and names2["Petri"]["x"] == 60, "sijainnit ja sisältö palautuvat")
-            check(names2["Tilaus 1"]["status"] == "Tuotteita: 2   Yhteensä: 10,00 €", "yhteenveto lasketaan uudelleen latauksen jälkeen", names2["Tilaus 1"]["status"])
-            check(len([i for i in sc["items"] if i["client_id"] == M2]) == len(before), "kaikki oliot palautuvat", (len(before)))
-            check(any(i["name"] == "Tee" and i["icon"].startswith("u-") for i in sc["items"] if i["client_id"] == M2), "oma kuvake palautuu tallennetusta kentästä käynnistyksessä")
+            check(M2 != M, "a new connection")
+            check(wait(c, lambda s_, t_: metrics()["icon_size"] == 60, "the zoom is restored in the new module") is not None and metrics()["icon_size"] == 60, "the saved zoom is restored on restart")
+            check(names2["Petri"]["parent_id"] == names2["users"]["item_id"] and names2["Petri"]["x"] == 60, "the positions and contents are restored")
+            check(names2["Order 1"]["status"] == "Products: 2   Total: 10.00 €", "the summary is recomputed after loading", names2["Order 1"]["status"])
+            check(len([i for i in sc["items"] if i["client_id"] == M2]) == len(before), "all objects are restored", (len(before)))
+            check(any(i["name"] == "Tea" and i["icon"].startswith("u-") for i in sc["items"] if i["client_id"] == M2), "the own icon is restored from the saved field at startup")
         finally:
             mod.terminate()
             try:
@@ -518,7 +518,7 @@ def main():
                 mod.kill()
             err = mod.stderr.read().decode()
             if err.strip():
-                print("Moduulin stderr:\n  " + "\n  ".join(err.strip().splitlines()[:10]))
+                print("The module's stderr:\n  " + "\n  ".join(err.strip().splitlines()[:10]))
     import shutil
     shutil.rmtree(tmp, ignore_errors=True)
     return R.summary()

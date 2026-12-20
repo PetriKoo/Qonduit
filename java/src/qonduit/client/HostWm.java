@@ -8,10 +8,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
- * Isännän X11-ikkunanhallinta moduulin hallittavana (protocol.md luku 12): moduuli saa tapahtumat muiden
- * ohjelmien ikkunoista, voi siirtää ja sulkea niitä ja määrätä säännöt, joilla uudet ikkunat sijoitetaan. Isäntä hoitaa
- * nopeat asiat (kehykset, raahaus, kohdistus); moduuli päättää säännöt. Kun ikkunanhallinta ei ole käytössä (ei X11 tai
- * toinen hallitsija käynnissä), kutsut eivät tee mitään ja {@link #available()} on epätosi vasta ensimmäisen virheen jälkeen.
+ * The host's X11 window management, controlled by the module (protocol.md chapter 12): the module gets events about other
+ * programs' windows, can move and close them and set the rules by which new windows are placed. The host handles the
+ * fast things (frames, dragging, focus); the module decides the rules. When window management is not in use (no X11, or
+ * another manager is running), the calls do nothing, and {@link #available()} becomes false after the first error.
  *
  * <pre>{@code
  * host.wm().setRules(List.of(WmRule.match().windowType("dialog").place("center").toMap()));
@@ -24,11 +24,12 @@ import java.util.function.Consumer;
 public final class HostWm {
 
     /**
-     * Hallittu ikkuna. Koordinaatit ovat asiakasalueen (ohjelman oma sisältö, ilman kehystä) paikka ja koko työpöytäalueella.
+     * A managed window. The coordinates are the position and size of the client area (the program's own content, without
+     * the frame) in the desktop area.
      *
-     * @param xid     X11-ikkunan tunnus
-     * @param type    {@code normal} tai {@code dialog}
-     * @param state   {@code normal}, {@code maximized} tai {@code minimized}
+     * @param xid     the X11 window id
+     * @param type    {@code normal} or {@code dialog}
+     * @param state   {@code normal}, {@code maximized} or {@code minimized}
      */
     public record Window(long xid, String title, String wmClass, String instance, String type, int x, int y, int width, int height,
                          String state, boolean visible, boolean active, boolean decorated, boolean taskbar, int workspace, Frame frame) {
@@ -52,16 +53,16 @@ public final class HostWm {
         public Window withWorkspace(int w) { return new Window( xid, title, wmClass, instance, type, x, y, width, height, state, visible, active, decorated, taskbar, w, frame ); }
     }
 
-    /** Kehyksen reunat asiakasalueen ympärillä (px): vasen, ylä, oikea, ala. */
+    /** The frame's edges around the client area (px): left, top, right, bottom. */
     public record Frame(int left, int top, int right, int bottom) { }
 
-    /** Suorakulmio työpöytäalueella. */
+    /** A rectangle in the desktop area. */
     public record Rect(int x, int y, int width, int height) { }
 
-    /** Työtilat: nykyinen (0 alkaen), lukumäärä ja nimet. */
+    /** Workspaces: the current one (from 0), the count and the names. */
     public record Workspaces(int index, int count, List<String> names) { }
 
-    /** Työpöytäalueen koko (ikkunoiden koordinaatisto). */
+    /** The size of the desktop area (the windows' coordinate system). */
     public record Area(int x, int y, int width, int height) {
         public Area(int width, int height) { this( 0, 0, width, height ); }
     }
@@ -84,58 +85,58 @@ public final class HostWm {
         this.host = host;
     }
 
-    // --- tilaus ja tila ---
+    // --- subscription and state ---
 
-    /** Alkaa vastaanottaa ikkunatapahtumat; isäntä kertoo ensin alueen koon ja olemassa olevat ikkunat. */
+    /** Starts receiving window events; the host first tells the area's size and the existing windows. */
     public void subscribe() { send( "wm_subscribe", null ); }
 
     public void unsubscribe() { send( "wm_unsubscribe", null ); }
 
-    /** Tunnetut ikkunat (päivittyy tapahtumista tilauksen aikana). */
+    /** The known windows (updated from the events during the subscription). */
     public List<Window> windows() { return new ArrayList<>( windows.values() ); }
 
     public Window window(long xid) { return windows.get( xid ); }
 
     public Area area() { return area; }
 
-    /** Epätosi, jos isäntä on ilmoittanut, ettei ikkunanhallinta ole käytössä. */
+    /** False if the host has said that window management is not in use. */
     public boolean available() { return !unavailable; }
 
-    /** Pyytää ikkunaluettelon erikseen (vastaus tulee takaisinkutsuun). */
+    /** Asks for the window list separately (the answer comes to the callback). */
     public void list(Consumer<List<Window>> callback) {
         synchronized (pendingLists) { pendingLists.add( callback ); }
         send( "wm_list", null );
     }
 
-    // --- tapahtumat ---
+    // --- events ---
 
-    /** Uusi ikkuna (tilauksen alussa myös olemassa olevat). */
+    /** A new window (at the start of the subscription also the existing ones). */
     public void onWindowAdded(Consumer<Window> handler) { this.onAdded = handler; }
 
     public void onWindowRemoved(Consumer<Long> handler) { this.onRemoved = handler; }
 
-    /** Otsikko, tila tai aktiivisuus muuttui (ikkunan uusi tila). */
+    /** The title, state or activity changed (the window's new state). */
     public void onWindowChanged(Consumer<Window> handler) { this.onChanged = handler; }
 
     public void onAreaChanged(Consumer<Area> handler) { this.onArea = handler; }
 
-    /** Nykyinen työtila vaihtui tai työtilojen määrä muuttui. */
+    /** The current workspace or the number of workspaces changed. */
     public void onWorkspaceChanged(Consumer<Workspaces> handler) { this.onWorkspace = handler; }
 
-    /** Ikkunan työtila muuttui (ikkunan uusi tila on {@link #window}). */
+    /** A window's workspace changed (the window's new state is in {@link #window}). */
     public Workspaces workspaces() { return workspaces; }
 
-    /** Pikanäppäin ({@link #setKeys}) painettu: kohdan tunnus. */
+    /** A shortcut ({@link #setKeys}) was pressed: the entry's id. */
     public void onKey(Consumer<String> handler) { this.onKey = handler; }
 
-    /** Joidenkin näppäinyhdistelmien kaappaus epäonnistui (toinen ohjelma käyttää niitä): kohtien tunnukset. */
+    /** Grabbing some key combinations failed (another program uses them): the entries' ids. */
     public void onKeyFailed(Consumer<List<String>> handler) { this.onKeyFailed = handler; }
 
-    // --- komennot ---
+    // --- commands ---
 
     /**
-     * Asettaa ikkunasäännöt (kerros tälle moduulille; korvaa aiemmat, perutaan moduulin päättyessä). Rakenna säännöt
-     * {@link WmRule}-luokalla. Virheellinen lista hylätään kokonaan.
+     * Sets the window rules (a layer for this module; replaces the earlier ones, cancelled when the module ends). Build the
+     * rules with {@link WmRule}. An invalid list is rejected as a whole.
      */
     public void setRules(List<Map<String, Object>> rules) {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -144,8 +145,8 @@ public final class HostWm {
     }
 
     /**
-     * Asettaa pikanäppäimet (tunnus → yhdistelmä, esim. {@code "Super+Shift+Return"}; muokkaimet Ctrl, Alt, Shift, Super).
-     * Korvaa tämän moduulin aiemmat; painalluksesta tulee {@link #onKey}. Virheellinen lista hylätään kokonaan.
+     * Sets the shortcuts (id → combination, e.g. {@code "Super+Shift+Return"}; modifiers Ctrl, Alt, Shift, Super).
+     * Replaces this module's earlier ones; a press comes as {@link #onKey}. An invalid list is rejected as a whole.
      */
     public void setKeys(Map<String, String> keys) {
         List<Map<String, Object>> list = new ArrayList<>();
@@ -153,18 +154,18 @@ public final class HostWm {
         send( "wm_set_keys", Map.of( "keys", list ) );
     }
 
-    /** Asettaa työtilojen määrän (1–16) ja nimet (puuttuvat nimet ovat numeroita). */
+    /** Sets the number of workspaces (1–16) and their names (missing names are numbers). */
     public void setWorkspaces(int count, List<String> names) { send( "wm_set_workspaces", Map.of( "count", count, "names", names ) ); }
 
-    /** Vaihtaa työtilaa (0 alkaen). */
+    /** Switches the workspace (from 0). */
     public void switchWorkspace(int index) { send( "wm_workspace", Map.of( "index", index ) ); }
 
-    /** Siirtää ikkunan työtilaan (-1 = näkyy kaikissa). */
+    /** Moves a window to a workspace (-1 = shows on all). */
     public void moveToWorkspace(long xid, int workspace) { send( "wm_move_to_workspace", Map.of( "xid", xid, "workspace", workspace ) ); }
 
     /**
-     * Asettaa ikkunan <em>kehys mukaan lukien</em> annettuun suorakulmioon (kehyksen reunat vähennetään asiakasalueesta);
-     * sopii asetteluihin, joissa ikkunat eivät saa mennä päällekkäin.
+     * Places a window <em>frame included</em> in the given rectangle (the frame's edges are subtracted from the client area);
+     * suits layouts where windows must not overlap.
      */
     public void placeOuter(Window w, Rect outer) {
         Frame f = w.frame();
@@ -172,7 +173,7 @@ public final class HostWm {
                 Math.max( 50, outer.height() - f.top() - f.bottom() ) );
     }
 
-    /** Asettaa asiakasalueen paikan ja/tai koon (null = ei muutosta). */
+    /** Sets the client area's position and/or size (null = no change). */
     public void moveResize(long xid, Integer x, Integer y, Integer width, Integer height) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put( "xid", xid );
@@ -183,12 +184,12 @@ public final class HostWm {
         send( "wm_move_resize", m );
     }
 
-    /** {@code normal}, {@code maximized} tai {@code minimized}. */
+    /** {@code normal}, {@code maximized} or {@code minimized}. */
     public void setState(long xid, String state) { send( "wm_state", Map.of( "xid", xid, "state", state ) ); }
 
     public void activate(long xid) { send( "wm_activate", Map.of( "xid", xid ) ); }
 
-    /** Pyytää ohjelmaa sulkemaan ikkunan (se voi kysyä tallennusta); poistuminen tulee tapahtumana. */
+    /** Asks the program to close the window (it may ask about saving); the removal comes as an event. */
     public void close(long xid) { send( "wm_close", Map.of( "xid", xid ) ); }
 
     private void send(String action, Map<String, Object> fields) {
@@ -198,7 +199,7 @@ public final class HostWm {
         host.send( m );
     }
 
-    // --- isännän viestit ---
+    // --- messages from the host ---
 
     void markUnavailable() { unavailable = true; }
 

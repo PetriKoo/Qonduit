@@ -2,12 +2,12 @@
 
 QString DebugCtx::keyOf(const QString& id) const { return id == Scene::rootKey() ? id : Scene::makeKey(tc, id); }
 
-// QML-kohde: moduulin ikkunan komponentti, tai isännän oma (window_id "@taskbar", "@startmenu", "@frame", "@statusbar:<id>", "@iconpane:<id>" jne.)
+// QML target: a component of the module's window, or the host's own (window_id "@taskbar", "@startmenu", "@frame", "@statusbar:<id>", "@iconpane:<id>" etc.)
 QmlView* DebugCtx::qmlTarget(const QJsonObject& msg) const {
     Shell* shell = self->server_->shell();
     const QString wid = msg.value("window_id").toString();
-    if (wid.startsWith("@statusbar:")) return od->statusView(keyOf(wid.mid(11)));   // säiliöikkunan tilarivi
-    if (wid.startsWith("@iconpane:")) {   // tietyn säiliön paneeli (säiliön id)
+    if (wid.startsWith("@statusbar:")) return od->statusView(keyOf(wid.mid(11)));   // a container window's status bar
+    if (wid.startsWith("@iconpane:")) {   // a given container's pane (the container's id)
         ItemPane* pane = od->paneFor(keyOf(wid.mid(10)));
         return pane ? pane->paneView() : nullptr;
     }
@@ -21,18 +21,18 @@ QWidget* DebugCtx::targetWidget() const {
     return w ? w->widgets.value(m.value("target_id").toString()) : nullptr;
 }
 
-// Testikomennot (vain --allow-debug). Valinnainen client_id kohdistaa komennon toisen moduulin ikkunaan/olioon.
+// Test commands (only --allow-debug). An optional client_id aims the command at another module's window/object.
 void ClientConnection::debugAction(const QString& action, const QJsonObject& m) {
     ClientConnection* tc = this;
     if (m.contains("client_id")) {
         tc = server_->clientById(m.value("client_id").toInt());
-        if (!tc) { sendError("not_found", "moduulia ei löydy", m); return; }
+        if (!tc) { sendError("not_found", "module not found", m); return; }
     }
     DebugCtx cx{this, tc, action, m, server_->shell()->objects()};
     debugGeneral(cx);
     if (!cx.handled) debugQml(cx);
     if (!cx.handled) debugPane(cx);
-    if (!cx.handled) sendError("unknown_action", "tuntematon debug-toiminto", m);
+    if (!cx.handled) sendError("unknown_action", "unknown debug action", m);
 }
 
 
@@ -73,18 +73,18 @@ void ClientConnection::debugGeneral(DebugCtx& cx) {
         send({{"event", "debug_menu"}, {"menu", "start"}, {"items", server_->shell()->debugStartMenu()}});
     } else if (action == "debug_start_click") {
         cx.handled = true;
-        if (!server_->shell()->debugTriggerStart(m.value("id").toString())) sendError("not_found", "valikon kohtaa ei löydy", m);
+        if (!server_->shell()->debugTriggerStart(m.value("id").toString())) sendError("not_found", "menu entry not found", m);
     } else if (action == "debug_item_menu" || action == "debug_item_menu_click") {
         cx.handled = true;
         const QString key = keyOf(m.value("item_id").toString());
         const QList<MenuEntry> entries = od->itemMenu(key);
-        if (!od->scene()->find(key)) { sendError("not_found", "olioa ei löydy", m); return; }
+        if (!od->scene()->find(key)) { sendError("not_found", "object not found", m); return; }
         if (action == "debug_item_menu") {
             send({{"event", "debug_menu"}, {"menu", "item"}, {"items", Menus::toJson(entries)}});
         } else if (const MenuEntry* e = Menus::find(entries, m.value("id").toString())) {
             od->triggerItemMenu(key, *e);
         } else {
-            sendError("not_found", "valikon kohtaa ei löydy", m);
+            sendError("not_found", "menu entry not found", m);
         }
     } else if (action == "debug_background_menu" || action == "debug_background_menu_click") {
         cx.handled = true;
@@ -102,7 +102,7 @@ void ClientConnection::debugGeneral(DebugCtx& cx) {
             for (const BackgroundItem& b : items) {
                 if (b.entry.kind == MenuEntry::Kind::Item && b.entry.id == m.value("id").toString()) {
                     const QPoint pos(m.value("x").toInt(), m.value("y").toInt());
-                    if (m.value("dialog").toBool()) {   // nimikysely avautuu tapahtumasilmukasta: modaalinen varaikkuna ei estä seuraavia testikomentoja
+                    if (m.value("dialog").toBool()) {   // the name question opens from the event loop: the modal fallback window does not block the next test commands
                         QTimer::singleShot(0, od, [od, key, b, pos] { od->triggerBackground(key, b, pos, nullptr, true); });
                     } else {
                         od->triggerBackground(key, b, pos, nullptr, false);
@@ -111,15 +111,15 @@ void ClientConnection::debugGeneral(DebugCtx& cx) {
                     break;
                 }
             }
-            if (!found) sendError("not_found", "valikon kohtaa ei löydy", m);
+            if (!found) sendError("not_found", "menu entry not found", m);
         }
     } else if (action == "debug_theme") {
         cx.handled = true;
         send({{"event", "debug_theme"}, {"theme", Theme::instance().dump()}, {"strings", Strings::instance().dump()}});
     } else if (action == "debug_modal") {
         cx.handled = true;
-        // Auki oleva modaalinen valintaikkuna (isännän varavaihtoehdot: QInputDialog, QMessageBox): tila ja ohjaus.
-        // do = accept | reject (QInputDialog: text asettaa tekstin ensin) tai click (QMessageBox: button = painikkeen teksti)
+        // An open modal dialog (the host's fallbacks: QInputDialog, QMessageBox): state and control.
+        // do = accept | reject (QInputDialog: text sets the text first) or click (QMessageBox: button = the button's text)
         QWidget* w = QApplication::activeModalWidget();
         QJsonObject out{{"event", "debug_modal"}, {"open", w != nullptr}};
         if (auto* in = qobject_cast<QInputDialog*>(w)) {
@@ -147,8 +147,8 @@ void ClientConnection::debugGeneral(DebugCtx& cx) {
         cx.handled = true;
         server_->shell()->debugTrayClick(m.value("id").toInt(), m.value("button").toString("left"), m.value("delta").toInt());
     } else if (action == "debug_task_menu") {
-        cx.handled = true;   // oikea painike tehtäväpalkin riviin (row, 0 alkaen)
-        if (!server_->shell()->debugTaskMenu(m.value("row").toInt(0))) sendError("not_found", "tehtäväpalkissa ei ole riviä", m);
+        cx.handled = true;   // a right click on a taskbar row (row, from 0)
+        if (!server_->shell()->debugTaskMenu(m.value("row").toInt(0))) sendError("not_found", "the taskbar has no such row", m);
     } else if (action == "debug_tray") {
         cx.handled = true;
         send(server_->shell()->debugTray());
@@ -157,36 +157,36 @@ void ClientConnection::debugGeneral(DebugCtx& cx) {
         send(server_->shell()->debugUi());
     } else if (action == "debug_screen_dismiss") {
         cx.handled = true;
-        // Simuloi klikkauksen (kind = click) tai näppäimen (key) täysruudun näkymälle
+        // Simulates a click (kind = click) or a key (key) for a full-screen view
         ManagedWindow* w = tc->windows_.value(m.value("window_id").toString());
         auto* screen = w ? qobject_cast<ScreenWidget*>(w->screen.data()) : nullptr;
-        if (!screen) { sendError("not_found", "näkymää ei löydy", m); return; }
+        if (!screen) { sendError("not_found", "view not found", m); return; }
         send({{"event", "debug_dismiss"}, {"closed", screen->debugDismiss(m.value("kind").toString("click"))}});
     } else if (action == "debug_wm" || action == "debug_wm_close" || action == "debug_wm_activate") {
         cx.handled = true;
-        // Ikkunanhallinnan tila ja hallittavat ikkunat (muiden ohjelmien ikkunat)
+        // The state of window management and the managed windows (other programs' windows)
         WindowManager* wm = server_->shell()->windowManager();
         if (action == "debug_wm") {
             const QMargins st = wm ? wm->struts() : QMargins();
             send({{"event", "debug_wm"}, {"enabled", wm != nullptr}, {"windows", wm ? wm->debugWindows() : QJsonArray()},
                   {"struts", QJsonObject{{"left", st.left()}, {"top", st.top()}, {"right", st.right()}, {"bottom", st.bottom()}}}});
         } else if (!wm) {
-            sendError("not_found", "ikkunanhallinta ei ole käytössä", m);
+            sendError("not_found", "window management is not in use", m);
         } else {
             const quint32 xid = quint32(m.value("xid").toDouble());
-            if (!(action == "debug_wm_close" ? wm->debugClose(xid) : wm->debugActivate(xid))) sendError("not_found", "ikkunaa ei löydy", m);
+            if (!(action == "debug_wm_close" ? wm->debugClose(xid) : wm->debugActivate(xid))) sendError("not_found", "window not found", m);
         }
     } else if (action == "debug_scene") {
         cx.handled = true;
         send(od->debugScene());
     } else if (action == "debug_shutdown_dialog") {
         cx.handled = true;
-        // Sammutusvahvistus (QML): tila ja ohjaus; answer = yes | no | escape | enter (vastaus kuvaa tilan ennen toimintoa)
+        // The shutdown confirmation (QML): state and control; answer = yes | no | escape | enter (the answer describes the state before the action)
         send(server_->shell()->debugShutdown(m.value("answer").toString()));
     } else if (action == "debug_answer_prompt") {
         cx.handled = true;
-        // Vastaa viimeisimpään avoimeen kysymykseen; value null = peruuta
-        for (int i = tc->qmlDialogs_.size() - 1; i >= 0; --i) {   // moduulin QML-ikkuna
+        // Answers the latest open question; value null = cancel
+        for (int i = tc->qmlDialogs_.size() - 1; i >= 0; --i) {   // the module's QML window
             QmlDialog* d = tc->qmlDialogs_[i];
             if (!d || d->answeredAlready() || !d->isVisible()) continue;
             if (m.value("value").isNull()) d->answer(d->cancelId(), QString());
@@ -204,10 +204,10 @@ void ClientConnection::debugGeneral(DebugCtx& cx) {
             }
             return;
         }
-        sendError("not_found", "ei avointa kysymystä", m);
+        sendError("not_found", "no open question", m);
     } else if (action == "debug_answer_box") {
         cx.handled = true;
-        for (int i = tc->qmlDialogs_.size() - 1; i >= 0; --i) {   // moduulin QML-ikkuna: button = painikkeen tunnus
+        for (int i = tc->qmlDialogs_.size() - 1; i >= 0; --i) {   // the module's QML window: button = the button's id
             QmlDialog* d = tc->qmlDialogs_[i];
             if (!d || d->answeredAlready() || !d->isVisible()) continue;
             d->answer(m.value("button").toString(), QString());
@@ -222,18 +222,18 @@ void ClientConnection::debugGeneral(DebugCtx& cx) {
                 if (btn->text() == labels.value(m.value("button").toString())) { btn->click(); return; }
             }
         }
-        sendError("not_found", "ei avointa viestiruutua tai nappia", m);
+        sendError("not_found", "no open message box or button", m);
     } else if (action == "debug_type") {
         cx.handled = true;
         QWidget* t = targetWidget();
         if (auto* e = qobject_cast<QLineEdit*>(t)) e->setText(m.value("text").toString());
         else if (auto* a = qobject_cast<QPlainTextEdit*>(t)) a->setPlainText(m.value("text").toString());
-        else sendError("not_found", "tekstikenttää ei löydy", m);
+        else sendError("not_found", "text field not found", m);
     } else if (action == "debug_widgets") {
         cx.handled = true;
-        // Ikkunan komponenttien tekstit (id -> teksti): testit voivat tarkistaa, mitä käyttäjä näkisi
+        // The texts of the window's components (id -> text): tests can check what the user would see
         ManagedWindow* w = tc->windows_.value(m.value("window_id").toString());
-        if (!w) { sendError("not_found", "ikkunaa ei löydy", m); return; }
+        if (!w) { sendError("not_found", "window not found", m); return; }
         QJsonObject texts;
         for (auto it = w->widgets.begin(); it != w->widgets.end(); ++it) {
             QWidget* x = it.value();
@@ -246,15 +246,15 @@ void ClientConnection::debugGeneral(DebugCtx& cx) {
         send({{"event", "debug_widgets"}, {"window_id", m.value("window_id")}, {"widgets", texts}});
     } else if (action == "debug_close_window") {
         cx.handled = true;
-        // Kuin käyttäjä sulkisi ikkunan: moduuli saa window_closed-tapahtuman
+        // As if the user closed the window: the module gets a window_closed event
         ManagedWindow* w = tc->windows_.value(m.value("window_id").toString());
-        if (!w || (!w->sub && w->screen.isNull())) { sendError("not_found", "ikkunaa ei löydy", m); return; }
+        if (!w || (!w->sub && w->screen.isNull())) { sendError("not_found", "window not found", m); return; }
         if (w->sub) w->sub->close();
         else if (auto* screen = qobject_cast<ScreenWidget*>(w->screen.data())) screen->closeScreen("dismissed", true);
     } else if (action == "debug_click" || action == "debug_activate_row") {
         cx.handled = true;
         QWidget* target = targetWidget();
-        if (!target) { sendError("not_found", "komponenttia ei löydy", m); return; }
+        if (!target) { sendError("not_found", "component not found", m); return; }
         if (auto* b = qobject_cast<QAbstractButton*>(target)) {
             b->click();
         } else if (auto* t = qobject_cast<QTableView*>(target)) {

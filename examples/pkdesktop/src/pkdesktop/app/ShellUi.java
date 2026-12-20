@@ -9,8 +9,8 @@ import pkdesktop.SpecFiles;
 import qonduit.client.HostClient;
 
 /**
- * Tehtäväpalkin, Käynnistä-valikon, sammutusvahvistuksen ja olion nimen muokkauksen uuden olion nimikyselyn ja kontekstivalikoiden ikkunakehyksen ja ikonipaneelin ulkoasu: lähettää isännälle QML:n (spec/qml/taskbar.qml, startmenu.qml, shutdown.qml, rename.qml, newname.qml, contextmenu.qml, windowframe.qml, iconpane.qml, statusbar.qml, dragghost.qml, tooltip.qml, wallpaper.qml ja dialog.qml) sekä kellon kielen ja muodot
- * (spec/screens.xml). Isäntä vain näyttää ne; valikon sisältö tulee {@code set_start_menu}-viestillä ({@link MenuSettings}).
+ * The look of the taskbar, the Start menu, the shutdown confirmation, renaming an object, the new object's name prompt, the context menus, the window frame and the icon pane: sends the host the QML (spec/qml/taskbar.qml, startmenu.qml, shutdown.qml, rename.qml, newname.qml, contextmenu.qml, windowframe.qml, iconpane.qml, statusbar.qml, dragghost.qml, tooltip.qml, wallpaper.qml and dialog.qml) and the clock's language and formats
+ * (spec/screens.xml). The host only shows them; the menu's contents come with the {@code set_start_menu} message ({@link MenuSettings}).
  *
  * @author petri
  */
@@ -24,7 +24,7 @@ final class ShellUi {
         clock.put( "locale", locale.equals( "taskbar.locale" ) ? "fi" : locale );
         clock.put( "timeFormat", texts.text( "taskbar.clock_time_format" ) );
         clock.put( "dateFormat", texts.text( "taskbar.clock_date_format" ) );
-        clock.put( "trayHidden", settings.trayHidden() );   // ilmoitusalueen piilotukset ja järjestys settings.properties-tiedostosta
+        clock.put( "trayHidden", settings.trayHidden() );   // the notification area's hidden items and order from the settings.properties file
         clock.put( "trayOrder", settings.trayOrder() );
         host.ui().setShellQml( "taskbar", read( "taskbar.qml" ), clock );
         host.ui().setShellQml( "startmenu", read( "startmenu.qml" ), null );
@@ -32,7 +32,7 @@ final class ShellUi {
         host.ui().setShellQml( "rename", read( "rename.qml" ), null );
         host.ui().setShellQml( "newname", read( "newname.qml" ), null );
         host.ui().setShellQml( "contextmenu", read( "contextmenu.qml" ), null );
-        Map<String, Object> frame = new LinkedHashMap<>();   // ikkunakehyksen mitat settings.properties-tiedostosta: frame.title_height (oletus 30), frame.border (oletus 4)
+        Map<String, Object> frame = new LinkedHashMap<>();   // the window frame's dimensions from the settings.properties file: frame.title_height (default 30), frame.border (default 4)
         putInt( frame, "titleHeight", settings.get( "frame.title_height" ) );
         putInt( frame, "border", settings.get( "frame.border" ) );
         host.ui().setShellQml( "windowframe", read( "windowframe.qml" ), frame.isEmpty() ? null : frame );
@@ -49,7 +49,7 @@ final class ShellUi {
         try {
             target.put( key, Integer.parseInt( value.trim() ) );
         } catch (NumberFormatException ex) {
-            // virheellinen arvo: oletus
+            // an invalid value: the default
         }
     }
 
@@ -57,7 +57,7 @@ final class ShellUi {
         try (InputStream in = SpecFiles.open( "qml/" + name )) {
             return new String( in.readAllBytes(), StandardCharsets.UTF_8 );
         } catch (IOException ex) {
-            throw new IllegalStateException( "spec/qml/" + name + " puuttuu: " + ex.getMessage(), ex );
+            throw new IllegalStateException( "spec/qml/" + name + " is missing: " + ex.getMessage(), ex );
         }
     }
 }

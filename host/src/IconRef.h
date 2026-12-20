@@ -3,18 +3,18 @@
 #include <QImage>
 #include <QString>
 
-/// Kuvakeviitteet moduulin kuvakkeille ja valikoille (protokolla 7.14): `theme:<nimi>` = kuvake käyttäjän kuvaketeemasta (freedesktop-nimi, esim. `text-x-generic`)
-/// ja `path:/absoluuttinen/polku` = kuvatiedosto (PNG, JPEG, SVG ym.; pienennetään). Muut nimet ovat moduulin omia (`define_icon`) tai spec/icons-kansion tiedostoja.
+/// Icon references for the module's icons and menus (protocol 7.14): `theme:<name>` = an icon from the user's icon theme (a freedesktop name, e.g. `text-x-generic`)
+/// and `path:/absolute/path` = an image file (PNG, JPEG, SVG etc.; scaled down). Other names are the module's own (`define_icon`) or files in the spec/icons folder.
 namespace IconRef {
 
 bool isRef(const QString& icon);
-/// Kelvollinen viite (muoto ja pituus); ei tarkista, että kuvake löytyy.
+/// A valid reference (form and length); does not check that the icon exists.
 bool valid(const QString& icon);
-/// Lataa kuvan annettuun enimmäiskokoon (pikseleinä); tyhjä kuva, jos sitä ei löydy tai tiedosto on liian suuri.
+/// Loads the image at the given maximum size (in pixels); an empty image if it is not found or the file is too large.
 QImage load(const QString& ref, int px);
-/// Kuva PNG-data-URLina (QML:lle), välimuistissa.
+/// The image as a PNG data URL (for QML), cached.
 QString dataUrl(const QString& ref, int px);
-/// Valitsee kuvaketeeman: QONDUIT_ICON_THEME, muuten GTK:n asetus (~/.config/gtk-3.0/settings.ini), muuten ensimmäinen asennetuista (Yaru, Adwaita, hicolor).
+/// Chooses the icon theme: QONDUIT_ICON_THEME, otherwise GTK's setting (~/.config/gtk-3.0/settings.ini), otherwise the first installed one (Yaru, Adwaita, hicolor).
 void initTheme();
 
 }  // namespace IconRef

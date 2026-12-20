@@ -7,15 +7,15 @@ QString ItemPane::renamingKey() const {
 
 QmlView* ItemPane::renameView() const { return qobject_cast<QmlView*>(renameEdit_.data()); }
 
-// Muokkain ikonin nimen päälle. Vahvistus lähettää pyynnön moduulille; nimi vaihtuu vasta, kun moduuli vahvistaa sen.
-// Ulkoasu on moduulin lähettämä QML (target rename, protokolla 13.6); ilman sitä käytetään QLineEditiä.
+// An editor over the icon's name. Confirming sends a request to the module; the name changes only when the module confirms it.
+// The look is QML sent by the module (target rename, protocol 13.6); without it a QLineEdit is used.
 QWidget* ItemPane::beginRename(const QString& key) {
     ensureVisible(key);
     IconWidget* icon = icons_.value(key);
     const SceneItem* item = desktop_->scene()->find(key);
     if (!icon || !item) return nullptr;
-    if (Shell* sh = desktop_->shell()) sh->frames()->activate(qobject_cast<FrameWindow*>(window()));   // muokkaimen ikkuna on aktiivinen (QML-kenttä saa näppäimet)
-    if (renameEdit_) {   // aiempi muokkain suljetaan vahvistamatta, jottei sen kohdistuksen menetys vie kohdistusta uudelta
+    if (Shell* sh = desktop_->shell()) sh->frames()->activate(qobject_cast<FrameWindow*>(window()));   // the editor's window is active (the QML field gets the keys)
+    if (renameEdit_) {   // an earlier editor is closed without confirming, so losing its focus does not take the focus from the new one
         renameEdit_->setProperty("done", true);
         renameEdit_->hide();
         renameEdit_->deleteLater();
@@ -24,7 +24,7 @@ QWidget* ItemPane::beginRename(const QString& key) {
     const int w = qMax(cellW(), 110);
     const QRect geom(icon->x() + (icon->width() - w) / 2, icon->y() + textY, w, 26);
     renameKey_ = key;
-    // Kentän tila luetaan ennen sen poistamista; vahvistus joko Enterillä tai kohdistuksen poistuessa, Esc peruu
+    // The field's state is read before it is removed; confirming either with Enter or when the focus leaves, Esc cancels
     auto finish = [this, key](QWidget* editor, const QString& rawText, bool commit) {
         if (editor->property("done").toBool()) return;
         editor->setProperty("done", true);
@@ -50,11 +50,11 @@ QWidget* ItemPane::beginRename(const QString& key) {
             view->setParent(this);
             view->setMinimumSize(0, 0);
             view->setGeometry(geom);
-            QColor base = Theme::instance().color("card_bg");   // läpikuultavat QML-värit piirtyvät tämän päälle
+            QColor base = Theme::instance().color("card_bg");   // translucent QML colors are drawn on top of this
             base.setAlpha(255);
             view->setBackground(base);
             renameEdit_ = view;
-            // Kohdistuksen poistuminen vahvistaa (kuten QLineEditissä); QML:n oma vahvistus ja peruutus tulevat tapahtumina
+            // Losing the focus confirms (as in a QLineEdit); the QML's own confirm and cancel come as events
             view->installEventFilter(new RenameFocusFilter(view, [view, finish](const QString& text) { finish(view, text, true); }));
             connect(view, &QmlView::qmlEvent, view, [view, finish](const QString& name, const QJsonValue& value) {
                 if (name == "commit") finish(view, value.toObject().value("text").toString(), true);
@@ -63,7 +63,7 @@ QWidget* ItemPane::beginRename(const QString& key) {
             view->show();
             view->raise();
             view->setFocus();
-            QTimer::singleShot(0, view, [view] {   // ikkunan näkyviin tulo voi nollata kohdistuksen
+            QTimer::singleShot(0, view, [view] {   // the window becoming visible can reset the focus
                 if (view->property("done").toBool()) return;
                 view->setFocus();
                 if (QObject* f = view->findObject("field")) QMetaObject::invokeMethod(f, "forceActiveFocus");

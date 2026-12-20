@@ -9,16 +9,16 @@
 class QGraphicsOpacityEffect;
 class QTimer;
 
-/// Täysruudun näkymä (protocol.md luku 8): peittää koko kuoren, sisältö on moduulin määrittelemiä komponentteja.
-/// Kirjautumisruutu, tervetuloruutu ja muut koko ruudun näkymät ovat tällaisia. Näkymä voi häivyttää itsensä sisään ja ulos,
-/// sulkeutua itsestään tietyn ajan kuluttua tai klikkauksesta/näppäimestä.
+/// A full-screen view (protocol.md chapter 8): covers the whole shell, the content is components defined by the module.
+/// The login screen, the welcome screen and other full-screen views are like this. The view can fade itself in and out,
+/// close by itself after a given time or on a click/key.
 class ScreenWidget : public QWidget {
     Q_OBJECT
 public:
     struct Options {
-        QString background = "wallpaper";   // wallpaper | väri (esim. black, #101020)
+        QString background = "wallpaper";   // wallpaper | a color (e.g. black, #101020)
         int fadeIn = 0;                     // ms
-        int hold = 0;                       // ms; > 0: sulkeutuu itsestään fadeIn + hold jälkeen
+        int hold = 0;                       // ms; > 0: closes by itself after fadeIn + hold
         int fadeOut = 0;                    // ms
         QString dismiss = "none";           // none | click | key | any
         QMargins margins;
@@ -27,15 +27,15 @@ public:
 
     ScreenWidget(QWidget* content, const Options& options, QWidget* parent);
 
-    /// Käynnistää sisäänhäivytyksen ja ajastimen.
+    /// Starts the fade-in and the timer.
     void start();
-    /// Sulkee näkymän (häivytys ulos, sitten poisto). `notify` = lähetä closed-signaali (muulle kuin moduulin omalle sulkemiselle).
+    /// Closes the view (fade out, then removal). `notify` = send the closed signal (for anything but the module's own closing).
     void closeScreen(const QString& reason, bool notify);
-    /// Testaus: simuloi klikkauksen ("click") tai näppäimen ("key") noudattaen dismiss-asetusta. Palauttaa true, jos sulki.
+    /// Testing: simulates a click ("click") or a key ("key") following the dismiss setting. Returns true if it closed.
     bool debugDismiss(const QString& kind);
 
 signals:
-    void closed(const QString& reason);   // "dismissed" tai "timeout"
+    void closed(const QString& reason);   // "dismissed" or "timeout"
 
 protected:
     void paintEvent(QPaintEvent*) override;

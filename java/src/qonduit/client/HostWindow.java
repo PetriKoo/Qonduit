@@ -8,8 +8,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
- * Yksi isännän ikkuna. Rakenna komponentit, lisää tapahtumankäsittelijät ja kutsu {@link #show()}.
- * Käsittelijät ajetaan {@link HostClient#run()}-metodia suorittavassa säikeessä.
+ * One window of the host. Build the components, add event handlers and call {@link #show()}.
+ * The handlers run in the thread that runs {@link HostClient#run()}.
  *
  * @author petri
  */
@@ -51,18 +51,18 @@ public final class HostWindow {
         return this;
     }
 
-    /** Ikkuna avautuu työpöytäalueen keskelle porrastuksen sijaan (vain ikkunoille; esim. valintaikkunat). */
+    /** The window opens in the middle of the desktop area instead of cascading (windows only; e.g. dialogs). */
     public HostWindow center(boolean center) {
         this.center = center;
         return this;
     }
 
-    // --- täysruudun näkymän asetukset (host.screen(...)) ---
+    // --- settings of a full-screen view (host.screen(...)) ---
 
-    /** Taustana {@code wallpaper} (teeman taustakuva, oletus) tai väri (esim. {@code #000000}). */
+    /** The background: {@code wallpaper} (the theme's wallpaper, the default) or a color (e.g. {@code #000000}). */
     public HostWindow background(String background) { this.background = background; return this; }
 
-    /** Häivytys sisään, pito ja häivytys ulos (ms). Pito &gt; 0: näkymä sulkeutuu itsestään. */
+    /** Fade in, hold and fade out (ms). Hold &gt; 0: the view closes by itself. */
     public HostWindow fade(int in, int hold, int out) {
         this.fadeIn = in;
         this.hold = hold;
@@ -70,10 +70,10 @@ public final class HostWindow {
         return this;
     }
 
-    /** Sulkeutuu käyttäjän klikkauksesta ({@code click}), näppäimestä ({@code key}) tai kummasta tahansa ({@code any}); oletus {@code none}. */
+    /** Closes on the user's click ({@code click}), key ({@code key}) or either ({@code any}); default {@code none}. */
     public HostWindow dismiss(String mode) { this.dismiss = mode; return this; }
 
-    /** Näkymän reunukset: vasen, ylä, oikea, ala (px). */
+    /** The view's margins: left, top, right, bottom (px). */
     public HostWindow margins(int left, int top, int right, int bottom) {
         this.margins = new int[] { left, top, right, bottom };
         return this;
@@ -81,13 +81,13 @@ public final class HostWindow {
 
     public HostWindow spacing(int px) { this.spacing = px; return this; }
 
-    /** Ajetaan, kun näkymä sulkeutuu itsestään tai käyttäjästä; parametri on syy ({@code dismissed} tai {@code timeout}). */
+    /** Run when the view closes by itself or because of the user; the parameter is the reason ({@code dismissed} or {@code timeout}). */
     public HostWindow onDismissed(java.util.function.Consumer<String> handler) {
         this.onDismissed = handler;
         return this;
     }
 
-    /** Ikkunan päälayout: {@code vbox} (oletus) tai {@code hbox}. */
+    /** The window's main layout: {@code vbox} (default) or {@code hbox}. */
     public HostWindow layout(String layout) {
         this.layout = layout;
         return this;
@@ -98,9 +98,9 @@ public final class HostWindow {
         return this;
     }
 
-    // --- tapahtumat ---
+    // --- events ---
 
-    /** Käsittelijä tietyn tyyppiselle tapahtumalle tietystä komponentista. */
+    /** A handler for an event of a given type from a given component. */
     public HostWindow on(String actionType, String targetId, Consumer<UserEvent> handler) {
         handlers.put( actionType + ":" + targetId, handler );
         return this;
@@ -108,7 +108,7 @@ public final class HostWindow {
 
     public HostWindow onClick(String buttonId, Consumer<UserEvent> handler) { return on( "button_click", buttonId, handler ); }
 
-    /** Enter tekstikentässä. */
+    /** Enter in a text field. */
     public HostWindow onSubmit(String inputId, Consumer<UserEvent> handler) { return on( "text_submitted", inputId, handler ); }
 
     public HostWindow onChange(String inputId, Consumer<UserEvent> handler) { return on( "text_changed", inputId, handler ); }
@@ -117,20 +117,20 @@ public final class HostWindow {
 
     public HostWindow onSelect(String comboId, Consumer<UserEvent> handler) { return on( "selection_changed", comboId, handler ); }
 
-    /** Taulukon rivi kaksoisklikattu tai Enter. */
+    /** A table row was double-clicked or Enter was pressed. */
     public HostWindow onRowActivated(String tableId, Consumer<UserEvent> handler) { return on( "table_row_activated", tableId, handler ); }
 
     public HostWindow onRowSelected(String tableId, Consumer<UserEvent> handler) { return on( "table_selection_changed", tableId, handler ); }
 
-    /** Ajetaan, kun käyttäjä sulkee ikkunan. */
+    /** Run when the user closes the window. */
     public HostWindow onClose(Runnable handler) {
         this.onClose = handler;
         return this;
     }
 
-    // --- komennot ---
+    // --- commands ---
 
-    /** Luo ikkunan isäntään. */
+    /** Creates the window in the host. */
     public HostWindow show() {
         Map<String, Object> m = new LinkedHashMap<>();
         if (screen) {
@@ -164,30 +164,30 @@ public final class HostWindow {
         if (shown) host.send( command( "set_title" ).with( "title", title ).map );
     }
 
-    /** Asettaa komponentin ominaisuuden (text, checked, items, selected, enabled, visible, tooltip, focus...). */
+    /** Sets a component's property (text, checked, items, selected, enabled, visible, tooltip, focus...). */
     public void set(String targetId, String property, Object value) {
         host.send( command( "set_property" ).with( "target_id", targetId ).with( "property", property ).with( "value", value ).map );
     }
 
-    // --- QML-komponentti (protokolla luku 13) ---
+    // --- QML component (protocol chapter 13) ---
 
-    /** QML-komponentin tapahtuma: {@code host.send(nimi, arvo)} QML:ssä. Arvo on JSON-arvo (Map, List, merkkijono, luku, totuusarvo tai null). */
+    /** An event of a QML component: {@code host.send(name, value)} in QML. The value is a JSON value (Map, List, string, number, boolean or null). */
     public HostWindow onQmlEvent(String qmlId, BiConsumer<String, Object> handler) {
         return on( "qml_event", qmlId, e -> handler.accept( String.valueOf( e.raw().get( "name" ) ), e.value() ) );
     }
 
-    /** QML:n ajonaikainen virhe (varoitus tai poikkeus), enintään 20 kertaa komponenttia kohden. */
+    /** A QML run-time error (warning or exception), at most 20 times per component. */
     public HostWindow onQmlError(String qmlId, Consumer<String> handler) {
         return on( "qml_error", qmlId, e -> handler.accept( String.valueOf( e.raw().get( "message" ) ) ) );
     }
 
-    /** Päivittää QML:n {@code host.data}-arvoja: annetut avaimet muuttuvat, muut säilyvät, null poistaa avaimen. Sitomukset päivittyvät. */
+    /** Updates the QML's {@code host.data} values: the given keys change, the others stay, null removes a key. Bindings update. */
     public void setQmlData(String qmlId, Map<String, Object> data) { set( qmlId, "data", data ); }
 
-    /** Asettaa yhden {@code host.data}-arvon. */
+    /** Sets one {@code host.data} value. */
     public void setQmlData(String qmlId, String key, Object value) { set( qmlId, "data." + key, value ); }
 
-    /** Korvaa QML-komponentin lähdekoodin (virhe jättää vanhan ennalleen; isäntä vastaa virheellä {@code bad_qml}). */
+    /** Replaces the QML component's source (an error keeps the old one; the host answers with the error {@code bad_qml}). */
     public void setQml(String qmlId, String source) { set( qmlId, "source", source ); }
 
     public void setText(String targetId, String text) { set( targetId, "text", text ); }
@@ -196,29 +196,29 @@ public final class HostWindow {
 
     public void focus(String targetId) { set( targetId, "focus", true ); }
 
-    /** Vaihtaa pienen taulukon sisällön. */
+    /** Replaces the contents of a small table. */
     public void setTable(String tableId, List<String> columns, List<? extends List<?>> rows) {
         host.send( command( "set_table" ).with( "target_id", tableId ).with( "data_source", Ui.inlineSource( columns, rows ) ).map );
     }
 
-    /** Vaihtaa suuren taulukon SQLite-lähteeksi (tiedosto isännän välimuistikansiossa). */
+    /** Switches a large table to an SQLite source (a file in the host's cache directory). */
     public void setSqliteTable(String tableId, String file, String query) {
         host.send( command( "set_table" ).with( "target_id", tableId ).with( "data_source", Ui.sqliteSource( file, query ) ).map );
     }
 
-    /** Ajaa SQLite-taulukon kyselyn uudelleen. */
+    /** Runs the SQLite table's query again. */
     public void refreshTable(String tableId) {
         host.send( command( "refresh_table" ).with( "target_id", tableId ).map );
     }
 
-    /** Sulkee ikkunan. */
+    /** Closes the window. */
     public void close() {
         if (shown) host.send( command( "close_window" ).map );
         shown = false;
         host.unregister( this );
     }
 
-    // --- sisäinen ---
+    // --- internal ---
 
     void dispatch(UserEvent e) {
         Consumer<UserEvent> h = handlers.get( e.actionType() + ":" + e.targetId() );

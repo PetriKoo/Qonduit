@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Protokollan 2.11 lisäykset: kuvakeviitteet (theme: ja path:), ikonin oma vihje, container_open, työpöydän taustalle pudotetut tiedostot
-(desktop_options, background_files_dropped) ja valikkokohtien kuvakkeet. Ajaa isännän ilman näyttöä.
+"""Additions of protocol 2.11: icon references (theme: and path:), an icon's own tooltip, container_open, files dropped on the desktop background
+(desktop_options, background_files_dropped) and menu entry icons. Runs the host without a display.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_refs.py
+Usage (from the project's root):  python3 host/tests/test_refs.py
 """
 import os
 import sys
@@ -25,7 +25,7 @@ def item(c, item_id):
 
 
 def errors_after(c, msg):
-    """Lähettää viestin ja palauttaa mahdollisen virhekoodin (synkronoi debug_scenellä)."""
+    """Sends a message and returns a possible error code (synchronizes with debug_scene)."""
     c.send(msg)
     c.send({"action": "debug_scene"})
     err = None
@@ -40,25 +40,25 @@ def errors_after(c, msg):
 def main():
     with running_host() as (sock, cache, run):
         c = Client(sock)
-        c.hello("viitteet")
+        c.hello("refs")
         c.send({"action": "define_type", "type": "t", "icon": "subprogram.png", "container": True, "accepts_files": True})
         png = os.path.join(SPEC, "icons", "user.png")
 
-        # --- kuvakeviitteet ---
-        check(errors_after(c, {"action": "item_add", "item_id": "p", "type": "t", "name": "Polku", "icon": "path:" + png, "x": 10, "y": 10}) is None, "path:-viite hyväksytään")
-        check(item(c, "p")["icon_source"] == "path", "path:-kuvake ladataan tiedostosta", item(c, "p"))
-        check(errors_after(c, {"action": "item_add", "item_id": "q", "type": "t", "name": "Puuttuva", "icon": "path:/ei/ole/tata.png", "x": 120, "y": 10}) is None, "puuttuva tiedosto ei ole virhe")
-        check(item(c, "q")["icon_source"] != "path", "puuttuvan tiedoston kuvake korvautuu", item(c, "q"))
-        check(errors_after(c, {"action": "item_add", "item_id": "r", "type": "t", "name": "Suhteellinen", "icon": "path:suhteellinen.png"}) is not None, "suhteellinen path: hylätään")
-        check(errors_after(c, {"action": "item_add", "item_id": "s", "type": "t", "name": "Huono", "icon": "theme:../x"}) is not None, "kelpaamaton theme:-nimi hylätään")
-        check(errors_after(c, {"action": "item_add", "item_id": "u", "type": "t", "name": "Teema", "icon": "theme:folder", "x": 230, "y": 10}) is None, "theme:-viite hyväksytään")
-        check(item(c, "u")["icon_source"] in ("theme", "placeholder", "file"), "theme:-kuvakkeella on lähde", item(c, "u"))
-        check(errors_after(c, {"action": "item_update", "item_id": "u", "icon": "path:" + png}) is None and item(c, "u")["icon_source"] == "path", "item_update vaihtaa viitteeseen")
+        # --- icon references ---
+        check(errors_after(c, {"action": "item_add", "item_id": "p", "type": "t", "name": "Path", "icon": "path:" + png, "x": 10, "y": 10}) is None, "a path: reference is accepted")
+        check(item(c, "p")["icon_source"] == "path", "a path: icon is loaded from the file", item(c, "p"))
+        check(errors_after(c, {"action": "item_add", "item_id": "q", "type": "t", "name": "Missing", "icon": "path:/does/not/exist.png", "x": 120, "y": 10}) is None, "a missing file is not an error")
+        check(item(c, "q")["icon_source"] != "path", "a missing file's icon is replaced", item(c, "q"))
+        check(errors_after(c, {"action": "item_add", "item_id": "r", "type": "t", "name": "Relative", "icon": "path:relative.png"}) is not None, "a relative path: is rejected")
+        check(errors_after(c, {"action": "item_add", "item_id": "s", "type": "t", "name": "Bad", "icon": "theme:../x"}) is not None, "an invalid theme: name is rejected")
+        check(errors_after(c, {"action": "item_add", "item_id": "u", "type": "t", "name": "Theme", "icon": "theme:folder", "x": 230, "y": 10}) is None, "a theme: reference is accepted")
+        check(item(c, "u")["icon_source"] in ("theme", "placeholder", "file"), "a theme: icon has a source", item(c, "u"))
+        check(errors_after(c, {"action": "item_update", "item_id": "u", "icon": "path:" + png}) is None and item(c, "u")["icon_source"] == "path", "item_update switches to a reference")
 
-        # --- vihje ---
+        # --- tooltip ---
         with open(os.path.join(SPEC, "qml", "tooltip.qml"), encoding="utf-8") as f:
             c.send({"action": "set_shell_qml", "target": "tooltip", "source": f.read()})
-        check(errors_after(c, {"action": "item_add", "item_id": "v", "type": "t", "name": "Vihjeellinen", "tooltip": "Oma vihje\nrivi 2", "x": 340, "y": 10}) is None, "item_add tooltip")
+        check(errors_after(c, {"action": "item_add", "item_id": "v", "type": "t", "name": "With tooltip", "tooltip": "Own tooltip\nline 2", "x": 340, "y": 10}) is None, "item_add tooltip")
         c.send({"action": "debug_tooltip", "item_id": "v"})
         txt = None
         for _ in range(20):
@@ -68,46 +68,46 @@ def main():
             if txt:
                 break
             time.sleep(0.1)
-        check(txt is not None and "Oma vihje" in txt and "rivi 2" in txt, "ikonin oma vihje näkyy", txt)
+        check(txt is not None and "Own tooltip" in txt and "line 2" in txt, "the icon's own tooltip shows", txt)
         c.send({"action": "debug_tooltip", "hide": True})
-        check(errors_after(c, {"action": "item_update", "item_id": "v", "tooltip": "Uusi"}) is None, "item_update tooltip")
+        check(errors_after(c, {"action": "item_update", "item_id": "v", "tooltip": "New"}) is None, "item_update tooltip")
 
         # --- container_open ---
         c.send({"action": "debug_open", "item_id": "v"})
         e = c.expect("container_open", 2)
-        check(e and e["item_id"] == "v", "säiliön avaus lähettää container_open", e)
+        check(e and e["item_id"] == "v", "opening a container sends container_open", e)
 
-        # --- taustalle pudotetut tiedostot ---
-        f1 = os.path.join(run, "pudotus.txt")
+        # --- files dropped on the background ---
+        f1 = os.path.join(run, "drop.txt")
         with open(f1, "w") as f:
             f.write("x")
         c.send({"action": "debug_drop_files", "item_id": "v", "files": [f1], "background": True, "container_id": "desktop"})
         e = c.expect("debug_file_drop", 2)
-        check(e and e["accepted"] is False, "ilman desktop_options-valintaa työpöydän tausta ei ota tiedostoja", e)
-        check(c.expect("background_files_dropped", 0.3) is None, "tapahtumaa ei lähetetä")
-        check(errors_after(c, {"action": "desktop_options", "accepts_files": True}) is None, "desktop_options hyväksytään")
+        check(e and e["accepted"] is False, "without the desktop_options choice the desktop background does not accept files", e)
+        check(c.expect("background_files_dropped", 0.3) is None, "no event is sent")
+        check(errors_after(c, {"action": "desktop_options", "accepts_files": True}) is None, "desktop_options is accepted")
         c.send({"action": "debug_drop_files", "item_id": "v", "files": [f1], "background": True, "container_id": "desktop"})
         e = c.expect("background_files_dropped", 2)
-        check(e and e["container_id"] == "desktop" and e["files"] == [f1], "työpöydän taustalle pudotus lähettää background_files_dropped", e)
+        check(e and e["container_id"] == "desktop" and e["files"] == [f1], "a drop on the desktop background sends background_files_dropped", e)
         c.send({"action": "debug_open", "item_id": "v"})
         time.sleep(0.4)
         c.send({"action": "debug_drop_files", "item_id": "v", "files": [f1], "background": True, "container_id": "v"})
         e = c.expect("background_files_dropped", 2)
-        check(e and e["container_id"] == "v", "säiliön ikkunan taustalle pudotus (accepts_files-tyyppi)", e)
-        check(errors_after(c, {"action": "desktop_options", "accepts_files": False}) is None, "valinnan voi poistaa")
+        check(e and e["container_id"] == "v", "a drop on a container window's background (an accepts_files type)", e)
+        check(errors_after(c, {"action": "desktop_options", "accepts_files": False}) is None, "the choice can be removed")
         c.send({"action": "debug_drop_files", "item_id": "v", "files": [f1], "background": True, "container_id": "desktop"})
         e = c.expect("debug_file_drop", 2)
-        check(e and e["accepted"] is False, "poistettu valinta estää pudotuksen", e)
+        check(e and e["accepted"] is False, "a removed choice prevents the drop", e)
 
-        # --- valikon kuvakkeet ---
-        entries = [{"type": "submenu", "label": "Ryhmä", "icon": "theme:applications-office", "items": [{"type": "item", "id": "x", "label": "X", "icon": "path:" + png}]},
+        # --- menu icons ---
+        entries = [{"type": "submenu", "label": "Group", "icon": "theme:applications-office", "items": [{"type": "item", "id": "x", "label": "X", "icon": "path:" + png}]},
                    {"type": "item", "id": "y", "label": "Y", "icon": "theme:folder"}]
-        check(errors_after(c, {"action": "set_start_menu", "items": entries}) is None, "valikkokohtien icon hyväksytään")
+        check(errors_after(c, {"action": "set_start_menu", "items": entries}) is None, "menu entries' icon is accepted")
         c.send({"action": "debug_start_menu"})
         m = c.expect("debug_menu", 2)
-        check(m and m["items"][0].get("icon") == "theme:applications-office" and m["items"][0]["items"][0].get("icon") == "path:" + png, "icon säilyy valikossa", m)
-        bad = [{"type": "item", "id": "z", "label": "Z", "icon": "kuva.png"}]
-        check(errors_after(c, {"action": "set_start_menu", "items": bad}) is not None, "kelpaamaton valikon icon hylätään")
+        check(m and m["items"][0].get("icon") == "theme:applications-office" and m["items"][0]["items"][0].get("icon") == "path:" + png, "the icon stays in the menu", m)
+        bad = [{"type": "item", "id": "z", "label": "Z", "icon": "image.png"}]
+        check(errors_after(c, {"action": "set_start_menu", "items": bad}) is not None, "an invalid menu icon is rejected")
     return R.summary()
 
 

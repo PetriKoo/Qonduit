@@ -10,18 +10,18 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 /**
- * Lukee tyyppimääritykset (spec/types.xml) tyyppirekisteriin. Ohjelmassa ei ole kovakoodattuja tyyppejä.
+ * Reads the type definitions (spec/types.xml) into the type registry. The program has no hard-coded types.
  *
  * @author petri
  */
 public final class TypeLoader {
 
-    /** Työpöydän juurisäiliön tyyppi: hyväksyy kaiken, ei rekisterissä. */
+    /** The type of the desktop's root container: accepts everything, not in the registry. */
     public static final ItemType ROOT = ItemType.container( "desktop", "" );
 
     private TypeLoader() { }
 
-    /** Elementin suorat lapset annetulla nimellä. */
+    /** The element's direct children with the given name. */
     static List<Element> children(Element parent, String tag) {
         List<Element> list = new ArrayList<>();
         for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
@@ -39,7 +39,7 @@ public final class TypeLoader {
                 case "separator" -> items.add( new ItemType.MenuItem( "separator", "", "" ) );
                 case "header" -> items.add( new ItemType.MenuItem( "header", "", requireAttr( e, "label", typeId ) ) );
                 case "item" -> items.add( new ItemType.MenuItem( "item", requireAttr( e, "id", typeId ), requireAttr( e, "label", typeId ) ) );
-                default -> throw new IllegalArgumentException( "Tuntematon valikon osa '" + e.getTagName() + "' tyypissä " + typeId );
+                default -> throw new IllegalArgumentException( "Unknown menu part '" + e.getTagName() + "' in the type " + typeId );
             }
         }
         return items;
@@ -47,7 +47,7 @@ public final class TypeLoader {
 
     private static String requireAttr(Element e, String name, String typeId) {
         if (!e.hasAttribute( name ) || e.getAttribute( name ).isBlank()) {
-            throw new IllegalArgumentException( "Valikon osalta <" + e.getTagName() + "> puuttuu " + name + " (tyyppi " + typeId + ")" );
+            throw new IllegalArgumentException( "The menu part <" + e.getTagName() + "> is missing " + name + " (type " + typeId + ")" );
         }
         return e.getAttribute( name );
     }
@@ -62,17 +62,22 @@ public final class TypeLoader {
         for (Element t : children( doc.getDocumentElement(), "type" )) {
             String id = t.getAttribute( "id" );
             if (id.isBlank() || ItemType.byId( id ) != null) {
-                throw new IllegalArgumentException( "Puuttuva tai kaksinkertainen tyypin id: '" + id + "'" );
+                throw new IllegalArgumentException( "Missing or duplicate type id: '" + id + "'" );
             }
             boolean container = "true".equals( t.getAttribute( "container" ) );
             ItemType type = container ? ItemType.container( id, t.getAttribute( "icon" ) )
                                       : ItemType.of( id, t.getAttribute( "icon" ) );
-            for (Element f : children( t, "field" )) type.field( f.getAttribute( "name" ), f.hasAttribute( "kind" ) ? f.getAttribute( "kind" ) : FieldKinds.TEXT );
+            type.formerly( t.getAttribute( "formerly" ) );
+            for (Element f : children( t, "field" )) {
+                type.field( f.getAttribute( "name" ), f.hasAttribute( "kind" ) ? f.getAttribute( "kind" ) : FieldKinds.TEXT );
+                type.formerField( f.getAttribute( "formerly" ), f.getAttribute( "name" ) );
+            }
             List<Element> iconFields = children( t, "icon-field" );
-            if (iconFields.size() > 1) throw new IllegalArgumentException( "Tyypillä " + id + " on useita icon-field-kohtia" );
+            if (iconFields.size() > 1) throw new IllegalArgumentException( "The type " + id + " has several icon-field entries" );
             for (Element f : iconFields) {
-                if (f.getAttribute( "name" ).isBlank()) throw new IllegalArgumentException( "icon-field vaatii nimen (tyyppi " + id + ")" );
+                if (f.getAttribute( "name" ).isBlank()) throw new IllegalArgumentException( "icon-field needs a name (type " + id + ")" );
                 type.iconField( f.getAttribute( "name" ) );
+                type.formerField( f.getAttribute( "formerly" ), f.getAttribute( "name" ) );
             }
 
             if (container) {
@@ -86,25 +91,25 @@ public final class TypeLoader {
             } else {
                 for (Element a : children( t, "action" )) {
                     String kind = a.getAttribute( "kind" );
-                    if (!Actions.isKnown( kind )) throw new IllegalArgumentException( "Tuntematon toiminto: " + kind );
+                    if (!Actions.isKnown( kind )) throw new IllegalArgumentException( "Unknown action: " + kind );
                     type.actionKind( kind );
                 }
             }
             for (Element m : children( t, "menu" )) type.menu( menuItems( m, id ) );
             for (Element m : children( t, "background-menu" )) {
-                if (!container) throw new IllegalArgumentException( "background-menu vaatii säiliötyypin: " + id );
+                if (!container) throw new IllegalArgumentException( "background-menu needs a container type: " + id );
                 type.backgroundMenu( menuItems( m, id ) );
             }
             type.register();
         }
 
-        // Hyväksytyt tyypit ratkaistaan vasta kun kaikki tyypit on luettu
+        // The accepted types are resolved only when all types have been read
         for (Map.Entry<ItemType, String> e : acceptsByType.entrySet()) {
             for (String ref : e.getValue().split( "," )) {
                 if (ref.isBlank()) continue;
                 ItemType accepted = ItemType.byId( ref.trim() );
                 if (accepted == null) {
-                    throw new IllegalArgumentException( "Tyyppi '" + e.getKey().getId() + "' hyväksyy tuntemattoman tyypin '" + ref.trim() + "'" );
+                    throw new IllegalArgumentException( "The type '" + e.getKey().getId() + "' accepts an unknown type '" + ref.trim() + "'" );
                 }
                 e.getKey().accepts( accepted );
             }

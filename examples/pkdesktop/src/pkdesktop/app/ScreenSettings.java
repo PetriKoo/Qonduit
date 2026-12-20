@@ -9,8 +9,8 @@ import org.w3c.dom.Node;
 import pkdesktop.SpecFiles;
 
 /**
- * Täysruudun näkymien tekstit ja ajat (spec/screens.xml). Puuttuva tiedosto tai avain ei kaada: teksti on silloin avain
- * itse ja luku nolla.
+ * The texts and times of the full-screen views (spec/screens.xml). A missing file or key does not crash: the text is then the key
+ * itself and the number zero.
  *
  * @author petri
  */
@@ -21,30 +21,34 @@ final class ScreenSettings {
 
     static ScreenSettings load() {
         ScreenSettings s = new ScreenSettings();
-        try {
-            if (SpecFiles.url( "screens.xml" ) == null) return s;
-            try (InputStream in = SpecFiles.open( "screens.xml" )) {
-                Document doc = SpecFiles.parseXml( in );
-                for (Node n = doc.getDocumentElement().getFirstChild(); n != null; n = n.getNextSibling()) {
-                    if (!(n instanceof Element e)) continue;
-                    if (e.getTagName().equals( "string" )) s.texts.put( e.getAttribute( "key" ), e.getTextContent() );
-                    if (e.getTagName().equals( "number" )) s.numbers.put( e.getAttribute( "key" ), Integer.parseInt( e.getAttribute( "value" ).trim() ) );
-                }
-            }
-        } catch (Exception ex) {
-            System.err.println( "Näkymien asetusten luku epäonnistui (spec/screens.xml): " + ex );
-        }
+        // The shipped texts first, then the user's own file over them: a key missing from an older own file gets the default
+        java.net.URL shipped = SpecFiles.shippedUrl( "screens.xml" ), used = SpecFiles.url( "screens.xml" );
+        if (shipped != null && !shipped.equals( used )) s.read( shipped );
+        if (used != null) s.read( used );
         return s;
     }
 
-    /** Teksti avaimella; {@code {nimi}} korvataan parametreilla ({@code "nimi", arvo, ...}). */
+    private void read(java.net.URL url) {
+        try (InputStream in = url.openStream()) {
+            Document doc = SpecFiles.parseXml( in );
+            for (Node n = doc.getDocumentElement().getFirstChild(); n != null; n = n.getNextSibling()) {
+                if (!(n instanceof Element e)) continue;
+                if (e.getTagName().equals( "string" )) texts.put( e.getAttribute( "key" ), e.getTextContent() );
+                if (e.getTagName().equals( "number" )) numbers.put( e.getAttribute( "key" ), Integer.parseInt( e.getAttribute( "value" ).trim() ) );
+            }
+        } catch (Exception ex) {
+            System.err.println( "Reading the view settings failed (" + url + "): " + ex );
+        }
+    }
+
+    /** A text by key; {@code {name}} is replaced with the parameters ({@code "name", value, ...}). */
     String text(String key, String... params) {
         String t = texts.getOrDefault( key, key );
         for (int i = 0; i + 1 < params.length; i += 2) t = t.replace( "{" + params[i] + "}", params[i + 1] );
         return t;
     }
 
-    /** Kaikki tekstit, joiden avain alkaa etuliitteellä (etuliite poistettuna): QML:n {@code host.data.texts}. */
+    /** All texts whose key starts with the prefix (the prefix removed): the QML's {@code host.data.texts}. */
     Map<String, Object> withPrefix(String prefix) {
         Map<String, Object> out = new java.util.LinkedHashMap<>();
         texts.forEach( (k, v) -> { if (k.startsWith( prefix )) out.put( k.substring( prefix.length() ), v ); } );

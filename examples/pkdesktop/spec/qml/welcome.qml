@@ -1,6 +1,6 @@
 import QtQuick
 
-// Tervetuloruutu (PKDesktop-moduuli, LoginUi.java): logo ja tervehdys. Logo tulee data-osoitteena (host.data.logo), teksti host.data.greeting.
+// The welcome screen (the PKDesktop module, LoginUi.java): the logo and a greeting. The logo comes as a data address (host.data.logo), the text host.data.greeting.
 Item {
     readonly property var d: host.data
     readonly property var c: d.colors

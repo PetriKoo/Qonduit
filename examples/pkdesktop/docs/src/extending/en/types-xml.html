@@ -41,6 +41,7 @@ which makes this the safest and fastest way to add features.</p>
 <tr><td><code>&lt;on-drop&gt;&lt;ask …&gt;</code></td><td>Drop question: <code>field</code>, <code>kind</code> (<code>text</code>, <code>positive-number</code>…), <code>required</code>, <code>default</code>, <code>question</code>, <code>error</code>. In the text, <code>{item}</code> and <code>{container}</code></td></tr>
 <tr><td><code>&lt;menu&gt;</code>, <code>&lt;background-menu&gt;</code></td><td>Menu of an icon and menu of an empty spot in a container. <code>open</code>, <code>rename</code>, <code>delete</code> are handled by the host</td></tr>
 <tr><td><code>&lt;action kind="count-report"/&gt;</code></td><td>A double click runs a built-in action (see below)</td></tr>
+<tr><td><code>formerly</code></td><td>On <code>&lt;type&gt;</code>, <code>&lt;field&gt;</code> or <code>&lt;icon-field&gt;</code>: the earlier id or name. Renaming a type or a field would otherwise orphan the data of saved desktops; with <code>formerly</code> they are converted when loaded (SPEC.md 4.7)</td></tr>
 </table>
 <p>The full description is in <code>spec/SPEC.md</code> (chapter 4).</p>
 

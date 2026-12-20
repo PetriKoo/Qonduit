@@ -2,13 +2,13 @@
 
 QPixmap ObjectDesktop::loadIcon(const QString& name, const QImage& custom, bool onDark, const QString& fallbackLetter) {
     QImage img = custom;
-    if (img.isNull() && IconRef::isRef(name)) img = IconRef::load(name, Theme::instance().metric("icon_size") * 2);   // teeman kuvake tai kuvatiedosto
-    if (img.isNull() && !name.isEmpty() && !name.contains('/') && !IconRef::isRef(name)) {   // vain tiedostonimi, ei polkua
+    if (img.isNull() && IconRef::isRef(name)) img = IconRef::load(name, Theme::instance().metric("icon_size") * 2);   // a theme icon or an image file
+    if (img.isNull() && !name.isEmpty() && !name.contains('/') && !IconRef::isRef(name)) {   // a file name only, no path
         for (const QString& dir : {specDir_ + "/icons", cacheDir_ + "/icons"}) {
             if (QFileInfo::exists(dir + "/" + name) && img.load(dir + "/" + name)) break;
         }
     }
-    if (img.isNull()) {   // paikkamerkki: harmaa ruutu ja tyypin ensimmäinen kirjain
+    if (img.isNull()) {   // placeholder: a grey square and the type's first letter
         const int kIconSize = Theme::instance().metric("icon_size");
         QPixmap pm(kIconSize, kIconSize);
         pm.fill(Qt::transparent);
@@ -39,14 +39,14 @@ QImage ObjectDesktop::customIcon(ClientConnection* owner, const QString& name) c
     return name.isEmpty() ? QImage() : customIcons_.value(owner).images.value(name);
 }
 
-// Kuvake: olion oma nimi, jos se löytyy, muuten tyypin; kummallekin ensin moduulin lähettämä kuva, sitten tiedosto isännän
-// kansiosta, ja viimeisenä paikkamerkki. Palauttaa käytettävän nimen (tai tyypin nimen paikkamerkille) ja lähteen.
+// The icon: the object's own name if it is found, otherwise the type's; for each first the image sent by the module, then a file from the host's
+// folder, and last the placeholder. Returns the name to use (or the type's name for the placeholder) and the source.
 QString ObjectDesktop::resolveIcon(const SceneItem& item, QString* name) const {
     const TypeDef* t = scene_.typeOfItem(item);
     const QString candidates[2] = {item.icon, t ? t->icon : QString()};
     for (const QString& n : candidates) {
         if (n.isEmpty()) continue;
-        if (IconRef::isRef(n)) {   // theme:/path: -viite: käytetään, jos kuva löytyy
+        if (IconRef::isRef(n)) {   // a theme:/path: reference: used if the image is found
             if (!IconRef::load(n, 16).isNull()) { *name = n; return n.startsWith("theme:") ? "theme" : "path"; }
             continue;
         }
@@ -99,29 +99,29 @@ bool ObjectDesktop::defineIcon(ClientConnection* client, const QJsonObject& m, Q
         return false;
     };
     const QString name = m.value("icon").toString();
-    if (!m.value("icon").isString() || name.isEmpty() || !validIconName(name)) return bad("icon: kuvakkeen nimi (kirjaimet, numerot, piste, alaviiva, viiva; enintään 64 merkkiä, ei polkua)");
-    if (!m.value("data").isString()) return bad("data: kuva base64-koodattuna merkkijonona");
+    if (!m.value("icon").isString() || name.isEmpty() || !validIconName(name)) return bad("icon: an icon name (letters, digits, dot, underscore, hyphen; at most 64 characters, no path)");
+    if (!m.value("data").isString()) return bad("data: the image as a base64-encoded string");
     const auto decoded = QByteArray::fromBase64Encoding(m.value("data").toString().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
-    if (!decoded) return bad("data: virheellinen base64");
+    if (!decoded) return bad("data: invalid base64");
     const QByteArray bytes = *decoded;
-    if (bytes.isEmpty() || bytes.size() > kMaxIconBytes) return bad(QString("data: kuvan koko 1–%1 tavua").arg(kMaxIconBytes));
+    if (bytes.isEmpty() || bytes.size() > kMaxIconBytes) return bad(QString("data: the image's size 1–%1 bytes").arg(kMaxIconBytes));
     QBuffer buf;
     buf.setData(bytes);
     buf.open(QIODevice::ReadOnly);
     QImageReader reader(&buf);
     const QByteArray format = reader.format();
-    if (format != "png" && format != "jpeg" && format != "gif" && format != "bmp") return bad("data: kuvan muoto pitää olla PNG, JPEG, GIF tai BMP");
+    if (format != "png" && format != "jpeg" && format != "gif" && format != "bmp") return bad("data: the image's format must be PNG, JPEG, GIF or BMP");
     const QSize size = reader.size();
-    if (!size.isValid() || size.width() > kMaxPixels || size.height() > kMaxPixels) return bad(QString("data: kuva enintään %1×%1 pikseliä").arg(kMaxPixels));
+    if (!size.isValid() || size.width() > kMaxPixels || size.height() > kMaxPixels) return bad(QString("data: an image of at most %1×%1 pixels").arg(kMaxPixels));
     const QImage img = reader.read();
-    if (img.isNull()) return bad("data: kuvaa ei voi lukea");
+    if (img.isNull()) return bad("data: the image cannot be read");
     CustomIcons& mine = customIcons_[client];
     const qint64 old = mine.images.contains(name) ? qint64(mine.images.value(name).sizeInBytes()) : 0;
-    if (!mine.images.contains(name) && mine.images.size() >= kMaxIconsPerClient) return bad("liikaa kuvakkeita (enintään 500)");
-    if (mine.bytes - old + img.sizeInBytes() > kMaxTotalBytes) return bad("kuvakkeiden yhteiskoko ylittää rajan (16 Mt)");
+    if (!mine.images.contains(name) && mine.images.size() >= kMaxIconsPerClient) return bad("too many icons (at most 500)");
+    if (mine.bytes - old + img.sizeInBytes() > kMaxTotalBytes) return bad("the icons' total size exceeds the limit (16 MB)");
     mine.bytes += img.sizeInBytes() - old;
     mine.images.insert(name, img);
-    // Uusi tai korvattu kuva: moduulin ikonit piirtyvät uudelleen (myös ne, jotka palasivat tyypin kuvakkeeseen puuttuvan takia)
+    // A new or replaced image: the module's icons are redrawn (also those that fell back to the type's icon because it was missing)
     iconCache_.clear();
     for (const SceneItem& i : scene_.itemsOf(client)) emit scene_.itemChanged(i.key);
     return true;

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Isännän varavaihtoehdot, kun moduuli ei ole lähettänyt QML:ää: uuden olion nimikysely (QInputDialog) ja sammutusvahvistus (QMessageBox).
-Muut varavaihtoehdot (QMenu, widget-tehtäväpalkki, QLineEdit-nimeäminen, Qt:n ikkunakehys) on katettu test_selection-, test_menus-, test_ui-, test_rename-
-ja test_frame-testeissä. Ajaa isännän ilman näyttöä.
+"""The host's fallbacks when the module has not sent QML: the new object's name prompt (QInputDialog) and the shutdown confirmation (QMessageBox).
+The other fallbacks (QMenu, the widget taskbar, QLineEdit renaming, Qt's window frame) are covered in the test_selection, test_menus, test_ui, test_rename
+and test_frame tests. Runs the host without a display.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_fallback.py
+Usage (from the project's root):  python3 host/tests/test_fallback.py
 """
 import os
 import sys
@@ -36,39 +36,39 @@ def main():
     with running_host() as (sock, cache, run):
         c = Client(sock)
         c.iconpane = False
-        c.hello("varavaihtoehdot")
-        c.send({"action": "define_type", "type": "tuote", "label": "Tuote", "creatable": True})
+        c.hello("fallbacks")
+        c.send({"action": "define_type", "type": "product", "label": "Product", "creatable": True})
 
-        # --- uuden olion nimikysely: QInputDialog ---
-        c.send({"action": "debug_background_menu_click", "container_id": "desktop", "id": "new:tuote", "x": 11, "y": 22, "dialog": True})
+        # --- the new object's name prompt: QInputDialog ---
+        c.send({"action": "debug_background_menu_click", "container_id": "desktop", "id": "new:product", "x": 11, "y": 22, "dialog": True})
         m = wait_modal(c)
-        check(m["open"] and m["kind"] == "input" and m["title"] == "Uusi Tuote" and m["label"] == "Nimi:", "nimikysely avautuu QInputDialogina kielipaketin teksteillä", m)
-        modal(c, **{"text": "  Kahvi  ", "do": "accept"})
+        check(m["open"] and m["kind"] == "input" and m["title"] == "New Product" and m["label"] == "Name:", "the name prompt opens as a QInputDialog with the language pack's texts", m)
+        modal(c, **{"text": "  Coffee  ", "do": "accept"})
         e = c.expect("item_create_request", 3)
-        check(e and e["type"] == "tuote" and e["name"] == "Kahvi" and e["x"] == 11 and e["y"] == 22, "OK lähettää luontipyynnön (nimi trimmattu)", e)
-        check(wait_modal(c, False)["open"] is False, "kysely sulkeutuu")
+        check(e and e["type"] == "product" and e["name"] == "Coffee" and e["x"] == 11 and e["y"] == 22, "OK sends a creation request (the name trimmed)", e)
+        check(wait_modal(c, False)["open"] is False, "the prompt closes")
 
-        c.send({"action": "debug_background_menu_click", "container_id": "desktop", "id": "new:tuote", "x": 1, "y": 2, "dialog": True})
+        c.send({"action": "debug_background_menu_click", "container_id": "desktop", "id": "new:product", "x": 1, "y": 2, "dialog": True})
         wait_modal(c)
-        modal(c, **{"text": "Ei", "do": "reject"})
-        check(c.expect("item_create_request", 0.8) is None and wait_modal(c, False)["open"] is False, "Peruuta ei lähetä mitään")
+        modal(c, **{"text": "No", "do": "reject"})
+        check(c.expect("item_create_request", 0.8) is None and wait_modal(c, False)["open"] is False, "Cancel sends nothing")
 
-        c.send({"action": "debug_background_menu_click", "container_id": "desktop", "id": "new:tuote", "x": 1, "y": 2, "dialog": True})
+        c.send({"action": "debug_background_menu_click", "container_id": "desktop", "id": "new:product", "x": 1, "y": 2, "dialog": True})
         wait_modal(c)
         modal(c, **{"text": "   ", "do": "accept"})
-        check(c.expect("item_create_request", 0.8) is None, "tyhjää nimeä ei lähetetä")
+        check(c.expect("item_create_request", 0.8) is None, "an empty name is not sent")
 
-        # --- sammutusvahvistus: QMessageBox ---
+        # --- the shutdown confirmation: QMessageBox ---
         c.send({"action": "request_shutdown", "confirm": True})
         m = wait_modal(c)
-        check(m["open"] and m["kind"] == "message" and m["title"] == "Sammuta" and m["text"] == "Sammutetaanko Qonduit?" and m["buttons"] == ["Kyllä", "Ei"],
-              "sammutusvahvistus on QMessageBox kielipaketin teksteillä", m)
-        modal(c, **{"do": "click", "button": "Ei"})
-        check(wait_modal(c, False)["open"] is False and c.expect("shutdown", 0.6) is None, "Ei jättää käyntiin")
+        check(m["open"] and m["kind"] == "message" and m["title"] == "Shut down" and m["text"] == "Shut down Qonduit?" and m["buttons"] == ["Yes", "No"],
+              "the shutdown confirmation is a QMessageBox with the language pack's texts", m)
+        modal(c, **{"do": "click", "button": "No"})
+        check(wait_modal(c, False)["open"] is False and c.expect("shutdown", 0.6) is None, "No keeps running")
         c.send({"action": "request_shutdown", "confirm": True})
         wait_modal(c)
-        modal(c, **{"do": "click", "button": "Kyllä"})
-        check(c.expect("shutdown", 3) is not None, "Kyllä sammuttaa (shutdown-tapahtuma)")
+        modal(c, **{"do": "click", "button": "Yes"})
+        check(c.expect("shutdown", 3) is not None, "Yes shuts down (the shutdown event)")
     return R.summary()
 
 

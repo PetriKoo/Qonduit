@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 import org.w3c.dom.Element;
 
 /**
- * Säiliön yhteenveto, joka on määritelty types.xml:ssä (SPEC.md 4.3).
+ * A container's summary defined in types.xml (SPEC.md 4.3).
  *
  * @author petri
  */
@@ -36,27 +36,27 @@ public final class SummarySpec {
             String op = v.getAttribute( "op" );
             String format = v.hasAttribute( "format" ) ? v.getAttribute( "format" ) : "number";
             if (!format.equals( "number" ) && !format.equals( "money" )) {
-                throw new IllegalArgumentException( "Tuntematon format: " + format );
+                throw new IllegalArgumentException( "Unknown format: " + format );
             }
             switch (op) {
                 case "count" -> values.add( new Value( name, false, List.of(), format ) );
                 case "sum" -> values.add( new Value( name, true, parseFactors( v.getAttribute( "of" ) ), format ) );
-                default -> throw new IllegalArgumentException( "Tuntematon op: " + op );
+                default -> throw new IllegalArgumentException( "Unknown op: " + op );
             }
         }
-        // Tuntemattomat paikanvaraajat ovat virhe jo määrityksiä luettaessa
+        // Unknown placeholders are an error already when the definitions are read
         Matcher m = PLACEHOLDER.matcher( template );
         while (m.find()) {
             String name = m.group( 1 );
             if (!name.equals( "incomplete" ) && values.stream().noneMatch( x -> x.name().equals( name ) )) {
-                throw new IllegalArgumentException( "Tuntematon paikanvaraaja yhteenvedossa: {" + name + "}" );
+                throw new IllegalArgumentException( "Unknown placeholder in the summary: {" + name + "}" );
             }
         }
     }
 
     public static SummarySpec parse(Element el) { return new SummarySpec( el ); }
 
-    /** Kentät, joihin yhteenveto viittaa (tekijät). */
+    /** The fields the summary refers to (the factors). */
     public java.util.Set<String> fieldNames() {
         java.util.Set<String> names = new java.util.LinkedHashSet<>();
         for (Value v : values) for (Factor f : v.factors()) names.add( f.field() );
@@ -64,7 +64,7 @@ public final class SummarySpec {
     }
 
     private static List<Factor> parseFactors(String of) {
-        if (of.isBlank()) throw new IllegalArgumentException( "sum vaatii of-attribuutin" );
+        if (of.isBlank()) throw new IllegalArgumentException( "sum needs the of attribute" );
         List<Factor> factors = new ArrayList<>();
         for (String part : of.split( "\\*" )) {
             int q = part.indexOf( '?' );
@@ -72,7 +72,7 @@ public final class SummarySpec {
             BigDecimal def = null;
             if (q >= 0) {
                 def = Numbers.parse( part.substring( q + 1 ) );
-                if (def == null) throw new IllegalArgumentException( "Virheellinen oletusarvo: " + part );
+                if (def == null) throw new IllegalArgumentException( "Invalid default value: " + part );
             }
             factors.add( new Factor( field, def ) );
         }
@@ -100,7 +100,7 @@ public final class SummarySpec {
                 if (!complete) break;
                 products.put( v.name(), product );
             }
-            // Epätäydellinen rivi jätetään pois kaikista arvoista
+            // An incomplete row is left out of all values
             if (!complete) { incomplete++; continue; }
             for (Value v : values) {
                 if (v.sum()) sums.merge( v.name(), products.get( v.name() ), BigDecimal::add );
@@ -127,7 +127,7 @@ public final class SummarySpec {
         return out.toString();
     }
 
-    // Kentän arvo luvuksi; puuttuva tai tyhjä kenttä antaa oletuksen, virheellinen arvo null
+    // The field's value as a number; a missing or empty field gives the default, an invalid value null
     private static BigDecimal factorValue(DesktopItem row, Factor f) {
         String text = row.getProperties().get( f.field() );
         if (text == null || text.isBlank()) return f.defaultValue();

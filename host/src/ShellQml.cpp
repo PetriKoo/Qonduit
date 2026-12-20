@@ -16,14 +16,14 @@ const QStringList& ShellQml::targets() {
 }
 
 QString ShellQml::set(QObject* owner, const QString& target, const QJsonValue& source, const QJsonValue& data) {
-    if (!targets().contains(target)) return "target: pitää olla " + targets().join(", ");
-    if (!source.isUndefined() && !source.isString()) return "source: pitää olla merkkijono";
-    if (!data.isUndefined() && !data.isObject()) return "data: pitää olla objekti";
+    if (!targets().contains(target)) return "target: must be " + targets().join(", ");
+    if (!source.isUndefined() && !source.isString()) return "source: must be a string";
+    if (!data.isUndefined() && !data.isObject()) return "data: must be an object";
     if (source.isString()) {
         const QString err = QmlView::validate(source.toString());
         if (!err.isEmpty()) return err;
     } else if (!has(target)) {
-        return target + ": lähetä ensin QML-lähde (source)";
+        return target + ": send the QML source (source) first";
     }
     QList<Layer>& list = layers_[target];
     list.removeIf([](const Layer& l) { return l.owner.isNull(); });
@@ -35,7 +35,7 @@ QString ShellQml::set(QObject* owner, const QString& target, const QJsonValue& s
     }
     if (source.isString()) {
         list[idx].source = source.toString();
-        list.move(idx, int(list.size()) - 1);   // uusin lähde on päällimmäinen
+        list.move(idx, int(list.size()) - 1);   // the newest source is on top
         idx = int(list.size()) - 1;
         errorCounts_.remove(target);
     }

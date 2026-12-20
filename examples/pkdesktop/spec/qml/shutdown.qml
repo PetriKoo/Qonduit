@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Controls
 
-// Sammutusvahvistus (Qonduit-isäntä, ShutdownDialog Shell.cpp:ssä). Moduuli lähettää tämän `set_shell_qml`-viestillä (target shutdown, protokolla 13.6). Värit tulevat teemasta (spec/theme.xml), tekstit isännän kielipaketista
-// (spec/strings.xml: shutdown.title, shutdown.question, button.yes, button.no) isäntä antaa ne QML:lle (host.data).
-// Vastaus menee isännälle tapahtumana answer {button: "yes" | "no"}. Esc = Ei; kohdistus alkaa turvallisesta vaihtoehdosta (Ei).
-// Jos moduuli ei ole lähettänyt tätä, isäntä käyttää Qt:n tavallista valintaikkunaa.
+// Shutdown confirmation (Qonduit host, ShutdownDialog in Shell.cpp). The module sends this with the `set_shell_qml` message (target shutdown, protocol 13.6). The colors come from the theme (spec/theme.xml), the texts from the host's language pack
+// (spec/strings.xml: shutdown.title, shutdown.question, button.yes, button.no); the host gives them to the QML (host.data).
+// The answer goes to the host as the event answer {button: "yes" | "no"}. Esc = No; the focus starts on the safe choice (No).
+// If the module has not sent this, the host uses Qt's ordinary dialog.
 Rectangle {
     id: root
     readonly property var d: host.data
@@ -16,7 +16,7 @@ Rectangle {
 
     function choose(id) { host.send("answer", { button: id }) }
     Keys.onEscapePressed: choose("no")
-    Keys.onReturnPressed: choose("no")   // ellei kohdistus ole painikkeella: turvallinen vaihtoehto
+    Keys.onReturnPressed: choose("no")   // unless the focus is on a button: the safe choice
     Keys.onEnterPressed: choose("no")
 
     Row {

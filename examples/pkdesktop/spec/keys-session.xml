@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Tavallisen työpöytäympäristön (session-tila) lisänäppäimet keys.xml:n päälle. Toiminto "session" suoritetaan SessionModule-luokassa (src/pkdesktop/app/SessionModule.java);
-  arg on toiminnon nimi:
-    lock | suspend | run (komento-ikkuna) | terminal | files (kotikansio tiedostonhallinnassa) | screenshot
+  Extra keys of the ordinary desktop environment (session mode) on top of keys.xml. The action "session" is run in the SessionModule class (src/pkdesktop/app/SessionModule.java);
+  arg is the action's name:
+    lock | suspend | run (command window) | terminal | files (the home folder in the file manager) | screenshot
     volume-up | volume-down | volume-mute | mic-mute | brightness-up | brightness-down | media-play | media-next | media-prev | media-stop
-  Toiminnot käyttävät ensimmäistä asennettua ohjelmaa (esim. wpctl/pactl/amixer, brightnessctl, playerctl, spectacle/gnome-screenshot).
-  Näppäimet voi vaihtaa tai poistaa täältä; toisen ohjelman jo varaama yhdistelmä ei estä muita.
+  The actions use the first installed program (e.g. wpctl/pactl/amixer, brightnessctl, playerctl, spectacle/gnome-screenshot).
+  The keys can be changed or removed here; a combination already taken by another program does not prevent the others.
 -->
 <pkdesktop-keys version="1">
   <key combo="Super+l" action="session" arg="lock"/>

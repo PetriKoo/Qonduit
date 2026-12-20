@@ -6,8 +6,8 @@ import qonduit.client.HostWm.Area;
 import qonduit.client.HostWm.Rect;
 
 /**
- * Valmiita ikkunoiden asetteluja: laskevat jokaiselle ikkunalle suorakulmion (kehys mukaan lukien) työpöytäalueella.
- * Käytä {@link HostWm#placeOuter}illa.
+ * Ready-made window layouts: they compute a rectangle (frame included) in the desktop area for every window.
+ * Use them with {@link HostWm#placeOuter}.
  *
  * @author petri
  */
@@ -15,7 +15,7 @@ public final class WmLayouts {
 
     private WmLayouts() { }
 
-    /** Ruudukko: sarakkeita ceil(sqrt(n)), rivit jakautuvat tasan; viimeisen rivin ikkunat levenevät täyttämään rivin. */
+    /** Grid: ceil(sqrt(n)) columns, the rows share the height evenly; the windows of the last row widen to fill the row. */
     public static List<Rect> grid(int n, Area area) {
         List<Rect> out = new ArrayList<>();
         if (n <= 0) return out;
@@ -31,7 +31,7 @@ public final class WmLayouts {
         return out;
     }
 
-    /** Pääikkuna vasemmalla ({@code ratio} leveydestä, esim. 0.6) ja loput pinossa oikealla. Yksi ikkuna täyttää alueen. */
+    /** The master window on the left ({@code ratio} of the width, e.g. 0.6) and the rest stacked on the right. One window fills the area. */
     public static List<Rect> mainStack(int n, Area area, double ratio) {
         List<Rect> out = new ArrayList<>();
         if (n <= 0) return out;

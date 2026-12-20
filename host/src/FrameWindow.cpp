@@ -9,7 +9,7 @@
 FrameWindow::FrameWindow(FrameRegistry* registry) : QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::X11BypassWindowManagerHint), reg_(registry) {
     setAttribute(Qt::WA_DeleteOnClose);
     setAttribute(Qt::WA_QuitOnClose, false);
-    setAttribute(Qt::WA_ShowWithoutActivating);   // kohdistuksen antaa rekisteri
+    setAttribute(Qt::WA_ShowWithoutActivating);   // the registry gives the focus
     QWidget::setWindowTitle("qonduit-frame");
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(0, 0, 0, 0);
@@ -36,7 +36,7 @@ QPoint FrameWindow::origin() const {
 void FrameWindow::showMinimized() {
     if (minimized_) return;
     minimized_ = true;
-    emit windowStateChanged(Qt::WindowNoState, Qt::WindowMinimized);   // ennen piilotusta: piilotus aktivoi toisen ikkunan
+    emit windowStateChanged(Qt::WindowNoState, Qt::WindowMinimized);   // before hiding: hiding activates another window
     hide();
 }
 
@@ -50,7 +50,7 @@ bool FrameWindow::isActiveFrame() const { return reg_ && reg_->active() == this;
 
 void FrameWindow::showEvent(QShowEvent* e) {
     QWidget::showEvent(e);
-    if (minimized_) {   // show() palauttaa pienennetyn ikkunan
+    if (minimized_) {   // show() restores a minimized window
         minimized_ = false;
         emit windowStateChanged(Qt::WindowMinimized, Qt::WindowNoState);
     }
@@ -101,11 +101,11 @@ void FrameRegistry::activate(FrameWindow* frame) {
         frame->raise();
         raiseAbove(frame);
         emit raised();
-        if (!frame->property("pk_foreign").toBool()) {   // Qonduitin oma ikkuna: näppäimistökohdistus Qt:lle (ohjelman ikkunalle sen antaa ikkunanhallinta)
+        if (!frame->property("pk_foreign").toBool()) {   // Qonduit's own window: the keyboard focus to Qt (window management gives it to a program's window)
             if (QWindow* w = frame->windowHandle()) w->requestActivate();
         }
     }
-    else if (desktop_) {   // ei aktiivista ikkunaa: kuori saa kohdistuksen
+    else if (desktop_) {   // no active window: the shell gets the focus
         if (QWindow* w = desktop_->window()->windowHandle()) w->requestActivate();
     }
     if (active_ == frame) return;
@@ -113,7 +113,7 @@ void FrameRegistry::activate(FrameWindow* frame) {
     emit activated(frame);
 }
 
-// Aktiivinen ikkuna piilotettiin tai suljettiin: seuraavaksi viimeksi käytetty näkyvä ikkuna (MDI-alueen toiminta)
+// The active window was hidden or closed: next the most recently used visible window (how an MDI area works)
 void FrameRegistry::noteHidden(FrameWindow* frame) {
     if (active_ != frame) return;
     active_.clear();

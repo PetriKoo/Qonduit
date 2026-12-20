@@ -19,13 +19,13 @@ patch(2, "hostui-event-import", "../../java/src/qonduit/client/HostUi.java",
       "import java.util.function.Consumer;\n",
       "import java.util.function.BiConsumer;\nimport java.util.function.Consumer;\n")
 patch(2, "hostui-event-method", "../../java/src/qonduit/client/HostUi.java",
-      "    /** Käynnistä-valikon kohta valittu (kohdan {@code id}). */",
+      "    /** A start menu item was chosen (the item's {@code id}). */",
       """    private BiConsumer<String, Object> onShellQmlEvent = (name, value) -> { };
 
     /** An event from the QML of the taskbar that the host does not handle itself, e.g. {@code host.send("palette")}: its name and value. */
     public void onShellQmlEvent(BiConsumer<String, Object> handler) { this.onShellQmlEvent = handler; }
 
-    /** Käynnistä-valikon kohta valittu (kohdan {@code id}). */""")
+    /** A start menu item was chosen (the item's {@code id}). */""")
 patch(2, "hostui-event-dispatch", "../../java/src/qonduit/client/HostUi.java",
       '        if (!event.equals( "menu_action" )) return false;\n',
       '        if (event.equals( "shell_qml_event" )) {\n            onShellQmlEvent.accept( String.valueOf( m.get( "name" ) ), m.get( "value" ) );\n            return true;\n        }\n        if (!event.equals( "menu_action" )) return false;\n')

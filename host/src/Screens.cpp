@@ -20,10 +20,10 @@ ScreenWidget::ScreenWidget(QWidget* content, const Options& options, QWidget* pa
         content->layout()->setContentsMargins(options.margins);
         if (options.spacing >= 0) content->layout()->setSpacing(options.spacing);
     }
-    // Taustakuva piirretään uudelleen teeman vaihtuessa
+    // The wallpaper is redrawn when the theme changes
     connect(&Theme::instance(), &Theme::changed, this, [this] { background_ = QPixmap(); update(); });
 
-    // Häivytys koko näkymälle (myös lapsille) peittävyysefektillä
+    // Fading for the whole view (children too) with an opacity effect
     effect_ = new QGraphicsOpacityEffect(this);
     effect_->setOpacity(options.fadeIn > 0 ? 0.0 : 1.0);
     if (options.fadeIn > 0 || options.fadeOut > 0) setGraphicsEffect(effect_);

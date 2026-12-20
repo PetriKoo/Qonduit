@@ -1,37 +1,37 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  PKDesktopin tekstit (kielipaketti). Avain -> teksti; {nimi} korvataan ajon aikana. Muoto: ../../protocol.md luku 9.
-  PKDesktop-moduuli lähettää tämän isännälle käynnistyessään (set_strings). Arvot ovat samat kuin isännän sisäänrakennetut
-  oletukset (paitsi isännän nimi: menu.host_name ja shutdown.question): uusi kieli = kopioi tiedosto ja käännä tekstit.
+  PKDesktop's texts (a language pack). Key -> text; {name} is replaced at run time. Format: ../../protocol.md chapter 9.
+  The PKDesktop module sends this to the host when it starts (set_strings). The values are the same as the host's built-in
+  defaults (except the host's name: menu.host_name and shutdown.question): a new language = copy the file and translate the texts.
 -->
-<pkdesktop-strings language="fi" version="1">
-  <string key="button.cancel">Peruuta</string>
-  <string key="button.no">Ei</string>
+<pkdesktop-strings language="en" version="1">
+  <string key="button.cancel">Cancel</string>
+  <string key="button.no">No</string>
   <string key="button.ok">OK</string>
-  <string key="button.yes">Kyllä</string>
-  <string key="clock.date_format">d.M.yyyy</string>
+  <string key="button.yes">Yes</string>
+  <string key="clock.date_format">yyyy-MM-dd</string>
   <string key="clock.time_format">HH:mm</string>
-  <string key="item.delete">Poista…</string>
-  <string key="item.name_label">Nimi:</string>
-  <string key="item.new">Uusi {type}…</string>
-  <string key="item.new_title">Uusi {type}</string>
-  <string key="item.open">Avaa</string>
-  <string key="item.rename">Nimeä uudelleen…</string>
-  <string key="locale">fi</string>
+  <string key="item.delete">Delete…</string>
+  <string key="item.name_label">Name:</string>
+  <string key="item.new">New {type}…</string>
+  <string key="item.new_title">New {type}</string>
+  <string key="item.open">Open</string>
+  <string key="item.rename">Rename…</string>
+  <string key="locale">en</string>
   <string key="menu.host_name">PKDesktop</string>
-  <string key="menu.no_modules">(ei moduuleja)</string>
-  <string key="menu.shutdown">Sammuta</string>
-  <string key="notice.drop_invalid">Pudotus ei kelpaa</string>
-  <string key="notice.drop_rejected">«{name}» ei hyväksy tätä tyyppiä</string>
-  <string key="notice.drop_timeout">Moduuli ei vastannut pudotukseen</string>
-  <string key="notice.module_ended">{app} päättyi</string>
-  <string key="notice.module_start_failed">Moduulin käynnistys epäonnistui: {name}</string>
-  <string key="shutdown.question">Sammutetaanko PKDesktop?</string>
-  <string key="shutdown.title">Sammuta</string>
-  <string key="taskbar.start">Käynnistä</string>
-  <string key="window.above">Pidä päällimmäisenä</string>
-  <string key="window.close">Sulje</string>
-  <string key="window.maximize">Suurenna</string>
-  <string key="window.minimize">Pienennä</string>
-  <string key="window.restore">Palauta</string>
+  <string key="menu.no_modules">(no modules)</string>
+  <string key="menu.shutdown">Shut down</string>
+  <string key="notice.drop_invalid">Invalid drop</string>
+  <string key="notice.drop_rejected">«{name}» does not accept this type</string>
+  <string key="notice.drop_timeout">The module did not answer the drop</string>
+  <string key="notice.module_ended">{app} ended</string>
+  <string key="notice.module_start_failed">Starting the module failed: {name}</string>
+  <string key="shutdown.question">Shut down PKDesktop?</string>
+  <string key="shutdown.title">Shut down</string>
+  <string key="taskbar.start">Start</string>
+  <string key="window.above">Always on top</string>
+  <string key="window.close">Close</string>
+  <string key="window.maximize">Maximize</string>
+  <string key="window.minimize">Minimize</string>
+  <string key="window.restore">Restore</string>
 </pkdesktop-strings>

@@ -46,7 +46,7 @@ has no opinion about the look, everything comes from the module.
 
 | Path | Contents |
 |---|---|
-| [`protocol.md`](protocol.md) | *Qonduit protocol*: messages, components, object desktop, theme, menus, window management, QML (in Finnish) |
+| [`protocol.md`](protocol.md) | *Qonduit protocol*: messages, components, object desktop, theme, menus, window management, QML |
 | [`host/`](host/README.md) | The C++/Qt host `qonduit-host` and its tests (`host/tests/`) |
 | `java/src/qonduit/client/` | Java client (`HostClient`, `HostWindow`, `Ui`, `Menu`, `DesktopApi`, `HostWm`, …) |
 | `java/src/qonduit/demo/` | Small Java examples (`HelloWorld`, `InventoryDemo`, `QmlDemo`, `TilingDemo`, `IconDemo`) |
@@ -84,7 +84,7 @@ python3 host/tests/test_protocol.py              # a single test
 
 The tests use the PKDesktop example's `spec/` folder as the host's resource folder (`QONDUIT_TEST_SPEC` changes it).
 PKDesktop's own tests: [`examples/pkdesktop/README.md`](examples/pkdesktop/README.md). Working notes and the rules
-for testing safely: [`CLAUDE.md`](CLAUDE.md) (in Finnish).
+for testing safely: [`CLAUDE.md`](CLAUDE.md).
 
 ## Runtime names
 
@@ -102,6 +102,8 @@ The launchers of PKDesktop and Studio pass their own `spec/` folder.
 
 ## Language
 
-The APIs (class, method and message names) are in English, and so is Studio, code and user interface. Much of the
-rest is in Finnish: the protocol specification, comments in the host and the client libraries, PKDesktop's user
-interface and the working notes. The English guides are listed in [`examples/pkdesktop/README.md`](examples/pkdesktop/README.md).
+Everything is in English: the APIs, the protocol specification, the code and its comments, the host's default texts,
+the tests, Studio and the guides (listed in [`examples/pkdesktop/README.md`](examples/pkdesktop/README.md)). Finnish copies
+of some documents are kept as `*.fi.md`, and the extending guide also exists in Finnish. PKDesktop's user-visible texts
+live in the example's `spec/` folder (`strings.xml`, `screens.xml`, `menus.xml`, `types.xml`), so translating its user
+interface is a matter of editing those files.

@@ -17,10 +17,10 @@ import qonduit.client.HostWindow;
 import qonduit.client.Ui;
 
 /**
- * Olion kenttälomake QML:nä (spec/qml/form.qml): kenttien muokkaus, lisäys, nimeäminen paikan päällä, poisto kumoamisineen,
- * lajin mukainen tarkistus (SPEC.md 2.5.2) ja kuvakentän esikatselu. QML piirtää ja välittää tapahtumat; kaikki säännöt ja tallennus ovat tässä.
- * Tilaa päivitetään QML:lle {@code host.data}:lla: rakennemuutos (lisäys, nimeäminen, poisto, kumoaminen) lähettää koko kenttälistan,
- * tavallinen muokkaus vain virheet ja esikatselut, jottei kohdistus katoa kirjoittaessa.
+ * An object's field form as QML (spec/qml/form.qml): editing fields, adding, renaming in place, deleting with undo,
+ * the check by kind (SPEC.md 2.5.2) and the icon field's preview. The QML draws and passes the events; all rules and saving are here.
+ * The state is updated to the QML with {@code host.data}: a structural change (adding, renaming, deleting, undo) sends the whole field list,
+ * an ordinary edit only the errors and previews, so the focus does not get lost while typing.
  *
  * @author petri
  */
@@ -53,7 +53,7 @@ final class FormUi {
 
     private final String windowId;
 
-    /** Avaa lomakkeen. Tyypin kentät näkyvät aina: puuttuva kenttä lisätään tyhjänä. */
+    /** Opens the form. The type's fields always show: a missing field is added empty. */
     void open() {
         for (String field : item.getType().getFields()) item.getProperties().putIfAbsent( field, "" );
         int n = item.getProperties().size();
@@ -69,7 +69,7 @@ final class FormUi {
         HostWindow w = host.window( windowId, title() ).size( 480, Math.min( 620, 230 + 82 * n ) )
                 .add( Ui.qml( "ui", qml() ).data( data ) );
         w.onQmlEvent( "ui", this::onEvent );
-        w.onQmlError( "ui", msg -> System.err.println( "QML-virhe (lomake): " + msg ) );
+        w.onQmlError( "ui", msg -> System.err.println( "QML error (form): " + msg ) );
         w.onClose( onClosed );
         window = w;
         w.show();
@@ -83,14 +83,14 @@ final class FormUi {
         }
     }
 
-    /** Olion nimi muuttui: ikkunan otsikko ja lomakkeen otsikkorivi. */
+    /** The object's name changed: the window's title and the form's title row. */
     void renamed() {
         if (window == null) return;
         window.setTitle( title() );
         window.setQmlData( "ui", "heading", item.getName() );
     }
 
-    /** Kenttien arvot muuttuivat muualla (esim. kuvan pudotus): lähettää koko listan uudelleen. */
+    /** The field values changed elsewhere (e.g. an image drop): sends the whole list again. */
     void refresh() {
         if (window != null) window.setQmlData( "ui", structure( "" ) );
     }
@@ -101,11 +101,11 @@ final class FormUi {
         try (InputStream in = SpecFiles.open( "qml/form.qml" )) {
             return new String( in.readAllBytes(), StandardCharsets.UTF_8 );
         } catch (IOException ex) {
-            throw new IllegalStateException( "spec/qml/form.qml puuttuu: " + ex.getMessage(), ex );
+            throw new IllegalStateException( "spec/qml/form.qml is missing: " + ex.getMessage(), ex );
         }
     }
 
-    // --- tila QML:lle ---
+    // --- the state for the QML ---
 
     private List<Map<String, Object>> fieldList() {
         List<Map<String, Object>> list = new ArrayList<>();
@@ -135,7 +135,7 @@ final class FormUi {
         return previews;
     }
 
-    /** Rakennemuutoksen tila: kenttälista, virheet, esikatselut ja tyhjät virheilmoitukset; {@code focusKey} saa kohdistuksen. */
+    /** The state of a structural change: the field list, errors, previews and empty error messages; {@code focusKey} gets the focus. */
     private Map<String, Object> structure(String focusKey) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put( "fields", fieldList() );
@@ -154,7 +154,7 @@ final class FormUi {
         window.setQmlData( "ui", m );
     }
 
-    // --- tapahtumat ---
+    // --- events ---
 
     private static String str(Object map, String key) {
         return map instanceof Map<?, ?> m && m.get( key ) != null ? m.get( key ).toString() : "";
@@ -172,7 +172,7 @@ final class FormUi {
         }
     }
 
-    /** Arvon muutos: kirjoitetaan heti olioon ja tallennetaan; virheet ja esikatselu päivittyvät, kohdistus säilyy. */
+    /** A value change: written at once to the object and saved; the errors and the preview are updated, the focus stays. */
     private void edit(String key, String value) {
         if (!item.getProperties().containsKey( key )) return;
         item.getProperties().put( key, value );
@@ -217,12 +217,12 @@ final class FormUi {
             afterEdit.accept( item );
             saved( structure( Renaming.fieldName( name ) ) );
         } else {
-            window.setQmlData( "ui", structure( key ) );   // ei muutosta: nimeämistila pois
+            window.setQmlData( "ui", structure( key ) );   // no change: the renaming state off
         }
     }
 
     private void delete(String key) {
-        if (!item.getProperties().containsKey( key ) || !Renaming.canRename( key )) return;   // tyypin kenttää ei voi poistaa
+        if (!item.getProperties().containsKey( key ) || !Renaming.canRename( key )) return;   // a type field cannot be deleted
         undoIndex = new ArrayList<>( item.getProperties().keySet() ).indexOf( key );
         undoKey = key;
         undoValue = item.getProperties().remove( key );
@@ -241,7 +241,7 @@ final class FormUi {
             if (i++ == undoIndex) restored.put( undoKey, undoValue );
             restored.put( e.getKey(), e.getValue() );
         }
-        restored.putIfAbsent( undoKey, undoValue );   // poistettu viimeisenä
+        restored.putIfAbsent( undoKey, undoValue );   // deleted as the last one
         String key = undoKey;
         undoKey = "";
         item.getProperties().clear();

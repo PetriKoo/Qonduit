@@ -15,9 +15,9 @@ import qonduit.client.HostWindow;
 import qonduit.client.Ui;
 
 /**
- * Moduulin omat valinta- ja kysymysikkunat QML:nä (spec/qml/dialog.qml): ilmoitus, kysymys ja tekstikysely. Ne ovat tavallisia ikkunoita
- * (keskitetty työpöydälle), eivät isännän valintaikkunoita, joten ulkoasu tulee teemasta ja tiedostosta dialog.qml. Ikkunan sulkeminen
- * reunuksesta on peruutus. Ikkunat eivät ole modaalisia: ne pysyvät auki, kunnes ne vastataan tai suljetaan.
+ * The module's own dialogs and prompts as QML (spec/qml/dialog.qml): a notice, a question and a text prompt. They are ordinary windows
+ * (centered on the desktop), not the host's dialogs, so the look comes from the theme and the file dialog.qml. Closing the window
+ * from the border is a cancel. The windows are not modal: they stay open until they are answered or closed.
  *
  * @author petri
  */
@@ -34,19 +34,19 @@ final class Dialogs {
     }
 
     /**
-     * Näyttää ilmoituksen tai kysymyksen. {@code kind}: info, question, warning tai error; {@code buttons}: painikkeiden tunnukset (ok, yes, no, cancel),
-     * ensimmäinen on oletus (Enter). Tulos on painikkeen tunnus; ikkunan sulkeminen on peruutus ({@code cancel}, muuten {@code no}, muuten ensimmäinen).
+     * Shows a notice or a question. {@code kind}: info, question, warning or error; {@code buttons}: the buttons' ids (ok, yes, no, cancel),
+     * the first is the default (Enter). The result is the button's id; closing the window is a cancel ({@code cancel}, otherwise {@code no}, otherwise the first).
      */
     void message(String title, String text, String kind, List<String> buttons, Consumer<String> result) {
         show( title, text, kind, buttons, false, "", (button, value) -> result.accept( button ) );
     }
 
-    /** Tekstikysely: tulos on kirjoitettu teksti tai {@code null}, jos käyttäjä perui. */
+    /** A text prompt: the result is the typed text, or {@code null} if the user cancelled. */
     void prompt(String title, String text, String initial, Consumer<String> result) {
         show( title, text, "question", List.of( "ok", "cancel" ), true, initial, (button, value) -> result.accept( button.equals( "ok" ) ? value : null ) );
     }
 
-    /** Sulkee kaikki avoimet ikkunat vastaamatta (esim. uloskirjautuessa). */
+    /** Closes all open windows without answering (e.g. when logging out). */
     void closeAll() {
         for (HostWindow w : new ArrayList<>( open.values() )) w.close();
         open.clear();
@@ -56,7 +56,7 @@ final class Dialogs {
         try (InputStream in = SpecFiles.open( "qml/dialog.qml" )) {
             return new String( in.readAllBytes(), StandardCharsets.UTF_8 );
         } catch (IOException ex) {
-            throw new IllegalStateException( "spec/qml/dialog.qml puuttuu: " + ex.getMessage(), ex );
+            throw new IllegalStateException( "spec/qml/dialog.qml is missing: " + ex.getMessage(), ex );
         }
     }
 
@@ -73,7 +73,7 @@ final class Dialogs {
         data.put( "buttons", buttonData );
         data.put( "defaultId", buttons.get( 0 ) );
         data.put( "cancelId", cancelId );
-        // Koko arvio: leveys pitkien rivien mukaan, korkeus rivimäärän mukaan (pitkä raportti vierittyy)
+        // An estimate of the size: the width by the long rows, the height by the number of rows (a long report scrolls)
         int longest = 0, lines = 0;
         for (String line : text.split( "\n", -1 )) {
             longest = Math.max( longest, line.length() );
@@ -91,8 +91,8 @@ final class Dialogs {
             w.close();
             done.accept( String.valueOf( m.get( "button" ) ), m.get( "value" ) == null ? "" : m.get( "value" ).toString() );
         } );
-        w.onQmlError( "ui", msg -> System.err.println( "QML-virhe (ikkuna): " + msg ) );
-        w.onClose( () -> {   // reunuksen sulkupainike = peruutus
+        w.onQmlError( "ui", msg -> System.err.println( "QML error (window): " + msg ) );
+        w.onClose( () -> {   // the border's close button = cancel
             open.remove( id );
             if (!answered[0]) {
                 answered[0] = true;

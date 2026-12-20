@@ -1,14 +1,14 @@
 #include "WindowManagerInternal.h"
 
-// WM_NORMAL_HINTS: pienin ja suurin asiakasalueen koko (PMinSize 16, PMaxSize 32); kasvatusaskeleita ja kuvasuhdetta ei noudateta
+// WM_NORMAL_HINTS: the minimum and maximum client area size (PMinSize 16, PMaxSize 32); increments and aspect ratio are not followed
 QSize SizeHints::constrain(QSize s) const {
-    if (maxAspectDen > 0 && s.height() > 0 && s.width() * maxAspectDen > s.height() * maxAspectNum) s.setWidth(s.height() * maxAspectNum / maxAspectDen);   // liian leveä
-    if (minAspectDen > 0 && s.width() > 0 && s.width() * minAspectDen < s.height() * minAspectNum) s.setHeight(s.width() * minAspectDen / minAspectNum);   // liian korkea
+    if (maxAspectDen > 0 && s.height() > 0 && s.width() * maxAspectDen > s.height() * maxAspectNum) s.setWidth(s.height() * maxAspectNum / maxAspectDen);   // too wide
+    if (minAspectDen > 0 && s.width() > 0 && s.width() * minAspectDen < s.height() * minAspectNum) s.setHeight(s.width() * minAspectDen / minAspectNum);   // too tall
     if (inc.isValid() && inc.width() > 0 && inc.height() > 0) {
         const QSize b = base.isValid() ? base : (minSize.isValid() ? minSize : QSize(0, 0));
         s.setWidth(b.width() + qMax(0, s.width() - b.width()) / inc.width() * inc.width());
         s.setHeight(b.height() + qMax(0, s.height() - b.height()) / inc.height() * inc.height());
-        if (minSize.isValid()) {   // askeleiden pyöristys ei saa mennä alle pienimmän koon
+        if (minSize.isValid()) {   // rounding to the increments must not go below the minimum size
             while (s.width() < minSize.width()) s.setWidth(s.width() + inc.width());
             while (s.height() < minSize.height()) s.setHeight(s.height() + inc.height());
         }
@@ -35,11 +35,11 @@ bool WindowManager::readHints(xcb_window_t win, SizeHints* h) const {
         if (u[11] > 0 && u[12] > 0 && u[11] < 100000 && u[12] < 100000) { h->minAspectNum = int(u[11]); h->minAspectDen = int(u[12]); }
         if (u[13] > 0 && u[14] > 0 && u[13] < 100000 && u[14] < 100000) { h->maxAspectNum = int(u[13]); h->maxAspectDen = int(u[14]); }
     }
-    if (h->minSize.isValid() && h->maxSize.isValid() && (h->maxSize.width() < h->minSize.width() || h->maxSize.height() < h->minSize.height())) h->maxSize = QSize();   // ristiriitainen
-    return (flags & (16 | 32 | 64 | 128)) != 0;   // (paikkalippuja ei lasketa rajoiksi)
+    if (h->minSize.isValid() && h->maxSize.isValid() && (h->maxSize.width() < h->minSize.width() || h->maxSize.height() < h->minSize.height())) h->maxSize = QSize();   // contradictory
+    return (flags & (16 | 32 | 64 | 128)) != 0;   // (position flags do not count as limits)
 }
 
-// Rajat container- ja kehysikkunalle (kehyksen mitat lisätään asiakasalueen rajoihin)
+// Limits for the container and frame windows (the frame's dimensions are added to the client area's limits)
 void WindowManager::applyHints(Managed& m) {
     if (!m.sub || !m.container) return;
     const QSize deco = m.sub->size() - m.container->size();
@@ -48,7 +48,7 @@ void WindowManager::applyHints(Managed& m) {
     m.container->setMaximumSize(h.maxSize.isValid() ? h.maxSize : QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX));
     m.sub->setMinimumSize(h.minSize.isValid() ? h.minSize + deco : QSize(0, 0));
     m.sub->setMaximumSize(h.maxSize.isValid() ? h.maxSize + deco : QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX));
-    // Kehyksen reunasta vedolle: askeleet ja kuvasuhde (ulkomitta -> asiakasalue -> takaisin)
+    // For dragging from the frame's edge: increments and aspect ratio (outer size -> client area -> back)
     if (auto* f = qobject_cast<WindowFrame*>(m.sub->widget())) {
         const xcb_window_t win = m.win;
         f->setConstrain(h.any() ? std::function<QSize(const QSize&)>([this, win](const QSize& outer) {
@@ -60,14 +60,14 @@ void WindowManager::applyHints(Managed& m) {
     }
 }
 
-// Koko ruutu: ikkuna suurennetaan, kehys piiloon (QML-kehys) ja tehtäväpalkki väistyy, kun ikkuna on aktiivinen
+// Full screen: the window is maximized, the frame hidden (QML frame) and the taskbar gets out of the way while the window is active
 void WindowManager::setFullscreen(Managed& m, bool on) {
     if (!m.sub || m.fullscreen == on) return;
     m.fullscreen = on;
     if (auto* f = qobject_cast<WindowFrame*>(m.sub->widget())) f->setChrome(!on);
     if (on) {
         m.sub->show();
-        zoomSub(m.sub, true, shell_->desktop(), true);   // koko ruutu: myös tehtäväpalkin alue
+        zoomSub(m.sub, true, shell_->desktop(), true);   // full screen: the taskbar's area too
     } else {
         zoomSub(m.sub, false, shell_->desktop());
     }
@@ -75,7 +75,7 @@ void WindowManager::setFullscreen(Managed& m, bool on) {
     updateFullscreenMode();
 }
 
-// _NET_WM_STATE ohjelman ikkunalle: koko ruutu ja "aina päällimmäisenä" (ohjelma lukee ne, esim. valikon valinnan tilan)
+// _NET_WM_STATE for the program's window: full screen and "always on top" (the program reads them, e.g. a menu choice's state)
 void WindowManager::publishNetState(const Managed& m) {
     xcb_atom_t st[2];
     int n = 0;
@@ -100,7 +100,7 @@ void WindowManager::updateFullscreenMode() {
     shell_->setFullscreenMode(active && active->fullscreen && active->sub && active->sub->isVisible() && !active->sub->isMinimized());
 }
 
-// Telakoiden reunavaraukset: suurin vaatimus kullakin reunalla; Shell väistää niitä ja _NET_WORKAREA julkaistaan
+// The docks' edge reservations: the largest demand on each edge; Shell keeps clear of them and _NET_WORKAREA is published
 void WindowManager::updateStruts() {
     int l = 0, r = 0, t = 0, b = 0;
     for (xcb_window_t dock : std::as_const(docks_)) {
@@ -126,10 +126,10 @@ void WindowManager::updateStruts() {
     xcb_flush(conn_);
 }
 
-// Huomiopyyntö (urgency / _NET_WM_STATE_DEMANDS_ATTENTION): tehtäväpalkin painike korostuu, kunnes ikkuna aktivoidaan
+// An attention request (urgency / _NET_WM_STATE_DEMANDS_ATTENTION): the taskbar button is highlighted until the window is activated
 void WindowManager::setUrgent(Managed& m, bool on) {
     if (!m.sub || m.sub->property("pk_urgent").toBool() == on) return;
-    if (on && m.sub == shell_->frames()->active() && m.sub->isVisible()) return;   // aktiivinen ikkuna ei tarvitse huomiota
+    if (on && m.sub == shell_->frames()->active() && m.sub->isVisible()) return;   // an active window does not need attention
     m.sub->setProperty("pk_urgent", on);
     shell_->refreshTaskbar();
 }

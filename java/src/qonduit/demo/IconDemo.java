@@ -12,35 +12,36 @@ import qonduit.client.DesktopApi;
 import qonduit.client.HostClient;
 
 /**
- * Moduulin omat kuvakkeet: kuvat piirretään ohjelmassa (Java2D) ja lähetetään isännälle ({@link DesktopApi#defineIcon}) ilman
- * tiedostoja. Jokainen tuote saa oman kuvakkeensa ({@link DesktopApi#add} icon-parametrilla) ja "Kauppa"-tyyppi tyypin oman.
- * Suorita isännän ollessa käynnissä: {@code java -cp dist/PKDesktop.jar qonduit.demo.IconDemo}
+ * The module's own icons: the images are drawn in the program (Java2D) and sent to the host ({@link DesktopApi#defineIcon})
+ * without files. Every product gets an icon of its own ({@link DesktopApi#add} with the icon parameter) and the "shop" type
+ * an icon for the type.
+ * Run while the host is running: {@code java -cp java/dist/qonduit.jar qonduit.demo.IconDemo}
  *
  * @author petri
  */
 public class IconDemo {
 
-    private static final String[][] PRODUCTS = { { "Omena", "#E0443E" }, { "Päärynä", "#7CB518" }, { "Sitruuna", "#F2C80F" },
-        { "Mustikka", "#3B5BDB" }, { "Appelsiini", "#F08C00" } };
+    private static final String[][] PRODUCTS = { { "Apple", "#E0443E" }, { "Pear", "#7CB518" }, { "Lemon", "#F2C80F" },
+        { "Blueberry", "#3B5BDB" }, { "Orange", "#F08C00" } };
 
     public static void main(String[] args) throws IOException {
-        try (HostClient host = HostClient.connect( "Kuvakedemo" )) {
+        try (HostClient host = HostClient.connect( "IconDemo" )) {
             DesktopApi desk = host.desktop();
-            desk.defineIcon( "kauppa", icon( "K", Color.decode( "#495057" ) ) );
-            desk.type( "kauppa" ).label( "kauppa" ).icon( "kauppa" ).define();
-            desk.type( "tuote" ).label( "tuote" ).define();   // ei tyypin kuvaketta: jokaisella tuotteella on oma
-            desk.add( "shop", DesktopApi.DESKTOP, "kauppa", "Kauppa", 20, 20 );
+            desk.defineIcon( "shop", icon( "S", Color.decode( "#495057" ) ) );
+            desk.type( "shop" ).label( "shop" ).icon( "shop" ).define();
+            desk.type( "product" ).label( "product" ).define();   // no icon for the type: every product has its own
+            desk.add( "shop", DesktopApi.DESKTOP, "shop", "Shop", 20, 20 );
             int x = 140;
             for (String[] p : PRODUCTS) {
-                desk.defineIcon( "tuote-" + p[0], icon( p[0].substring( 0, 1 ), Color.decode( p[1] ) ) );
-                desk.add( "p-" + p[0], DesktopApi.DESKTOP, "tuote", p[0], x, 20, "tuote-" + p[0] );
+                desk.defineIcon( "product-" + p[0], icon( p[0].substring( 0, 1 ), Color.decode( p[1] ) ) );
+                desk.add( "p-" + p[0], DesktopApi.DESKTOP, "product", p[0], x, 20, "product-" + p[0] );
                 x += 110;
             }
             host.run();
         }
     }
 
-    /** Pyöreä kuvake, jossa on kirjain. */
+    /** A round icon with a letter. */
     static byte[] icon(String letter, Color color) throws IOException {
         BufferedImage img = new BufferedImage( 96, 96, BufferedImage.TYPE_INT_ARGB );
         Graphics2D g = img.createGraphics();

@@ -1,6 +1,6 @@
 #include "ShellInternal.h"
 
-// Taustakuva teeman mukaan: liukuväri hehkuineen tai kuva (täyttö, sovitus, keskitys tai laatoitus)
+// The wallpaper by the theme: a gradient with glows or an image (fill, fit, center or tile)
 QPixmap makeWallpaper(const QSize& size) {
     const Theme::Wallpaper& wp = Theme::instance().wallpaper();
     QPixmap pm(size);
@@ -23,7 +23,7 @@ QPixmap makeWallpaper(const QSize& size) {
             const QImage scaled = img.scaled(size, policy, Qt::SmoothTransformation);
             p.drawImage((size.width() - scaled.width()) / 2, (size.height() - scaled.height()) / 2, scaled);
         }
-        return pm;   // kuvan päälle ei piirretä hehkuja
+        return pm;   // no glows are drawn on top of an image
     }
 
     const qreal big = qMax(size.width(), size.height());
@@ -44,14 +44,14 @@ Desktop::Desktop(QWidget* parent) : QMdiArea(parent) {
     setActivationOrder(QMdiArea::ActivationHistoryOrder);
     setFrameShape(QFrame::NoFrame);
     connect(&Theme::instance(), &Theme::changed, this, [this] {
-        caches_.clear();   // taustakuva piirretään uudelleen teeman vaihtuessa
+        caches_.clear();   // the wallpaper is redrawn when the theme changes
         viewport()->update();
         pushWallpaper();
     });
     connect(&ShellQml::instance(), &ShellQml::changed, this, [this](const QString& target) { if (target == "wallpaper") applyWallpaperQml(); });
 }
 
-// Taustakuvan tiedot QML:lle teemasta: type, mode, from, to, glows (x, y, radius suhteessa ruutuun; color) ja kuvatyypille image (data-URL)
+// The wallpaper's data for the QML from the theme: type, mode, from, to, glows (x, y, radius relative to the screen; color) and for the image type image (data URL)
 void Desktop::pushWallpaper() {
     if (walls_.isEmpty()) return;
     const Theme::Wallpaper& wp = Theme::instance().wallpaper();
@@ -92,19 +92,19 @@ void Desktop::applyWallpaperQml() {
         return;
     }
     const int count = qMax(1, int(areas_.size()));
-    while (walls_.size() < count) {   // yksi näkymä näyttöä kohden
+    while (walls_.size() < count) {   // one view per display
         auto* v = new QmlView(nullptr, "wallpaper", {});
         ShellQml::instance().watch(v, "wallpaper");
         v->setParent(viewport());
         v->setMinimumSize(0, 0);
         v->setAttribute(Qt::WA_TransparentForMouseEvents);
         walls_.append(v);
-        wallSource_.clear();   // uusi näkymä tarvitsee lähdekoodin
+        wallSource_.clear();   // a new view needs the source
     }
     while (walls_.size() > count) delete walls_.takeLast();
     layoutAreas();
     if (wallSource_ != src) {
-        pushWallpaper();   // tila valmiiksi ennen latausta
+        pushWallpaper();   // the state ready before loading
         for (QmlView* v : std::as_const(walls_)) {
             QString err;
             if (!v->load(src, &err)) {
@@ -131,7 +131,7 @@ void Desktop::setBackdrop(QWidget* widget) {
 void Desktop::setAreas(const QList<DesktopArea>& areas) {
     areas_ = areas;
     caches_.clear();
-    if (!walls_.isEmpty()) applyWallpaperQml();   // näkymien määrä seuraa näyttöjen määrää
+    if (!walls_.isEmpty()) applyWallpaperQml();   // the number of views follows the number of displays
     layoutAreas();
     viewport()->update();
 }
@@ -148,7 +148,7 @@ void Desktop::setMonitorPane(const QString& monitorName, QWidget* pane) {
     layoutAreas();
 }
 
-// Taustakuvat ja ikonipaneelit omille paikoilleen: yksi näyttö = koko viewport; useampi = jokaiselle näytölle omansa
+// The wallpapers and icon panes in their places: one display = the whole viewport; more = one for each display
 void Desktop::layoutAreas() {
     const QRect all = viewport()->rect();
     if (areas_.isEmpty()) {
@@ -172,7 +172,7 @@ void Desktop::layoutAreas() {
     for (QmlView* v : std::as_const(walls_)) if (v) v->lower();
     for (auto it = monitorPanes_.begin(); it != monitorPanes_.end(); ++it) if (it.value()) it.value()->lower();
     if (backdrop_) backdrop_->lower();
-    for (QmlView* v : std::as_const(walls_)) if (v) v->lower();   // taustakuva alimmaksi
+    for (QmlView* v : std::as_const(walls_)) if (v) v->lower();   // the wallpaper to the bottom
 }
 
 void Desktop::resizeEvent(QResizeEvent* event) {
@@ -182,7 +182,7 @@ void Desktop::resizeEvent(QResizeEvent* event) {
 }
 
 void Desktop::paintEvent(QPaintEvent*) {
-    if (!walls_.isEmpty()) return;   // QML piirtää taustan
+    if (!walls_.isEmpty()) return;   // the QML draws the background
     QPainter p(viewport());
     const QList<QRect> rects = [&] {
         QList<QRect> r;
@@ -191,7 +191,7 @@ void Desktop::paintEvent(QPaintEvent*) {
         return r;
     }();
     for (const QRect& r : rects) {
-        QPixmap& pm = caches_[r.size()];   // piirretään vain koon muuttuessa
+        QPixmap& pm = caches_[r.size()];   // drawn only when the size changes
         if (pm.isNull()) pm = makeWallpaper(r.size());
         p.drawPixmap(r.topLeft(), pm);
     }

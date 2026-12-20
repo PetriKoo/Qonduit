@@ -18,8 +18,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Seuraa kansioita (inotify) ja ilmoittaa muuttuneesta kansiosta viiveellä, jotta nopeat peräkkäiset muutokset (esim. latauksen kirjoitus) yhdistyvät yhdeksi ilmoitukseksi.
- * Ilmoitus tulee omalta säikeeltä; käsittelijän pitää synkronoida mallin käyttönsä.
+ * Watches folders (inotify) and reports a changed folder with a delay, so quick successive changes (e.g. a download being written) merge into one notice.
+ * The notice comes from its own thread; the handler must synchronize its use of the model.
  *
  * @author petri
  */
@@ -48,7 +48,7 @@ final class DirWatcher implements AutoCloseable {
         t.start();
     }
 
-    /** Alkaa seurata kansiota (luonti, poisto ja siirto; {@code modify}: myös sisällön muutokset). Puuttuva kansio ohitetaan. */
+    /** Starts watching a folder (creation, deletion and move; {@code modify}: also content changes). A missing folder is skipped. */
     synchronized void watch(Path dir, boolean modify) {
         if (closed || keys.containsKey( dir )) return;
         try {
@@ -58,7 +58,7 @@ final class DirWatcher implements AutoCloseable {
             keys.put( dir, key );
             dirs.put( key, dir );
         } catch (IOException | RuntimeException ex) {
-            // kansiota ei voi seurata (puuttuu tai ei oikeuksia): ei haittaa
+            // the folder cannot be watched (missing or no permissions): no harm
         }
     }
 
@@ -70,7 +70,7 @@ final class DirWatcher implements AutoCloseable {
         }
     }
 
-    /** Lopettaa kaikkien seurannan, jonka polku alkaa annetulla (kansio ja sen alikansiot). */
+    /** Stops watching all whose path starts with the given one (the folder and its subfolders). */
     synchronized void unwatchTree(Path root) {
         for (Path p : new java.util.ArrayList<>( keys.keySet() )) if (p.startsWith( root )) unwatch( p );
     }
@@ -112,7 +112,7 @@ final class DirWatcher implements AutoCloseable {
             try {
                 onChange.accept( p );
             } catch (RuntimeException ex) {
-                System.err.println( "Kansion muutoksen käsittely epäonnistui (" + p + "): " + ex );
+                System.err.println( "Handling the folder change failed (" + p + "): " + ex );
             }
         }
     }
@@ -124,7 +124,7 @@ final class DirWatcher implements AutoCloseable {
         try {
             service.close();
         } catch (IOException ex) {
-            // ei väliä
+            // does not matter
         }
     }
 }

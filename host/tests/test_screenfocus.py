@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Täysruudun näkymä ottaa näppäimistön: kun moduuli avaa näkymän (esim. hakupaletti) ohjelman ikkunan ollessa aktiivinen, ikkunanhallinta siirtää kohdistuksen
-isännän omalle ikkunalle, ja kun näkymä sulkeutuu, aiempi ikkuna saa kohdistuksen takaisin. Xephyr-näytöllä (pysyvä :77).
+"""A full-screen view takes the keyboard: when a module opens a view (e.g. a search palette) while a program's window is active, the window management moves the focus
+to the host's own window, and when the view closes, the earlier window gets the focus back. On a Xephyr display (the persistent :77).
 
-Käyttö (projektin juuresta):  python3 host/tests/test_screenfocus.py
+Usage (from the project's root):  python3 host/tests/test_screenfocus.py
 """
 import os
 import shutil
@@ -21,7 +21,7 @@ TOOLS = ["Xephyr", "xterm", "xprop"]
 def main():
     missing = [t for t in TOOLS if not shutil.which(t)]
     if missing or not os.path.exists(HOST):
-        print("OHITETAAN (puuttuu: " + ", ".join(missing or [HOST]) + ")")
+        print("SKIPPED (missing: " + ", ".join(missing or [HOST]) + ")")
         return 0
     s = Session()
     try:
@@ -29,17 +29,17 @@ def main():
             out = s.x("xprop", "-root", "_NET_ACTIVE_WINDOW")
             return out.split("#")[-1].strip() if "#" in out else ""
 
-        xterm(s, "kohde")
-        w = wait_for(lambda: s.win("kohde"))
-        check(w is not None, "ohjelman ikkuna avautuu")
+        xterm(s, "target")
+        w = wait_for(lambda: s.win("target"))
+        check(w is not None, "the program's window opens")
         if not w:
             return R.summary()
         s.c.send({"action": "wm_activate", "xid": w["xid"]})
-        check(wait_for(lambda: int(active() or "0", 16) == w["xid"]), "ohjelman ikkuna on aktiivinen", active())
-        s.c.send({"action": "create_screen", "screen_id": "paletti", "background": "#C0000000", "components": [{"type": "label", "id": "l", "text": "x"}]})
-        check(wait_for(lambda: int(active() or "0", 16) == 0, 5), "täysruudun näkymä ottaa kohdistuksen (ei aktiivista ohjelman ikkunaa)", active())
-        s.c.send({"action": "close_window", "window_id": "paletti"})
-        check(wait_for(lambda: int(active() or "0", 16) == w["xid"], 5), "näkymän sulkeutuessa ohjelman ikkuna saa kohdistuksen takaisin", active())
+        check(wait_for(lambda: int(active() or "0", 16) == w["xid"]), "the program's window is active", active())
+        s.c.send({"action": "create_screen", "screen_id": "palette", "background": "#C0000000", "components": [{"type": "label", "id": "l", "text": "x"}]})
+        check(wait_for(lambda: int(active() or "0", 16) == 0, 5), "the full-screen view takes the focus (no active program window)", active())
+        s.c.send({"action": "close_window", "window_id": "palette"})
+        check(wait_for(lambda: int(active() or "0", 16) == w["xid"], 5), "when the view closes the program's window gets the focus back", active())
     finally:
         s.close()
     return R.summary()

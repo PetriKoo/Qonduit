@@ -18,15 +18,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
- * Yhteys Qonduit-työpöytäisäntään (protocol.md). Esimerkki:
+ * A connection to the Qonduit desktop host (protocol.md). Example:
  *
  * <pre>{@code
- * try (HostClient host = HostClient.connect("varasto")) {
- *     HostWindow w = host.window("main", "Varasto").size(600, 400)
- *         .add(Ui.button("go", "Hae"));
- *     w.onClick("go", e -> System.out.println("painettu"));
+ * try (HostClient host = HostClient.connect("inventory")) {
+ *     HostWindow w = host.window("main", "Inventory").size(600, 400)
+ *         .add(Ui.button("go", "Search"));
+ *     w.onClick("go", e -> System.out.println("pressed"));
  *     w.show();
- *     host.run();   // odottaa tapahtumia, kunnes yhteys päättyy
+ *     host.run();   // waits for events until the connection ends
  * }
  * }</pre>
  *
@@ -49,7 +49,7 @@ public final class HostClient implements AutoCloseable {
     private String cacheDir = "";
     private int nextMessage = 1;
     private volatile boolean stopped;
-    private Consumer<String> errorHandler = msg -> System.err.println( "Qonduit-virhe: " + msg );
+    private Consumer<String> errorHandler = msg -> System.err.println( "Qonduit error: " + msg );
 
     private HostClient(SocketChannel channel) {
         this.channel = channel;
@@ -57,7 +57,7 @@ public final class HostClient implements AutoCloseable {
         this.out = Channels.newOutputStream( channel );
     }
 
-    /** Socketin oletuspolku: ympäristömuuttuja QONDUIT_SOCKET, muuten käyttäjän runtime-kansio. */
+    /** The default socket path: the environment variable QONDUIT_SOCKET, otherwise the user's runtime directory. */
     public static Path defaultSocket() {
         String env = System.getenv( "QONDUIT_SOCKET" );
         if (env != null && !env.isBlank()) return Path.of( env );
@@ -70,14 +70,14 @@ public final class HostClient implements AutoCloseable {
         return connect( defaultSocket(), app );
     }
 
-    /** Yhteys ei onnistunut (isäntä ei ole käynnissä tai ei vielä kuuntele). Kättelyvirheet ovat tavallisia IOException-virheitä. */
+    /** The connection failed (the host is not running or not listening yet). Handshake errors are ordinary IOExceptions. */
     public static final class HostUnavailableException extends IOException {
         HostUnavailableException(String message, Throwable cause) { super( message, cause ); }
     }
 
     /**
-     * Yhdistää ja yrittää uudelleen enintään {@code timeoutMillis} millisekuntia, jos isäntä ei vielä kuuntele
-     * (esimerkiksi kun moduuli ja isäntä käynnistetään yhtä aikaa).
+     * Connects, retrying for at most {@code timeoutMillis} milliseconds if the host is not listening yet
+     * (for example when the module and the host are started at the same time).
      */
     public static HostClient connectWithRetry(String app, long timeoutMillis) throws IOException {
         long end = System.currentTimeMillis() + timeoutMillis;
@@ -102,7 +102,7 @@ public final class HostClient implements AutoCloseable {
             ch.connect( UnixDomainSocketAddress.of( socket ) );
         } catch (IOException ex) {
             ch.close();
-            throw new HostUnavailableException( "Qonduitiin ei saatu yhteyttä (" + socket + "). Onko isäntä käynnissä? " + ex.getMessage(), ex );
+            throw new HostUnavailableException( "Could not connect to Qonduit (" + socket + "). Is the host running? " + ex.getMessage(), ex );
         }
         HostClient client = new HostClient( ch );
         Map<String, Object> hello = new LinkedHashMap<>();
@@ -113,29 +113,29 @@ public final class HostClient implements AutoCloseable {
         client.send( hello );
 
         String line = client.in.readLine();
-        if (line == null) throw new IOException( "Isäntä katkaisi yhteyden kättelyssä" );
+        if (line == null) throw new IOException( "The host closed the connection during the handshake" );
         Map<String, Object> reply = Json.parseObject( line );
         if (!"welcome".equals( reply.get( "event" ) )) {
             client.close();
-            throw new IOException( "Kättely epäonnistui: " + reply.get( "message" ) );
+            throw new IOException( "Handshake failed: " + reply.get( "message" ) );
         }
         client.cacheDir = String.valueOf( reply.get( "cache_dir" ) );
         return client;
     }
 
-    /** Kansio, johon suuret SQLite-taulukkotiedostot kirjoitetaan (protokolla luku 5). */
+    /** The directory where large SQLite table files are written (protocol chapter 5). */
     public String cacheDir() { return cacheDir; }
 
-    /** Isännän oliotyöpöytä (ikonit, säiliöt, raahaus ja pudotus). */
+    /** The host's object desktop (icons, containers, dragging and dropping). */
     public DesktopApi desktop() { return desktop; }
 
-    /** Isännän ulkoasu ja tekstit (teema ja kielipaketti). */
+    /** The host's look and texts (theme and language pack). */
     public HostUi ui() { return ui; }
 
-    /** Isännän X11-ikkunanhallinta: muiden ohjelmien ikkunat, säännöt ja komennot (protokolla luku 12). */
+    /** The host's X11 window management: other programs' windows, rules and commands (protocol chapter 12). */
     public HostWm wm() { return wm; }
 
-    /** Kysyy käyttäjältä tekstin; {@code onResult} saa vastauksen tai null, jos käyttäjä perui. */
+    /** Asks the user for a text; {@code onResult} gets the answer, or null if the user cancelled. */
     public void prompt(String title, String text, String defaultValue, Consumer<String> onResult) {
         String id = "p" + nextMessage++;
         prompts.put( id, onResult );
@@ -148,21 +148,21 @@ public final class HostClient implements AutoCloseable {
         send( m );
     }
 
-    /** Uusi ikkuna; luodaan isäntään vasta kutsulla {@link HostWindow#show()}. */
+    /** A new window; created in the host only by {@link HostWindow#show()}. */
     public HostWindow window(String id, String title) {
         return new HostWindow( this, id, title, false );
     }
 
     /**
-     * Täysruudun näkymä (kirjautuminen, tervetuloruutu, lukitus...): peittää koko kuoren ja sisältö rakennetaan samoilla
-     * komponenteilla kuin ikkunan. Käytä {@link HostWindow#background}, {@link HostWindow#fade}, {@link HostWindow#dismiss}.
-     * Luodaan isäntään vasta kutsulla {@link HostWindow#show()}.
+     * A full-screen view (login, welcome screen, lock...): covers the whole shell, and its contents are built from the same
+     * components as a window's. Use {@link HostWindow#background}, {@link HostWindow#fade}, {@link HostWindow#dismiss}.
+     * Created in the host only by {@link HostWindow#show()}.
      */
     public HostWindow screen(String id) {
         return new HostWindow( this, id, id, true );
     }
 
-    /** Pyytää sammuttamaan työpöydän: {@code confirm} = näytä varmistus (kuten Käynnistä-valikon Sammuta), muuten heti. */
+    /** Asks to shut the desktop down: {@code confirm} = show a confirmation (like the start menu's Shut down), otherwise at once. */
     public void requestShutdown(boolean confirm) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put( "action", "request_shutdown" );
@@ -171,18 +171,18 @@ public final class HostClient implements AutoCloseable {
     }
 
     /**
-     * Kuuntelee mitä tahansa isännän tapahtumaa nimellä ({@code event}-kenttä), esim. {@code shell_qml_event} tai uudemman isännän
-     * tapahtuma, jolle kirjastossa ei ole omaa metodia. Käsittelijä saa koko viestin, ja se ajetaan ennen kirjaston omaa käsittelyä
-     * {@link #run()}-säikeessä. Samalle tapahtumalle voi olla useita kuuntelijoita.
+     * Listens to any host event by name (the {@code event} field), e.g. {@code shell_qml_event} or an event of a newer host
+     * that the library has no method for. The handler gets the whole message, and it runs before the library's own handling
+     * in the {@link #run()} thread. One event can have several listeners.
      */
     public void on(String event, Consumer<Map<String, Object>> handler) {
         listeners.computeIfAbsent( event, k -> new CopyOnWriteArrayList<>() ).add( handler );
     }
 
-    /** Virheilmoitukset isännältä (oletus: stderr). */
+    /** Error messages from the host (default: stderr). */
     public void onError(Consumer<String> handler) { this.errorHandler = handler; }
 
-    /** Viestiruutu; {@code onResult} saa painetun napin (ok, cancel, yes, no). */
+    /** A message box; {@code onResult} gets the pressed button (ok, cancel, yes, no). */
     public void messageBox(String title, String text, String kind, List<String> buttons, Consumer<String> onResult) {
         String id = "m" + nextMessage++;
         messageBoxes.put( id, onResult );
@@ -196,7 +196,7 @@ public final class HostClient implements AutoCloseable {
         send( m );
     }
 
-    /** Lähettää komennon (yksi JSON-rivi). Turvallinen kutsua mistä säikeestä tahansa. */
+    /** Sends a command (one JSON line). Safe to call from any thread. */
     public void send(Map<String, Object> message) {
         byte[] bytes = ( Json.write( message ) + "\n" ).getBytes( StandardCharsets.UTF_8 );
         try {
@@ -205,13 +205,13 @@ public final class HostClient implements AutoCloseable {
                 out.flush();
             }
         } catch (IOException ex) {
-            throw new IllegalStateException( "Yhteys isäntään katkesi", ex );
+            throw new IllegalStateException( "The connection to the host was lost", ex );
         }
     }
 
     /**
-     * Käsittelee tapahtumia, kunnes yhteys päättyy, isäntä sulkeutuu tai {@link #stop()} kutsutaan.
-     * Käsittelijät ajetaan tässä säikeessä.
+     * Handles events until the connection ends, the host closes or {@link #stop()} is called.
+     * The handlers run in this thread.
      */
     public void run() throws IOException {
         try {
@@ -241,19 +241,19 @@ public final class HostClient implements AutoCloseable {
                         if (c != null) c.accept( v == null ? null : v.toString() );
                     }
                     case "error" -> {
-                        if ("no_wm".equals( m.get( "code" ) )) wm.markUnavailable();   // ei virhe: ikkunanhallinta ei vain ole käytössä
+                        if ("no_wm".equals( m.get( "code" ) )) wm.markUnavailable();   // not an error: window management is just not in use
                         else errorHandler.accept( m.get( "code" ) + ": " + m.get( "message" ) );
                     }
                     case "shutdown" -> { return; }
-                    default -> { if (!desktop.dispatch( event, m ) && !ui.dispatch( event, m ) && !wm.dispatch( event, m )) { /* tuntemattomat tapahtumat ohitetaan (protokolla luku 1) */ } }
+                    default -> { if (!desktop.dispatch( event, m ) && !ui.dispatch( event, m ) && !wm.dispatch( event, m )) { /* unknown events are ignored (protocol chapter 1) */ } }
                 }
             }
         } catch (IOException ex) {
-            if (!stopped) throw ex;   // tarkoituksella suljettu yhteys on tavallinen lopetus, ei virhe
+            if (!stopped) throw ex;   // a connection closed on purpose is a normal end, not an error
         }
     }
 
-    /** Lopettaa moduulin siististi: sulkee yhteyden, jolloin {@link #run()} palaa. Turvallinen kutsua käsittelijästä. */
+    /** Ends the module cleanly: closes the connection, and then {@link #run()} returns. Safe to call from a handler. */
     public void stop() {
         stopped = true;
         try {

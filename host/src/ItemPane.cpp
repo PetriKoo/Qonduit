@@ -1,12 +1,12 @@
 #include "ItemPaneInternal.h"
 
-// --- Paneeli -------------------------------------------------------------------------------------
+// --- Pane -----------------------------------------------------------------------------------------
 
 ItemPane::ItemPane(ObjectDesktop* desktop, const QString& containerKey, bool onDark, QWidget* parent)
     : QWidget(parent), desktop_(desktop), containerKey_(containerKey), onDark_(onDark) {
     setFocusPolicy(Qt::ClickFocus);
-    setAcceptDrops(true);   // tiedostot tiedostonhallinnasta taustalle (jos säiliö ottaa niitä vastaan)
-    if (!onDark) {   // kansioikkunan vaalea tausta; työpöytä on läpinäkyvä (taustakuva näkyy)
+    setAcceptDrops(true);   // files from a file manager onto the background (if the container accepts them)
+    if (!onDark) {   // the folder window's light background; the desktop is transparent (the wallpaper shows)
         setAutoFillBackground(true);
     }
     bar_ = new PaneScrollBar(this, [this] { scheduleQml(); });
@@ -14,7 +14,7 @@ ItemPane::ItemPane(ObjectDesktop* desktop, const QString& containerKey, bool onD
     connect(bar_, &QScrollBar::valueChanged, this, [this](int v) { scrollTo(v); });
     layoutTimer_ = new QTimer(this);
     layoutTimer_->setSingleShot(true);
-    layoutTimer_->setInterval(20);   // yhdistää peräkkäiset muutokset: tuhansien olioiden lisäys ei laske asettelua joka olion jälkeen
+    layoutTimer_->setInterval(20);   // merges consecutive changes: adding thousands of objects does not compute the layout after every object
     connect(layoutTimer_, &QTimer::timeout, this, &ItemPane::flushLayout);
     qmlTimer_ = new QTimer(this);
     qmlTimer_->setSingleShot(true);
@@ -33,7 +33,7 @@ ItemPane::ItemPane(ObjectDesktop* desktop, const QString& containerKey, bool onD
     applyQml();
 }
 
-// Teeman mukaiset taustaväri, ikonien koko ja asettelu
+// The background color, icon size and layout from the theme
 void ItemPane::applyTheme() {
     if (!onDark_) {
         QPalette pal = palette();
@@ -44,11 +44,11 @@ void ItemPane::applyTheme() {
     layoutDirty_ = true;
     flushLayout();
     update();
-    lastVisibleSig_.clear();   // ikonien kuvat voivat vaihtua (värisävy)
+    lastVisibleSig_.clear();   // the icons' images can change (tint)
     scheduleQml();
 }
 
-// Sisältö muuttui: asettelu lasketaan hetken päästä kerralla
+// The content changed: the layout is computed in a moment, all at once
 void ItemPane::rebuild() {
     layoutDirty_ = true;
     if (!layoutTimer_->isActive()) layoutTimer_->start();
@@ -59,14 +59,14 @@ void ItemPane::flushLayout() {
     if (layoutDirty_) doLayout();
 }
 
-// Laskee kaikkien olioiden paikat (ei widgettejä): automaattisen asettelun ikonit täyttävät rivejä leveyden mukaan, kiinteät pysyvät
-// paikoillaan. Sitten vieritys ja näkyvien ikonien widgetit päivitetään.
+// Computes the positions of all objects (no widgets): auto-layout icons fill rows by the width, fixed ones stay
+// in place. Then the scrolling and the widgets of the visible icons are updated.
 void ItemPane::doLayout() {
     layoutDirty_ = false;
     Scene* scene = desktop_->scene();
     const QStringList keys = scene->children(containerKey_);
     const int cw = cellW(), ch = cellH(), mg = margin();
-    const int availW = width() - bar_->sizeHint().width();   // vierityspalkin tila varataan aina
+    const int availW = width() - bar_->sizeHint().width();   // the scroll bar's space is always reserved
     slots_.clear();
     slots_.reserve(keys.size());
     slotIndex_.clear();
@@ -91,7 +91,7 @@ void ItemPane::doLayout() {
         bottom = qMax(bottom, pos.y() + ch);
     }
     contentHeight_ = bottom + mg;
-    for (auto it = selection_.begin(); it != selection_.end();) {   // poistuneet oliot pois valinnasta
+    for (auto it = selection_.begin(); it != selection_.end();) {   // removed objects out of the selection
         if (slotIndex_.contains(*it)) ++it;
         else it = selection_.erase(it);
     }
@@ -114,7 +114,7 @@ void ItemPane::updateScroll() {
     scheduleQml();
 }
 
-// Luo widgetit vain näkyvillä (ja yhden rivin verran niiden ympärillä) oleville ikoneille ja kierrättää muut
+// Creates widgets only for the icons that are visible (and one row around them) and recycles the others
 void ItemPane::updateVisible() {
     const int ch = cellH();
     const int top = scrollY_ - ch, bottom = scrollY_ + height() + ch;
@@ -151,7 +151,7 @@ void ItemPane::updateVisible() {
         }
         icon->move(slot->pos - QPoint(0, scrollY_));
     }
-    // Paneelin kiinnitetty vierityspalkki pysyy ikonien päällä
+    // The pane's fixed scroll bar stays on top of the icons
     bar_->raise();
     scheduleQml();
 }
@@ -162,7 +162,7 @@ void ItemPane::scrollTo(int y) {
     y = qBound(0, y, maxScroll);
     if (y == scrollY_) return;
     scrollY_ = y;
-    if (renameEdit_) renameEdit_->deleteLater();   // vieritys peruu keskeneräisen nimen muokkauksen
+    if (renameEdit_) renameEdit_->deleteLater();   // scrolling cancels an unfinished rename
     {
         QSignalBlocker block(bar_);
         bar_->setValue(y);
@@ -181,7 +181,7 @@ QWidget* ItemPane::ensureVisible(const QString& key) {
 }
 
 void ItemPane::wheelEvent(QWheelEvent* e) {
-    if (e->modifiers() & Qt::ControlModifier) {   // Ctrl+pyörä: ikonikoon muutospyyntö moduulille (mitat ovat teemaa)
+    if (e->modifiers() & Qt::ControlModifier) {   // Ctrl+wheel: an icon size change request to the module (the dimensions are theme)
         if (e->angleDelta().y() != 0) desktop_->requestZoom(e->angleDelta().y() > 0 ? 1 : -1);
         e->accept();
         return;
@@ -221,7 +221,7 @@ void ItemPane::toggleSelect(const QString& key) {
     setSelection(keys);
 }
 
-// --- Näppäimistöliikkuminen -------------------------------------------------------------------
+// --- Keyboard navigation -------------------------------------------------------------------
 
 void ItemPane::selectRange(const QString& anchor, const QString& cursor) {
     const int a = slotIndex_.value(anchor, -1), b = slotIndex_.value(cursor, -1);
@@ -234,18 +234,18 @@ void ItemPane::selectRange(const QString& anchor, const QString& cursor) {
 void ItemPane::moveCursor(int dx, int dy, bool extend) {
     flushLayout();
     if (slots_.isEmpty()) return;
-    int cur = selection_.isEmpty() ? -1 : slotIndex_.value(cursorKey_, -1);   // ilman valintaa aloitetaan reunasta
-    if (cur < 0 && !selection_.isEmpty()) cur = slotIndex_.value(selection().last(), -1);   // hiirellä valittu: liikutaan siitä
+    int cur = selection_.isEmpty() ? -1 : slotIndex_.value(cursorKey_, -1);   // without a selection start from the edge
+    if (cur < 0 && !selection_.isEmpty()) cur = slotIndex_.value(selection().last(), -1);   // selected with the mouse: move from there
     int next;
     if (cur < 0) {
         next = (dx > 0 || dy > 0) ? 0 : int(slots_.size()) - 1;
     } else if (dy == 0) {
-        next = qBound(0, cur + dx, int(slots_.size()) - 1);   // vasen/oikea: järjestyksessä (automaattisessa asettelussa rivi riviltä)
+        next = qBound(0, cur + dx, int(slots_.size()) - 1);   // left/right: in order (in auto layout row by row)
     } else {
         const QPoint c = slots_[cur].pos;
         next = cur;
         long best = -1;
-        for (int i = 0; i < slots_.size(); ++i) {   // ylös/alas: lähin ikoni suunnassa; pystyetäisyys ensin, sivuttaisero toissijaisena
+        for (int i = 0; i < slots_.size(); ++i) {   // up/down: the nearest icon in that direction; vertical distance first, the sideways difference second
             const QPoint d = slots_[i].pos - c;
             if ((dy > 0 && d.y() <= 0) || (dy < 0 && d.y() >= 0)) continue;
             const long score = long(qAbs(d.y())) * 4 + qAbs(d.x());
@@ -273,7 +273,7 @@ void ItemPane::cursorToEnd(bool last, bool extend) {
     ensureVisible(key);
 }
 
-// Kirjoitus valitsee ensimmäisen nimen, joka alkaa kirjoitetulla (isoilla ja pienillä ei eroa); tauko yli 0,8 s aloittaa alusta
+// Typing selects the first name that starts with the typed text (case-insensitive); a pause over 0.8 s starts over
 void ItemPane::typeSelect(const QString& text) {
     flushLayout();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -283,7 +283,7 @@ void ItemPane::typeSelect(const QString& text) {
     if (slots_.isEmpty()) return;
     const int cur = slotIndex_.value(cursorKey_, -1);
     const int n = int(slots_.size());
-    bool repeated = typeBuf_.size() > 1;   // sama kirjain toistuvasti: kierretään samalla kirjaimella alkavia
+    bool repeated = typeBuf_.size() > 1;   // the same letter repeatedly: cycle through the ones starting with that letter
     for (const QChar ch : typeBuf_) if (ch != typeBuf_.at(0)) repeated = false;
     const QString prefix = repeated ? typeBuf_.left(1) : typeBuf_;
     const int start = typeBuf_.size() == 1 || repeated ? cur + 1 : qMax(cur, 0);
@@ -305,7 +305,7 @@ void ItemPane::selectAll() { setSelection(desktop_->scene()->children(containerK
 void ItemPane::selectInRect(const QRect& rect, bool additive) {
     flushLayout();
     QSet<QString> now;
-    if (additive) now = bandPressed_ ? bandBase_ : selection_;   // kehyksen vetäessä alkuperäinen valinta, muuten nykyinen
+    if (additive) now = bandPressed_ ? bandBase_ : selection_;   // while dragging a band the original selection, otherwise the current one
     const QRect logical = rect.translated(0, scrollY_);
     const int cw = cellW(), ch = cellH();
     for (const Slot& slot : std::as_const(slots_)) {
@@ -331,13 +331,13 @@ void ItemPane::dropSelection(const QString& primary, const QString& targetKey, c
     QStringList keys = selection();
     if (!keys.contains(primary)) keys = QStringList{primary};
     keys.removeAll(primary);
-    keys.prepend(primary);   // ensisijainen ensin
+    keys.prepend(primary);   // the primary first
     flushLayout();
     const int baseIdx = slotIndex_.value(primary, -1);
     QList<DropItem> items;
     for (const QString& k : std::as_const(keys)) {
         const int idx = slotIndex_.value(k, -1);
-        const QPoint offset = idx >= 0 && baseIdx >= 0 ? slots_[idx].pos - slots_[baseIdx].pos : QPoint();   // ikonien keskinäinen asettelu säilyy
+        const QPoint offset = idx >= 0 && baseIdx >= 0 ? slots_[idx].pos - slots_[baseIdx].pos : QPoint();   // the icons' relative layout is kept
         const QPoint p = k == primary ? pos : pos + offset;
         items.append({k, QPoint(qMax(0, p.x()), qMax(0, p.y()))});
     }
@@ -363,17 +363,17 @@ void ItemPane::openSelection(const QString& fallback) {
 }
 
 void ItemPane::paintEvent(QPaintEvent*) {
-    if (qml_) return;   // valintakehys ja pudotuskorostus ovat QML:ssä
+    if (qml_) return;   // the selection band and the drop highlight are in the QML
     QPainter p(this);
-    if (bandActive_) {   // valintakehys
+    if (bandActive_) {   // the selection band
         QColor accent = Theme::instance().color("accent");
         p.setPen(accent);
         accent.setAlpha(60);
         p.setBrush(accent);
         p.drawRect(bandRect_.normalized().adjusted(0, 0, -1, -1));
     }
-    // Työpöydällä ei korostusta (se peittäisi koko ruudun); hylkäyksestä kertoo kielletty-osoitin.
-    // Säiliöikkunassa ohut reunus näyttää, minne ikoni on putoamassa.
+    // No highlight on the desktop (it would cover the whole screen); the forbidden cursor tells about a rejection.
+    // In a container window a thin border shows where the icon is about to drop.
     if (dropState_ == DropState::None || containerKey_ == Scene::rootKey()) return;
     p.setPen(QPen(Theme::instance().color(dropState_ == DropState::Accept ? "drop_accept" : "drop_deny"), 2));
     p.setBrush(Qt::NoBrush);
@@ -382,7 +382,7 @@ void ItemPane::paintEvent(QPaintEvent*) {
 
 void ItemPane::resizeEvent(QResizeEvent* e) {
     QWidget::resizeEvent(e);
-    layoutDirty_ = true;   // leveys vaikuttaa rivitykseen, korkeus näkyvään alueeseen
+    layoutDirty_ = true;   // the width affects the wrapping, the height the visible area
     flushLayout();
     if (qml_) qml_->setGeometry(rect());
     scheduleQml();
@@ -396,8 +396,8 @@ void ItemPane::mousePressEvent(QMouseEvent* e) {
         bandActive_ = false;
         bandOrigin_ = e->position().toPoint();
         bandBase_ = selection_;
-        if (!bandAdditive_) clearSelection();   // klikkaus tyhjään poistaa valinnan
-        const int ms = Theme::instance().timing("long_press");   // pitkä painallus tyhjässä kohdassa = oikea painike
+        if (!bandAdditive_) clearSelection();   // a click on an empty spot clears the selection
+        const int ms = Theme::instance().timing("long_press");   // a long press on an empty spot = right click
         if (ms > 0) {
             if (!longPress_) {
                 longPress_ = new QTimer(this);
@@ -462,7 +462,7 @@ void ItemPane::keyPressEvent(QKeyEvent* e) {
     else QWidget::keyPressEvent(e);
 }
 
-// Tiedostojen pudotus paneelin taustalle (kansioikkuna tai työpöytä), jos säiliö ottaa niitä vastaan: tapahtuma background_files_dropped moduulille
+// Dropping files on the pane's background (a folder window or the desktop), if the container accepts them: the event background_files_dropped to the module
 static QStringList droppedFiles(const QMimeData* mime) {
     QStringList files;
     if (!mime || !mime->hasUrls()) return files;
@@ -511,7 +511,7 @@ void ItemPane::showBackgroundMenu(const QPoint& globalPos, const QPoint& localPo
     const QList<BackgroundItem> items = desktop_->backgroundItems(containerKey_);
     if (items.isEmpty()) return;
     QList<MenuEntry> entries;
-    QList<BackgroundItem> selectable;   // valittavat kohdat samassa järjestyksessä kuin valikon Item-numerointi
+    QList<BackgroundItem> selectable;   // the selectable entries in the same order as the menu's Item numbering
     for (const BackgroundItem& item : items) {
         entries.append(item.entry);
         if (item.entry.kind == MenuEntry::Kind::Item) selectable.append(item);

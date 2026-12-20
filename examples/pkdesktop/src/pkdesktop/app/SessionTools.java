@@ -7,9 +7,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Arkipäivän apuohjelmat istunnossa: näytön lukitus, virranhallinta, äänenvoimakkuus, kirkkaus, mediaohjaus, kuvakaappaus ja taustapalvelut
- * (ilmoitusdaemoni, polkit-agentti). Jokaiselle toiminnolle kokeillaan järjestyksessä yleisiä ohjelmia ja käytetään ensimmäistä asennettua,
- * joten toimii eri jakeluissa ilman asetuksia.
+ * Everyday helper programs in the session: screen locking, power management, volume, brightness, media control, screenshot and background services
+ * (notification daemon, polkit agent). For each action common programs are tried in order and the first installed one is used,
+ * so it works on different distributions without settings.
  *
  * @author petri
  */
@@ -40,19 +40,19 @@ final class SessionTools {
             Map.entry( "media-stop", List.of( c( "playerctl", "stop" ) ) ),
             Map.entry( "screenshot", List.of( c( "spectacle", "-r" ), c( "gnome-screenshot", "-i" ), c( "xfce4-screenshooter" ), c( "flameshot", "gui" ), c( "mate-screenshot", "-i" ) ) ) );
 
-    /** Suorittaa nimetyn toiminnon (ks. {@link #ACTIONS}) ensimmäisellä asennetulla ohjelmalla. Palauttaa virheen tai null. */
+    /** Runs the named action (see {@link #ACTIONS}) with the first installed program. Returns an error or null. */
     static String perform(String action, Map<String, String> env) {
         List<List<String>> options = ACTIONS.get( action );
-        if (options == null) return "Tuntematon toiminto: " + action;
+        if (options == null) return "Unknown action: " + action;
         for (List<String> cmd : options) {
             if (AppEntries.executableExists( cmd.get( 0 ) )) return AppEntries.run( cmd, null, env );
         }
-        return "Ohjelmaa ei löytynyt toiminnolle " + action + " (kokeiltu: " + options.stream().map( o -> o.get( 0 ) ).distinct().toList() + ")";
+        return "No program found for the action " + action + " (tried: " + options.stream().map( o -> o.get( 0 ) ).distinct().toList() + ")";
     }
 
     static boolean known(String action) { return ACTIONS.containsKey( action ); }
 
-    // --- taustapalvelut ---
+    // --- background services ---
 
     private static final List<String> NOTIFIERS = List.of( "dunst", "xfce4-notifyd", "mate-notification-daemon", "notification-daemon", "deadd-notification-center" );
     private static final List<String> NOTIFIER_PATHS = List.of( "/usr/lib/x86_64-linux-gnu/xfce4/notifyd/xfce4-notifyd", "/usr/lib/xfce4/notifyd/xfce4-notifyd",
@@ -63,14 +63,14 @@ final class SessionTools {
             "/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1", "/usr/lib/polkit-kde-authentication-agent-1", "/usr/bin/lxpolkit", "/usr/bin/lxqt-policykit-agent",
             "/usr/lib/xfce-polkit/xfce-polkit" );
 
-    /** Käynnistää ilmoitusdaemonin, jos kukaan ei vastaa {@code org.freedesktop.Notifications}-nimestä (sovellusten ilmoitukset muuten katoavat). */
+    /** Starts a notification daemon if nobody answers to the name {@code org.freedesktop.Notifications} (applications' notifications would otherwise get lost). */
     static void ensureNotificationDaemon(Map<String, String> env) {
         if (!AppEntries.executableExists( "dbus-send" ) || nameHasOwner( "org.freedesktop.Notifications" )) return;
         for (String n : NOTIFIERS) if (AppEntries.executableExists( n )) { AppEntries.run( List.of( n ), null, env ); return; }
         for (String p : NOTIFIER_PATHS) if (Files.isExecutable( Path.of( p ) )) { AppEntries.run( List.of( p ), null, env ); return; }
     }
 
-    /** Käynnistää polkit-agentin (salasanakysely ylläpito-oikeuksia vaativille toiminnoille), ellei sellaista jo ole käynnissä. */
+    /** Starts a polkit agent (a password prompt for actions needing admin rights), unless one is already running. */
     static void ensurePolkitAgent(Map<String, String> env) {
         if (processRunning( "polkit.*agent|policykit.*agent|xfce-polkit|lxpolkit" )) return;
         for (String p : POLKIT_AGENTS) if (Files.isExecutable( Path.of( p ) )) { AppEntries.run( List.of( p ), null, env ); return; }
@@ -79,8 +79,8 @@ final class SessionTools {
     private static final List<String> CLIPBOARD_MANAGERS = List.of( "xfce4-clipman", "copyq", "parcellite", "clipit", "klipper", "diodon" );
 
     /**
-     * Käynnistää leikepöytähallinnan, ellei sellaista jo ole käynnissä: X11:ssä leikepöydän sisältö katoaa, kun kopioinut ohjelma sulkeutuu, ja hallinta säilyttää sen
-     * (sekä pitää historian). Käytetään ensimmäistä asennettua tunnettua ohjelmaa.
+     * Starts a clipboard manager, unless one is already running: in X11 the clipboard's contents disappear when the copying program closes, and the manager keeps them
+     * (and keeps a history). The first installed known program is used.
      */
     static void ensureClipboardManager(Map<String, String> env) {
         if (processRunning( "(^|/)(" + String.join( "|", CLIPBOARD_MANAGERS ) + ")( |$)" )) return;
@@ -92,7 +92,7 @@ final class SessionTools {
         }
     }
 
-    /** Tuo näytön ja ympäristön tiedot D-Busin ja systemd:n käyttäjäistunnon aktivoimille ohjelmille (esim. portaalit ja sovellukset, jotka käynnistyvät D-Busin kautta). */
+    /** Brings the display's and the environment's data to the programs activated by D-Bus and systemd's user session (e.g. portals and applications that start via D-Bus). */
     static void exportEnvironment() {
         if (!AppEntries.executableExists( "dbus-update-activation-environment" )) return;
         List<String> cmd = new ArrayList<>( List.of( "dbus-update-activation-environment", "--systemd" ) );
@@ -106,14 +106,14 @@ final class SessionTools {
                     "org.freedesktop.DBus.NameHasOwner", "string:" + name ).redirectErrorStream( true ).start();
             String out = new String( p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 );
             p.waitFor( 3, java.util.concurrent.TimeUnit.SECONDS );
-            return out.contains( "boolean true" ) || out.isBlank();   // väylää ei saada selville: ei käynnistetä
+            return out.contains( "boolean true" ) || out.isBlank();   // the bus cannot be found out: not started
         } catch (java.io.IOException | InterruptedException ex) {
             return true;
         }
     }
 
     private static boolean processRunning(String pattern) {
-        if (!AppEntries.executableExists( "pgrep" )) return true;   // ei voi tietää: ei käynnistetä
+        if (!AppEntries.executableExists( "pgrep" )) return true;   // cannot know: not started
         try {
             Process p = new ProcessBuilder( "pgrep", "-f", pattern ).redirectOutput( ProcessBuilder.Redirect.DISCARD ).start();
             return p.waitFor() == 0;

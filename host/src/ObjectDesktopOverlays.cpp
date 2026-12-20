@@ -47,7 +47,7 @@ bool ObjectDesktop::showTooltip(const QString& text, const QPoint& globalPos) {
     QmlView* v = createOverlay("tooltip", {{"text", text}, {"colors", colors}});
     if (!v) return false;
     tooltipView_ = v;
-    // Sijainti kuoren koordinaateissa: hiiren alapuolella, ruudun sisällä; korkeus tarkentuu tekstin asettelun jälkeen
+    // The position in the shell's coordinates: below the mouse, inside the screen; the height becomes exact after the text's layout
     auto place = [this, v, globalPos] {
         QWidget* sh = shell_;
         QPoint p = sh->mapFromGlobal(globalPos) + QPoint(14, 18);
@@ -61,7 +61,7 @@ bool ObjectDesktop::showTooltip(const QString& text, const QPoint& globalPos) {
         connect(root, &QQuickItem::heightChanged, v, place);
     }
     place();
-    QTimer::singleShot(10000, v, [this, v] { if (tooltipView_ == v) hideTooltip(); });   // varmistus: vihje ei jää ikuisesti
+    QTimer::singleShot(10000, v, [this, v] { if (tooltipView_ == v) hideTooltip(); });   // a safeguard: the tooltip does not stay forever
     return true;
 }
 
@@ -79,7 +79,7 @@ QmlView* ObjectDesktop::nameDialogView() const { return nameDialog_ ? nameDialog
 
 void ObjectDesktop::createWithPrompt(const Creatable& what, const QString& containerKey, const QPoint& pos, QWidget* dialogParent) {
     const QString newNameQml = ShellQml::instance().source("newname");
-    if (!newNameQml.isEmpty()) {   // moduulin QML-kysely (ei-modaalinen open(): isäntä ei jää odottamaan)
+    if (!newNameQml.isEmpty()) {   // the module's QML question (non-modal open(): the host does not wait)
         if (nameDialog_) { nameDialog_->raise(); return; }
         QVariantMap colors;
         for (const char* k : {"panel_bg", "panel_text", "accent", "accent_hover", "field_border"}) colors.insert(k, Theme::instance().color(k).name(QColor::HexArgb));

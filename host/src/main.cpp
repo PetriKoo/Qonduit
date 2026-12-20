@@ -19,7 +19,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-// Etsii määrittelykansion (spec/): valinta, ympäristömuuttuja, sitten ylöspäin ohjelman sijainnista
+// Finds the spec folder (spec/): the option, the environment variable, then upwards from the program's location
 static QString findSpecDir(const QString& option) {
     QStringList candidates;
     if (!option.isEmpty()) candidates << option;
@@ -33,9 +33,9 @@ static QString findSpecDir(const QString& option) {
     return QString();
 }
 
-// Kaatumisen jälki lokiin (stderr; istunnossa ~/.cache/pkdesktop/session.log): signaali ja pinon jäljet, sitten tavallinen kaatuminen
+// A crash trace into the log (stderr; in a session ~/.cache/pkdesktop/session.log): the signal and the stack trace, then an ordinary crash
 static void onCrash(int sig) {
-    static const char head[] = "\n*** Qonduit kaatui, signaali ";
+    static const char head[] = "\n*** Qonduit crashed, signal ";
     const ssize_t a = ::write(2, head, sizeof(head) - 1);
     char num[8] = {char('0' + (sig / 10) % 10), char('0' + sig % 10), '\n', 0};
     const ssize_t b = ::write(2, num, 3);
@@ -47,7 +47,7 @@ static void onCrash(int sig) {
     ::raise(sig);
 }
 
-// Signaalit käsitellään itsekutsun (self-pipe) kautta, jotta Qt:n koodia ei ajeta signaalikäsittelijässä
+// Signals are handled through a self-pipe, so Qt's code is not run in a signal handler
 static int g_signalFd[2] = {-1, -1};
 
 static void onSignal(int) {
@@ -58,27 +58,27 @@ static void onSignal(int) {
 
 int main(int argc, char** argv) {
     for (int sig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL}) ::signal(sig, onCrash);
-    // QML-komponentit (protokolla luku 13): ohjelmistopiirto toimii kaikkialla (Xephyr, ilman GL:ää, offscreen); QONDUIT_QML_GL=1 käyttää
-    // Qt:n oletusta (GPU). Controls-tyyli on Basic, jotta ulkoasu on sama kaikissa ympäristöissä.
+    // QML components (protocol chapter 13): software rendering works everywhere (Xephyr, without GL, offscreen); QONDUIT_QML_GL=1 uses
+    // Qt's default (GPU). The Controls style is Basic, so the look is the same in every environment.
     if (!qEnvironmentVariableIsSet("QONDUIT_QML_GL")) QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_STYLE")) qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
     QApplication app(argc, argv);
     QApplication::setApplicationName("qonduit-host");
     QApplication::setApplicationVersion(QONDUIT_VERSION);
     QApplication::setStyle("Fusion");
-    IconRef::initTheme();   // kuvaketeema (theme:-kuvakkeet)   // sama ulkoasu kaikissa ympäristöissä
+    IconRef::initTheme();   // the icon theme (theme: icons)   // the same look in every environment
 
     QCommandLineParser parser;
-    parser.setApplicationDescription("Qonduit - työpöytäisäntä Java- ja muille moduuleille");
+    parser.setApplicationDescription("Qonduit - a desktop host for Java and other modules");
     parser.addHelpOption();
     parser.addVersionOption();
-    QCommandLineOption windowed("windowed", "Avaa tavalliseen ikkunaan kokoruudun sijaan.");
-    QCommandLineOption noSplash("no-splash", "Ohita aloitusruutu.");
-    QCommandLineOption debug("allow-debug", "Salli testauskomennot (vain testikäyttöön).");
-    QCommandLineOption noWm("no-wm", "Älä ryhdy X11-ikkunanhallitsijaksi.");
-    QCommandLineOption noTray("no-tray", "Älä ryhdy ilmoitusalueen (StatusNotifier) isännäksi.");
-    QCommandLineOption monitorsOpt("monitors", "Näytöt käsin: \"x,y,LxK;x,y,LxK\" (työpöytäalueen koordinaatit); oletuksena Qt:n näytöt.", "list");
-    QCommandLineOption specOpt("spec-dir", "Määrittelykansio (spec/).", "dir");
+    QCommandLineOption windowed("windowed", "Open in an ordinary window instead of full screen.");
+    QCommandLineOption noSplash("no-splash", "Skip the splash screen.");
+    QCommandLineOption debug("allow-debug", "Allow test commands (for testing only).");
+    QCommandLineOption noWm("no-wm", "Do not become the X11 window manager.");
+    QCommandLineOption noTray("no-tray", "Do not become the notification area (StatusNotifier) host.");
+    QCommandLineOption monitorsOpt("monitors", "Displays by hand: \"x,y,WxH;x,y,WxH\" (desktop area coordinates); by default Qt's displays.", "list");
+    QCommandLineOption specOpt("spec-dir", "The resource folder (spec/).", "dir");
     parser.addOptions({windowed, noSplash, debug, noWm, noTray, monitorsOpt, specOpt});
     parser.process(app);
 
@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
         QApplication::quit();
     });
 
-    // SIGTERM/SIGINT/SIGHUP: sammutus ilman varmistusta; moduulit saavat shutdown-tapahtuman ja socket siivotaan
+    // SIGTERM/SIGINT/SIGHUP: shutdown without confirmation; the modules get the shutdown event and the socket is cleaned up
     if (::socketpair(AF_UNIX, SOCK_STREAM, 0, g_signalFd) == 0) {
         auto* notifier = new QSocketNotifier(g_signalFd[1], QSocketNotifier::Read, &app);
         QObject::connect(notifier, &QSocketNotifier::activated, &app, [&] {
@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
         for (int sig : {SIGTERM, SIGINT, SIGHUP}) sigaction(sig, &sa, nullptr);
     }
 
-    // Näytöt: --monitors-valinta (käsin, esim. kun Qt ei näe niitä) tai Qt:n näytöt. Usealla näytöllä kuori peittää koko työpöydän (kaikkien näyttöjen yhdiste)
+    // Displays: the --monitors option (by hand, e.g. when Qt does not see them) or Qt's displays. With several displays the shell covers the whole desktop (the union of all displays)
     QList<QRect> overrideMonitors;
     for (const QString& part : parser.value(monitorsOpt).split(';', Qt::SkipEmptyParts)) {
         const QStringList xy = part.split(',');
@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
         shell.show();
     } else if (parser.isSet(windowed)) {
         QSize size(1280, 800);
-        if (!overrideMonitors.isEmpty()) {   // käsin annetut näytöt (testit): ikkuna peittää niiden yhdisteen
+        if (!overrideMonitors.isEmpty()) {   // displays given by hand (tests): the window covers their union
             QRect all;
             for (const QRect& r : std::as_const(overrideMonitors)) all = all.united(r);
             size = QSize(all.right() + 1, all.bottom() + 1);
@@ -146,24 +146,24 @@ int main(int argc, char** argv) {
         shell.show();
     } else {
         shell.showFullScreen();
-        // Ilman ikkunointiohjelmaa (oma X-istunto) täyden ruudun tila ei toteudu itsestään: asetetaan koko itse
+        // Without a window manager (an X session of its own) full-screen mode does not happen by itself: the size is set here
         if (QScreen* screen = shell.screen()) shell.setGeometry(screen->geometry());
     }
     shell.start();
-    shell.applyMonitors();   // usealla näytöllä jokaisella oma työpöytä; tehtäväpalkki päänäytölle
-    shell.prewarm();   // kehys ja Käynnistä-valikko muistiin ennen kuin ensimmäinen ohjelma ehtii pyytää ikkunaa
+    shell.applyMonitors();   // with several displays each has its own desktop; the taskbar on the primary display
+    shell.prewarm();   // the frame and the start menu into memory before the first program gets to ask for a window
 
-    // Ikkunanhallinta alkaa vasta, kun kuori on näkyvissä. Jos toinen hallitsija on käynnissä (tai ympäristö ei ole X11),
-    // Qonduit toimii kuten ennen: vain omat ikkunat.
+    // Window management starts only when the shell is visible. If another manager is running (or the environment is not X11),
+    // Qonduit works as before: only its own windows.
     WindowManager wm(&shell);
     if (!parser.isSet(noWm)) {
         QString reason;
         if (wm.start(&reason)) shell.setWindowManager(&wm);
-        else if (reason != "ei X11-ympäristö") QTextStream(stdout) << "qonduit-host: ikkunanhallinta ei käytössä (" << reason << ")\n";
+        else if (reason != "not an X11 environment") QTextStream(stdout) << "qonduit-host: window management not in use (" << reason << ")\n";
     }
-    QTextStream(stdout) << "qonduit-host kuuntelee: " << socketPath << "\n" << Qt::flush;
+    QTextStream(stdout) << "qonduit-host listening: " << socketPath << "\n" << Qt::flush;
     const int rc = app.exec();
-    // WindowManager tuhoutuu ennen palvelinta: yhteyksien purku ei saa enää kutsua sitä (käyttö tuhoutuneeseen olioon kaatoi isännän sammutuksessa)
+    // WindowManager is destroyed before the server: tearing down the connections must no longer call it (using the destroyed object crashed the host at shutdown)
     shell.setWindowManager(nullptr);
     return rc;
 }

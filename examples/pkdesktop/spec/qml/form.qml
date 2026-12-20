@@ -2,13 +2,13 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Olion kenttälomake (PKDesktop-moduuli, FormUi.java). Kaikki tieto tulee moduulilta (host.data), tapahtumat menevät moduulille:
-//   edit {key, value}   kentän arvo muuttui (viiveellä ja kohdistuksen poistuessa)
-//   add {name, value}   uusi kenttä              rename {key, name}   kentän nimeäminen uudelleen
-//   delete {key}        kentän poisto            undo {}              viimeisimmän poiston kumoaminen
-// Ominaisuudet: vieritys, Tab-siirtymä, Enter siirtää seuraavaan kenttään, kumoa/tee uudelleen (Ctrl+Z, Ctrl+Shift+Z), kopioi/liitä-valikko,
-// kentän lajin mukainen muokkain ja tarkistus (luku, monirivinen, kuvan esikatselu), kentän nimeäminen suoraan paikan päällä,
-// poiston kumoaminen ja "Tallennettu"-ilmaisin. Ulkoasun värit tulevat teemasta (spec/theme.xml), tekstit tiedostosta spec/screens.xml.
+// An object's field form (the PKDesktop module, FormUi.java). All data comes from the module (host.data), the events go to the module:
+//   edit {key, value}   a field's value changed (with a delay and when the focus leaves)
+//   add {name, value}   a new field              rename {key, name}   renaming a field
+//   delete {key}        deleting a field         undo {}              undoing the latest deletion
+// Features: scrolling, Tab navigation, Enter moves to the next field, undo/redo (Ctrl+Z, Ctrl+Shift+Z), a copy/paste menu,
+// an editor and check by the field's kind (number, multi-line, image preview), renaming a field right in place,
+// undoing a deletion and a "Saved" indicator. The colors come from the theme (spec/theme.xml), the texts from the file spec/screens.xml.
 Rectangle {
     id: root
     readonly property var d: host.data
@@ -18,7 +18,7 @@ Rectangle {
     property string renaming: ""
     property bool undoShown: false
 
-    // Moduuli päivittää tilan: kenttälista (rakenne) vaihtui -> nimeämistila pois; poiston kumoaminen näkyviin
+    // The module updates the state: the field list (structure) changed -> the renaming state off; undoing a deletion visible
     property int structureNonce: d.structureNonce
     onStructureNonceChanged: renaming = ""
     property int undoNonce: d.undoNonce
@@ -32,7 +32,7 @@ Rectangle {
     Timer { id: savedTimer; interval: 1500; onTriggered: savedLabel.opacity = 0 }
     Shortcut { sequence: "Ctrl+N"; onActivated: addName.forceActiveFocus() }
 
-    // Yhteinen tekstikenttä: reunus, kopioi/liitä-valikko ja Enter-käsittely
+    // A shared text field: border, copy/paste menu and Enter handling
     component Edit: TextField {
         id: edit
         property bool invalid: false
@@ -164,7 +164,7 @@ Rectangle {
                                 }
                                 Edit {
                                     id: renameEdit
-                                    objectName: root.renaming === row.key ? "rname" : ""   // vain yksi nimeämiskenttä kerrallaan
+                                    objectName: root.renaming === row.key ? "rname" : ""   // only one renaming field at a time
                                     Layout.fillWidth: true
                                     visible: root.renaming === row.key
                                     placeholderText: t.rename_placeholder
@@ -202,7 +202,7 @@ Rectangle {
                             RowLayout {
                                 width: parent.width
                                 spacing: 10
-                                Rectangle {   // kuvakentän esikatselu
+                                Rectangle {   // the image field's preview
                                     visible: row.kind === "image"
                                     Layout.preferredWidth: 56
                                     Layout.preferredHeight: 56
@@ -210,7 +210,7 @@ Rectangle {
                                     color: "#E7E9F2"
                                     border.color: "#C9CCDA"
                                     Image {
-                                        objectName: row.kind === "image" ? "preview" : ""   // vain kuvakentän esikatselu on nimetty
+                                        objectName: row.kind === "image" ? "preview" : ""   // only the image field's preview is named
                                         anchors.fill: parent
                                         anchors.margins: 3
                                         source: d.previews[row.key] !== undefined ? d.previews[row.key] : ""
@@ -266,7 +266,7 @@ Rectangle {
             }
         }
 
-        // Poiston kumoaminen
+        // Undoing a deletion
         Rectangle {
             Layout.fillWidth: true
             visible: root.undoShown
@@ -296,7 +296,7 @@ Rectangle {
             }
         }
 
-        // Uusi kenttä
+        // New field
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 4
@@ -340,7 +340,7 @@ Rectangle {
         }
     }
 
-    // Uusi kenttä lisättiin: syöttökentät tyhjiksi
+    // A new field was added: the input fields empty
     property int addNonce: d.addNonce
     onAddNonceChanged: { addName.text = ""; addValue.text = "" }
 }

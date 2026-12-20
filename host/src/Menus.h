@@ -8,35 +8,35 @@
 
 class QMenu;
 
-/// Yksi valikon kohta (protocol.md luku 10). Valikot määrittelee moduuli; isäntä piirtää ne.
+/// One menu entry (protocol.md chapter 10). The module defines the menus; the host draws them.
 struct MenuEntry {
     enum class Kind { Item, Separator, Header, Submenu };
 
     Kind kind = Kind::Item;
-    QString id;       // tapahtuman tunniste moduulille
+    QString id;       // the event's identifier for the module
     QString label;
-    QString action;   // sisäänrakennettu toiminto (nyt vain "shutdown"), tai tyhjä
+    QString action;   // a built-in action (now only "shutdown"), or empty
     bool enabled = true;
-    QList<MenuEntry> children;   // alivalikko
-    // icon ja shortcut vain isännän itse rakentamissa valikoissa (ilmoitusalueen dbusmenu); moduulin valikoissa tyhjiä
-    QString icon;       // kuva data-URLina
-    QString shortcut;   // pikanäppäimen teksti, esim. "Ctrl+Q"
-    QString check;      // "", "check" tai "radio" (moduulin valikossa kenttä `check`, 2.14)
+    QList<MenuEntry> children;   // submenu
+    // icon and shortcut only in menus the host builds itself (the notification area's dbusmenu); empty in the module's menus
+    QString icon;       // the image as a data URL
+    QString shortcut;   // the shortcut's text, e.g. "Ctrl+Q"
+    QString check;      // "", "check" or "radio" (in the module's menu the field `check`, 2.14)
     bool checked = false;
 };
 
 namespace Menus {
 
-/// Lukee valikon JSONista ja validoi sen. Virheessä palautetaan tyhjä lista ja `error` kertoo syyn.
+/// Reads a menu from JSON and validates it. On an error an empty list is returned and `error` tells the reason.
 QList<MenuEntry> parse(const QJsonValue& value, QString* error);
 
-/// Valikko JSONina (testaus).
+/// The menu as JSON (testing).
 QJsonArray toJson(const QList<MenuEntry>& entries);
 
-/// Etsii kohdan tunnisteella (syvyyshaku; vain valittavat kohdat).
+/// Finds an entry by its identifier (depth-first; only selectable entries).
 const MenuEntry* find(const QList<MenuEntry>& entries, const QString& id);
 
-/// Rakentaa Qt-valikon; valitun kohdan kopio annetaan `onTriggered`-funktiolle.
+/// Builds a Qt menu; a copy of the chosen entry is given to the `onTriggered` function.
 void populate(QMenu* menu, const QList<MenuEntry>& entries, const std::function<void(const MenuEntry&)>& onTriggered);
 
 }  // namespace Menus

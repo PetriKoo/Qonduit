@@ -1,7 +1,7 @@
 #include "ShellInternal.h"
 
 namespace {
-// Varapalkin ilmoitusalueen painike: vasen = Activate, keskipainike = SecondaryActivate, oikea = valikko (contextMenuPolicy), pyörä = Scroll
+// The fallback bar's notification area button: left = Activate, middle = SecondaryActivate, right = the menu (contextMenuPolicy), wheel = Scroll
 class TrayButton : public QToolButton {
 public:
     TrayButton(int id, std::function<void(int, const QString&, const QPoint&, int)> emitFn, QWidget* parent)
@@ -59,7 +59,7 @@ void TaskBar::setTray(const QVariantList& model) {
     rebuildTrayButtons();
 }
 
-// QML:lle: StatusNotifier-kuvakkeet ja XEmbed-paikat (embed: true; QML ilmoittaa paikan trayGeometry-tapahtumalla, isäntä sijoittaa X-ikkunan sen päälle)
+// For the QML: StatusNotifier icons and XEmbed places (embed: true; the QML tells the place with the trayGeometry event, the host puts the X window on top of it)
 void TaskBar::pushTray() {
     if (!qml_) return;
     QVariantList all = trayModel_;
@@ -70,7 +70,7 @@ void TaskBar::pushTray() {
 }
 
 namespace {
-// Upotusalue ARGB-kuvakkeelle: ohjelman ikkuna on tämän lapsena (hiiri toimii) mutta uudelleenohjattu, joten sen alfallinen sisältö piirretään tässä palkin taustaa vasten
+// The embedding area for an ARGB icon: the program's window is its child (the mouse works) but redirected, so its content with alpha is drawn here against the bar's background
 class TrayEmbed : public QWidget {
 public:
     using QWidget::QWidget;
@@ -98,7 +98,7 @@ QWidget* TaskBar::addEmbed(quint32 icon, const QString& title, bool argb) {
     QWidget* w = argb ? static_cast<QWidget*>(new TrayEmbed(this)) : new QWidget(this);
     w->setAttribute(Qt::WA_NativeWindow);
     w->setFixedSize(24, 24);
-    w->hide();   // näytetään, kun QML on ilmoittanut paikan
+    w->hide();   // shown when the QML has told the place
     w->winId();
     embeds_.insert(icon, w);
     embedTitles_.insert(icon, title);
@@ -120,7 +120,7 @@ void TaskBar::setEmbedGeometry(quint32 icon, const QRect& rect) {
     QWidget* w = embeds_.value(icon);
     if (!w) return;
     w->move(rect.x() + (rect.width() - w->width()) / 2, rect.y() + (rect.height() - w->height()) / 2);
-    if (qml_) qml_->lower();   // upotetun X-ikkunan pitää olla QML-näkymän päällä (natiivit sisarikkunat)
+    if (qml_) qml_->lower();   // the embedded X window must be above the QML view (native sibling windows)
     w->show();
     w->raise();
 }

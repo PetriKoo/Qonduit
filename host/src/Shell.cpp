@@ -9,7 +9,7 @@ Shell::Shell(const QString& socketPath, const QString& specDir, const QString& c
     connect(&Theme::instance(), &Theme::changed, this, &Shell::applyFont);
     Theme::instance().setImageDirs({specDir, specDir + "/images", cacheDir + "/images"});
     connect(&Theme::instance(), &Theme::changed, this, &Shell::applyAppStyle);
-    qApp->installEventFilter(this);   // klikkaus työpöytään tai tehtäväpalkkiin poistaa ikkunan aktiivisuuden (kuori saa kohdistuksen)
+    qApp->installEventFilter(this);   // a click on the desktop or the taskbar removes the window's activity (the shell gets the focus)
     applyAppStyle();
     mark_ = QPixmap(specDir + "/logo-mark.png");
     icon_ = QIcon(mark_);
@@ -17,7 +17,7 @@ Shell::Shell(const QString& socketPath, const QString& specDir, const QString& c
     frames_ = new FrameRegistry(desktop_, this);
     objects_ = new ObjectDesktop(this, specDir, cacheDir, this);
     desktop_->setBackdrop(objects_->rootPane());
-    // Tehtäväpalkki on oma ylätason ikkunansa (kuten ikkunakehykset), jotta kehykset eivät peitä sitä
+    // The taskbar is a top-level window of its own (like the window frames), so the frames do not cover it
     taskWin_ = new QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::X11BypassWindowManagerHint | Qt::WindowDoesNotAcceptFocus);
     taskWin_->setAttribute(Qt::WA_ShowWithoutActivating);
     taskWin_->setAttribute(Qt::WA_QuitOnClose, false);
@@ -28,20 +28,20 @@ Shell::Shell(const QString& socketPath, const QString& specDir, const QString& c
     taskBar_ = new TaskBar(desktop_, frames_, socketPath, QPixmap(specDir + "/logo-mark.png"), specDir, taskWin_);
     taskLay->addWidget(taskBar_);
     taskSpacer_ = new QWidget(this);
-    taskBar_->installEventFilter(this);   // näkyvyyden ja koon muutos -> tehtäväpalkin paikka
+    taskBar_->installEventFilter(this);   // a change of visibility and size -> the taskbar's position
     connect(frames_, &FrameRegistry::raised, this, &Shell::raiseTaskbar);
-    connect(taskBar_, &TaskBar::shutdownRequested, this, &Shell::requestShutdown, Qt::QueuedConnection);   // valikko sulkeutuu ennen vahvistusta
+    connect(taskBar_, &TaskBar::shutdownRequested, this, &Shell::requestShutdown, Qt::QueuedConnection);   // the menu closes before the confirmation
     connect(taskBar_, &TaskBar::workspaceRequested, this, &Shell::workspaceRequested);
-    connect(&ShellQml::instance(), &ShellQml::changed, this, [this](const QString& target) {   // ikkunakehyksen QML vaihtui: myös auki olevat ikkunat päivittyvät
+    connect(&ShellQml::instance(), &ShellQml::changed, this, [this](const QString& target) {   // the window frame's QML changed: the open windows are updated too
         if (target != "windowframe") return;
         const QString src = ShellQml::instance().source("windowframe");
-        if (src.isEmpty()) return;   // ilman lähdettä jo auki olevat säilyttävät kehyksensä
+        if (src.isEmpty()) return;   // without a source the open ones keep their frames
         for (FrameWindow* sub : frames_->frames()) {
             if (auto* f = qobject_cast<WindowFrame*>(sub->widget())) f->reload(src, ShellQml::instance().data("windowframe"));
         }
     });
     connect(taskBar_, &TaskBar::taskMenuRequested, this, &Shell::onTaskMenuRequested);
-    connect(frames_, &FrameRegistry::menuRequested, this, &Shell::onTaskMenuRequested);   // otsikkopalkin oikea painike: sama valikko kuin tehtäväpalkin painikkeessa
+    connect(frames_, &FrameRegistry::menuRequested, this, &Shell::onTaskMenuRequested);   // a right click on the title bar: the same menu as on the taskbar button
     connect(taskBar_, &TaskBar::qmlEventForwarded, this, [this](const QString& name, const QJsonValue& value) {
         if (QObject* owner = ShellQml::instance().owner("taskbar"))
             if (auto* client = qobject_cast<ClientConnection*>(owner))
@@ -72,14 +72,14 @@ Shell::Shell(const QString& socketPath, const QString& specDir, const QString& c
         splash_ = new Splash(logo, th.timing("splash_fade_in"), th.timing("splash_hold"), th.timing("splash_fade_out"), this);
         connect(splash_, &Splash::finished, this, [this] {
             desktop_->setFocus();
-            QTimer::singleShot(0, this, &Shell::layoutScreens);   // aloitusruudun peite pois (usea näyttö)
+            QTimer::singleShot(0, this, &Shell::layoutScreens);   // the splash screen's cover away (several displays)
         });
     }
 }
 
 FrameWindow* Shell::addWindow(QWidget* content, const QString& title, const QSize& size, bool decorated, bool taskbar, bool foreign, bool activate, bool show) {
-    content->setPalette(QApplication::palette());   // kehyksen värit eivät saa vuotaa sisältöön
-    // Moduulin QML-kehys (windowframe): otsikkopalkki ja reunus; ennen kuin moduuli on lähettänyt sen, käytetään spec-kansion oletusta
+    content->setPalette(QApplication::palette());   // the frame's colors must not leak into the content
+    // The module's QML frame (windowframe): title bar and border; before the module has sent it, the spec folder's default is used
     QString frameQml = ShellQml::instance().source("windowframe");
     QVariantMap frameData = ShellQml::instance().data("windowframe");
     if (frameQml.isEmpty()) {
@@ -88,14 +88,14 @@ FrameWindow* Shell::addWindow(QWidget* content, const QString& title, const QSiz
     }
     WindowFrame* frame = decorated && !frameQml.isEmpty() ? WindowFrame::create(frames_, content, frameQml, frameData) : nullptr;
     auto* sub = new FrameWindow(frames_);
-    if (foreign) sub->setProperty("pk_foreign", true);   // X-asiakkaan ikkuna: näppäimistökohdistuksen antaa ikkunanhallinta
+    if (foreign) sub->setProperty("pk_foreign", true);   // an X client's window: window management gives the keyboard focus
     sub->setContent(frame ? static_cast<QWidget*>(frame) : content);
     if (frame) {
         sub->setProperty("pk_framed", true);
         frame->attach(sub);
     }
     if (!taskbar) sub->setProperty("pk_skip_taskbar", true);
-    if (!decorated) {   // kehyksetön ikkuna (esim. läpinäkyvä aloituskuva): ei taustaa, joten ohjelman rajausmuodon (XShape) läpi näkyy työpöytä
+    if (!decorated) {   // a frameless window (e.g. a transparent splash image): no background, so the desktop shows through the program's shape (XShape)
         sub->setAttribute(Qt::WA_NoSystemBackground);
         sub->setAutoFillBackground(false);
         content->setAttribute(Qt::WA_NoSystemBackground);
@@ -105,7 +105,7 @@ FrameWindow* Shell::addWindow(QWidget* content, const QString& title, const QSiz
     sub->setWindowIcon(icon_);
     sub->resize(size);
     const int n = int(frames_->frames().size()) - 1;
-    const QPoint base = multi_ ? desktop_->viewport()->mapFromGlobal(primaryWorkRect().topLeft()) : QPoint(0, 0);   // usealla näytöllä päänäytölle
+    const QPoint base = multi_ ? desktop_->viewport()->mapFromGlobal(primaryWorkRect().topLeft()) : QPoint(0, 0);   // with several displays on the primary display
     sub->move(base + QPoint(80 + 30 * (n % 8), 60 + 30 * (n % 8)));
 
     connect(sub, &FrameWindow::windowStateChanged, this, [this](Qt::WindowStates, Qt::WindowStates) { taskBar_->scheduleRebuild(); });
@@ -127,7 +127,7 @@ void Shell::start() {
     splash_->start();
 }
 
-// Sammutusvahvistus QML:nä (moduulin lähettämä, protokolla 13.6): värit teemasta, tekstit kielipaketista. Modaalinen, kohdistus aluksi turvallisessa vaihtoehdossa (Ei).
+// The shutdown confirmation as QML (sent by the module, protocol 13.6): colors from the theme, texts from the string pack. Modal, the focus at first on the safe choice (No).
 class ShutdownDialog : public QDialog {
 public:
     ShutdownDialog(const QString& qmlSource, const QVariantMap& extra, QWidget* parent) : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint) {
@@ -163,10 +163,10 @@ public:
 protected:
     void showEvent(QShowEvent* e) override {
         QDialog::showEvent(e);
-        if (QWidget* p = parentWidget()) move(Shell::dialogCenter(p) - rect().center());   // keskelle päänäytön työaluetta
+        if (QWidget* p = parentWidget()) move(Shell::dialogCenter(p) - rect().center());   // in the middle of the primary display's work area
         view_->setFocus();
         focusSafe();
-        QTimer::singleShot(0, this, [this] { focusSafe(); });   // ikkunan näkyviin tulo voi nollata kohdistuksen: varmistetaan turvallinen vaihtoehto
+        QTimer::singleShot(0, this, [this] { focusSafe(); });   // the window becoming visible can reset the focus: make sure of the safe choice
     }
 
 private:
@@ -180,7 +180,7 @@ private:
 };
 
 QJsonObject Shell::debugShutdown(const QString& action) {
-    auto* dlg = static_cast<ShutdownDialog*>(shutdownDialog_.data());   // osoitin viittaa aina ShutdownDialogiin
+    auto* dlg = static_cast<ShutdownDialog*>(shutdownDialog_.data());   // the pointer always refers to a ShutdownDialog
     if (!dlg) return {{"event", "debug_shutdown_dialog"}, {"open", false}};
     QmlView* v = dlg->view();
     QJsonObject out{{"event", "debug_shutdown_dialog"}, {"open", true}};
@@ -204,7 +204,7 @@ QJsonObject Shell::debugShutdown(const QString& action) {
 }
 
 void Shell::requestShutdown() {
-    if (shutdownDialog_) {   // vahvistus on jo auki
+    if (shutdownDialog_) {   // the confirmation is already open
         shutdownDialog_->raise();
         return;
     }
@@ -218,7 +218,7 @@ void Shell::requestShutdown() {
             return;
         }
     }
-    // Varalla: jos moduuli ei ole lähettänyt QML:ää tai se ei lataudu, käytetään Qt:n tavallista valintaikkunaa
+    // Fallback: if the module has not sent the QML or it does not load, Qt's ordinary dialog is used
     QMessageBox box(QMessageBox::Question, uiText("shutdown.title"), uiText("shutdown.question"), QMessageBox::NoButton, this);
     QPushButton* yes = box.addButton(uiText("button.yes"), QMessageBox::YesRole);
     box.addButton(uiText("button.no"), QMessageBox::NoRole);
@@ -228,7 +228,7 @@ void Shell::requestShutdown() {
 
 void Shell::shutdownNow() { emit shutdownConfirmed(); }
 
-// Tehtäväpalkin ikkuna: yhdellä näytöllä varatun tilan kohdalle, usealla päänäytön alareunaan; piilossa, kun palkki on piilossa
+// The taskbar's window: with one display at the reserved space, with several at the primary display's bottom edge; hidden when the bar is hidden
 void Shell::syncTaskbar() {
     if (!taskWin_ || !taskBar_) return;
     const bool show = taskBar_->isVisibleTo(taskWin_);
@@ -272,15 +272,15 @@ void Shell::moveEvent(QMoveEvent* event) {
 }
 
 void Shell::closeEvent(QCloseEvent* event) {
-    if (quitting_) {   // sammutus on jo vahvistettu (tai tullut signaalina)
+    if (quitting_) {   // shutdown has already been confirmed (or came as a signal)
         event->accept();
         return;
     }
-    event->ignore();   // kokoruudussa sulkeminen (Alt+F4) kysyy ensin varmistuksen
+    event->ignore();   // in full screen closing (Alt+F4) first asks for confirmation
     requestShutdown();
 }
 
-// --- Usean näytön työpöydät ---------------------------------------------------------------------
+// --- Desktops on several displays ---------------------------------------------------------------------
 
 void Shell::applyMonitors() {
     const QList<MonitorInfo> mons = hostMonitorInfos();
@@ -288,10 +288,10 @@ void Shell::applyMonitors() {
     auto* lay = static_cast<QVBoxLayout*>(layout());
     if (multi != multi_) {
         multi_ = multi;
-        if (multi) { lay->removeWidget(taskSpacer_); taskSpacer_->hide(); }   // tehtäväpalkki sijoitetaan käsin päänäytön alareunaan
+        if (multi) { lay->removeWidget(taskSpacer_); taskSpacer_->hide(); }   // the taskbar is placed by hand at the primary display's bottom edge
         else { lay->addWidget(taskSpacer_); taskSpacer_->show(); }
     }
-    if (spanMonitors_ && multi && !isFullScreen()) {   // kuori peittää kaikkien näyttöjen yhdisteen
+    if (spanMonitors_ && multi && !isFullScreen()) {   // the shell covers the union of all displays
         QRect all;
         for (const MonitorInfo& m : mons) all = all.united(m.rect);
         setWindowFlag(Qt::FramelessWindowHint);
@@ -349,7 +349,7 @@ QJsonObject Shell::monitorsEvent() const {
 
 QPoint Shell::dialogCenter(QWidget* parent) {
     if (parent) if (auto* shell = qobject_cast<Shell*>(parent->window())) return shell->primaryWorkRect().center();
-    for (QWidget* w : QApplication::topLevelWidgets()) if (auto* shell = qobject_cast<Shell*>(w)) return shell->primaryWorkRect().center();   // ilman vanhempaa: kuoren päänäyttö
+    for (QWidget* w : QApplication::topLevelWidgets()) if (auto* shell = qobject_cast<Shell*>(w)) return shell->primaryWorkRect().center();   // without a parent: the shell's primary display
     return parent ? parent->mapToGlobal(parent->rect().center()) : QPoint();
 }
 
@@ -358,7 +358,7 @@ QRect Shell::primaryLocalRect() const {
     return rect();
 }
 
-// Aloitusruutu ja täysruudun näkymät (kirjautuminen ym.) peittävät vain päänäytön, jolloin niiden sisältö on päänäytön keskellä; muut näytöt peitetään mustalla
+// The splash screen and full-screen views (login etc.) cover only the primary display, so their content is in the middle of it; the other displays are covered with black
 void Shell::layoutScreens() {
     const QRect pr = primaryLocalRect();
     const QList<ScreenWidget*> screens = findChildren<ScreenWidget*>(QString(), Qt::FindDirectChildrenOnly);
@@ -390,10 +390,10 @@ void Shell::addScreen(ScreenWidget* screen) {
     screen->setParent(this);
     screen->setGeometry(primaryLocalRect());
     screen->start();
-    // Näppäimistö kuuluu täysruudun näkymälle (esim. moduulin hakupaletti): ohjelman ikkuna menettää kohdistuksen ja saa sen takaisin, kun viimeinen näkymä sulkeutuu
+    // The keyboard belongs to the full-screen view (e.g. a module's search palette): the program's window loses the focus and gets it back when the last view closes
     if (findChildren<ScreenWidget*>(QString(), Qt::FindDirectChildrenOnly).size() <= 1 && frames_->active()) focusBeforeScreen_ = frames_->active();
     frames_->activate(nullptr);
-    connect(screen, &QObject::destroyed, this, [this] {   // peite pois, kun näkymiä ei enää ole
+    connect(screen, &QObject::destroyed, this, [this] {   // the cover away when there are no more views
         QTimer::singleShot(0, this, [this] {
             layoutScreens();
             if (findChildren<ScreenWidget*>(QString(), Qt::FindDirectChildrenOnly).isEmpty() && focusBeforeScreen_ && focusBeforeScreen_->isVisible()
@@ -403,23 +403,23 @@ void Shell::addScreen(ScreenWidget* screen) {
         });
     });
     layoutScreens();
-    if (splash_ && splash_->isVisible()) screen->stackUnder(splash_);   // aloitusruutu häipyy ensin
+    if (splash_ && splash_->isVisible()) screen->stackUnder(splash_);   // the splash screen fades first
 }
 
 void Shell::setStartMenu(ClientConnection* client, const QList<MenuEntry>& entries) { taskBar_->setStartMenu(client, entries); }
 
 void Shell::prewarm() {
-    {   // ikkunakehys: QML-kehys, natiivi ikkuna ja säiliö luodaan ja suljetaan ennen kuin mitään näytetään
+    {   // window frame: the QML frame, the native window and the container are created and closed before anything is shown
         auto* content = new QWidget;
         auto* lay = new QVBoxLayout(content);
         lay->setContentsMargins(0, 0, 0, 0);
-        // natiivi säiliö vain X11:ssä, jossa ikkunanhallinta käyttää sitä (muualla se sotkisi natiivi-ikkunoiden käsittelyn)
+        // a native container only on X11, where window management uses it (elsewhere it would mess up the handling of native windows)
         lay->addWidget(QGuiApplication::platformName() == "xcb" ? QWidget::createWindowContainer(new QWindow, content) : new QWidget);
-        FrameWindow* sub = addWindow(content, QString(), QSize(200, 120), true, false, true, false, false);   // ei näytetä eikä aktivoida
-        sub->winId();   // natiivi ikkuna luodaan (X-resurssit, QML-näkymä), mutta ei kartoiteta
-        delete sub;   // heti, ei deleteLater: ei jää aktiiviseksi eikä näy tehtäväpalkissa
+        FrameWindow* sub = addWindow(content, QString(), QSize(200, 120), true, false, true, false, false);   // not shown or activated
+        sub->winId();   // the native window is created (X resources, QML view), but not mapped
+        delete sub;   // at once, not deleteLater: does not stay active or show in the taskbar
     }
-    // Valikon QML tulee moduulilta vasta, kun Java-sovellus on yhdistänyt: lämmitetään heti kun se saapuu (kerran)
+    // The menu's QML comes from the module only when the Java application has connected: warmed up as soon as it arrives (once)
     auto warmed = std::make_shared<bool>(false);
     connect(&ShellQml::instance(), &ShellQml::changed, this, [this, warmed](const QString& target) {
         if (target != "startmenu" || *warmed) return;
@@ -435,10 +435,10 @@ bool Shell::debugTriggerStart(const QString& id) { return taskBar_->debugTrigger
 void Shell::clientGone(ClientConnection* client) {
     taskBar_->removeStartMenu(client);
     subscribeTaskMenu(client, false);
-    ShellQml::instance().remove(client);   // moduulin QML-kerrokset poistuvat; edellinen kerros tai varavaihtoehto palaa
+    ShellQml::instance().remove(client);   // the module's QML layers are removed; the previous layer or the fallback comes back
 }
 
-// --- Teema ja testaus --------------------------------------------------------------------------
+// --- Theme and testing --------------------------------------------------------------------------
 
 void Shell::applyFont() {
     const Theme& t = Theme::instance();
@@ -465,9 +465,9 @@ void Shell::setFullscreenMode(bool on) {
 
 void Shell::setWindowManager(WindowManager* wm) {
     wm_ = wm;
-    if (wm) connect(this, &Shell::monitorsChanged, wm, [wm] { emit wm->wmEvent(wm->area()); });   // päänäytön vaihto muuttaa ikkunoiden työalueen
+    if (wm) connect(this, &Shell::monitorsChanged, wm, [wm] { emit wm->wmEvent(wm->area()); });   // changing the primary display changes the windows' work area
     if (!wm || !trayEnabled_) return;
-    // XEmbed-ilmoitusalue vanhoille ohjelmille (Wine, vanhat GTK/Qt): kuvakkeet upotetaan tehtäväpalkin QML:n päälle
+    // An XEmbed notification area for old programs (Wine, old GTK/Qt): the icons are embedded on top of the taskbar's QML
     connect(wm, &WindowManager::trayIconDocked, this, [this, wm](quint32 icon) {
         QWidget* w = taskBar_->addEmbed(icon, wm->trayIconTitle(icon), wm->trayIconIsArgb(icon));
         wm->embedTrayIcon(icon, quint32(w->winId()), 24);
@@ -486,7 +486,7 @@ void Shell::startTray() {
         objects_->popupMenu(pos, entries, [this, id](int, const MenuEntry& e) { if (tray_) tray_->menuClick(id, e.id.toInt()); });
         if (QmlView* v = objects_->contextMenuView()) connect(v, &QObject::destroyed, tray_, &TrayHost::menuClosed);
     });
-    connect(tray_, &TrayHost::menuChanged, this, [this](int id, const QPoint& pos) {   // avoin valikko päivittyi: haetaan uudelleen vain, jos se on yhä auki
+    connect(tray_, &TrayHost::menuChanged, this, [this](int id, const QPoint& pos) {   // the open menu was updated: fetched again only if it is still open
         if (objects_->contextMenuView()) tray_->contextMenu(id, pos);
     });
     connect(taskBar_, &TaskBar::trayRequested, this, [this](int id, const QString& button, const QPoint& pos, int delta) {
@@ -497,14 +497,14 @@ void Shell::startTray() {
         else if (button == "hscroll") tray_->scroll(id, delta, true);
     });
     if (!tray_->start()) {
-        qWarning() << "qonduit-host: istuntobussia ei löydy, ilmoitusalue ei ole käytössä";
+        qWarning() << "qonduit-host: no session bus found, the notification area is not in use";
         delete tray_;
         tray_ = nullptr;
     }
 }
 
 void Shell::debugTrayClick(int id, const QString& button, int delta) {
-    emit taskBar_->trayRequested(id, button, QPoint(10, 10), delta);   // sama reitti kuin QML-palkin ja varapalkin painike
+    emit taskBar_->trayRequested(id, button, QPoint(10, 10), delta);   // the same route as the QML bar's and the fallback bar's button
 }
 
 QJsonObject Shell::debugTray() const {
@@ -521,7 +521,7 @@ QmlView* Shell::debugFrame(const QString& which) const {
 }
 
 QmlView* Shell::debugQml(const QString& which) const {
-    if (which.startsWith("frame")) return debugFrame(which.mid(6));   // "frame" = aktiivinen, "frame:<otsikko>"
+    if (which.startsWith("frame")) return debugFrame(which.mid(6));   // "frame" = the active one, "frame:<title>"
     return which == "rename" ? objects_->renameView() : which == "newname" ? objects_->nameDialogView() : which == "dialog" ? QmlDialog::lastView() : which == "wallpaper" ? desktop_->wallpaperView() : which == "dragghost" ? objects_->ghostView() : which == "tooltip" ? objects_->tooltipView() : which == "contextmenu" ? objects_->contextMenuView() : which == "iconpane" ? objects_->rootPane()->paneView() : taskBar_->debugQml(which); }
 
 QJsonObject Shell::debugUi() const {
@@ -530,8 +530,8 @@ QJsonObject Shell::debugUi() const {
             {"wallpaper_loaded", !Theme::instance().wallpaperImage().isNull()}};
 }
 
-// Nimetyt tyylit (komponentin kenttä `style`): ulkoasu tulee teemasta, joten moduuli voi vaihtaa sen ilman C++:aa.
-// Valitsin on dynaaminen ominaisuus pkstyle, jonka UiBuilder asettaa.
+// Named styles (the component field `style`): the look comes from the theme, so a module can change it without C++.
+// The selector is the dynamic property pkstyle, which UiBuilder sets.
 void Shell::applyAppStyle() {
     static const char* kStyle = R"(
 QLabel[pkstyle="clock_big"] { color: @text@; font-size: @clock_big_size@; font-weight: 300; background: transparent; }

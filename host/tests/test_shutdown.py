@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Qonduitin sammutus: signaalit (SIGTERM, SIGINT, SIGHUP) sulkevat siististi, socket siivotaan, moduulit saavat
-shutdown-tapahtuman ja vanhentunut socket-tiedosto ei estä uutta käynnistystä.
+"""Qonduit's shutdown: the signals (SIGTERM, SIGINT, SIGHUP) close cleanly, the socket is cleaned up, the modules get
+the shutdown event and a stale socket file does not prevent a new start.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_shutdown.py
+Usage (from the project's root):  python3 host/tests/test_shutdown.py
 """
 import os
 import shutil
@@ -31,7 +31,7 @@ def start(run):
         except OSError:
             time.sleep(0.1)
     p.kill()
-    raise RuntimeError("isäntä ei käynnistynyt")
+    raise RuntimeError("the host did not start")
 
 
 def main():
@@ -50,22 +50,22 @@ def main():
         except subprocess.TimeoutExpired:
             p.kill()
             exited = False
-        check(e is not None, f"{sig.name}: moduuli saa shutdown-tapahtuman")
-        check(exited and p.returncode == 0, f"{sig.name}: isäntä sulkeutuu siististi", p.returncode)
-        check(time.time() - t0 < 3, f"{sig.name}: sulkeutuminen on nopeaa")
-        check(not os.path.exists(sock), f"{sig.name}: socket-tiedosto siivotaan")
+        check(e is not None, f"{sig.name}: the module gets the shutdown event")
+        check(exited and p.returncode == 0, f"{sig.name}: the host closes cleanly", p.returncode)
+        check(time.time() - t0 < 3, f"{sig.name}: closing is fast")
+        check(not os.path.exists(sock), f"{sig.name}: the socket file is cleaned up")
         shutil.rmtree(run, ignore_errors=True)
 
-    # Vanhentunut socket (isäntä tapettu SIGKILLillä) ei estä uutta käynnistystä
+    # A stale socket (the host killed with SIGKILL) does not prevent a new start
     run = tempfile.mkdtemp(prefix="pkt")
     os.chmod(run, 0o700)
     p, sock = start(run)
     p.kill()
     p.wait()
-    check(os.path.exists(sock), "SIGKILL jättää socket-tiedoston (testin esiehto)")
+    check(os.path.exists(sock), "SIGKILL leaves the socket file (the test's precondition)")
     p2, sock2 = start(run)
     c = Client(sock2)
-    check(c.hello("x") is not None, "uusi isäntä käynnistyy vanhentuneen socketin päälle")
+    check(c.hello("x") is not None, "a new host starts on top of the stale socket")
     p2.terminate()
     p2.wait(5)
     shutil.rmtree(run, ignore_errors=True)

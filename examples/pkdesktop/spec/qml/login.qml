@@ -1,16 +1,16 @@
 import QtQuick
 import QtQuick.Controls
 
-// Kirjautumisruutu (PKDesktop-moduuli, LoginUi.java). Teksti, värit ja tila tulevat moduulilta (host.data); QML vain piirtää.
+// The login screen (the PKDesktop module, LoginUi.java). The text, colors and state come from the module (host.data); the QML only draws.
 // Tapahtumat moduulille: submit {username, password, confirm}, toggle, shutdown.
-// Muuta ulkoasua muokkaamalla tätä tiedostoa; tekstit: spec/screens.xml, värit ja mitat: spec/theme.xml.
+// Change the look by editing this file; texts: spec/screens.xml, colors and dimensions: spec/theme.xml.
 Item {
     id: root
     readonly property var d: host.data
     readonly property var c: d.colors
     property date now: new Date()
 
-    // Käyttäjä vaihtoi tilaa (kirjautuminen/luonti): kentät alkuun. Väärä salasana: vain salasanakentät tyhjennetään.
+    // The user switched the mode (login/creation): the fields to the start. A wrong password: only the password fields are cleared.
     property int modeNonce: d.modeNonce
     property int passwordNonce: d.passwordNonce
     onModeNonceChanged: {

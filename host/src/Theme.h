@@ -9,9 +9,9 @@
 #include <QString>
 #include <QStringList>
 
-/// Teema: värit, mitat, ajat, fontti ja taustakuva (protocol.md luku 9). Oletusarvot ovat sisäänrakennettuja,
-/// jotta isäntä toimii ilman moduulia; moduulit ohittavat ne kerroksittain (`set_theme`). Kun moduuli päättyy, sen
-/// muutokset perutaan. Käyttöliittymä lukee arvot täältä ja päivittyy `changed`-signaalista.
+/// Theme: colors, dimensions, timings, font and wallpaper (protocol.md chapter 9). The defaults are built in,
+/// so the host works without a module; modules override them in layers (`set_theme`). When a module ends, its
+/// changes are undone. The user interface reads the values here and updates on the `changed` signal.
 class Theme : public QObject {
     Q_OBJECT
 public:
@@ -23,14 +23,14 @@ public:
         QString type = "gradient";   // gradient | image
         QColor from, to;
         QList<Glow> glows;
-        QString file;                // kuvan nimi (type = image)
+        QString file;                // the image's name (type = image)
         QString mode = "fill";       // fill | fit | center | tile
     };
 
     static Theme& instance();
 
     QColor color(const QString& key) const { return data_.colors.value(key); }
-    /// Väri QSS-muodossa: rgba(r,g,b,a), a = 0..255.
+    /// A color in QSS form: rgba(r,g,b,a), a = 0..255.
     QString css(const QString& key) const;
     int metric(const QString& key) const { return data_.metrics.value(key); }
     int timing(const QString& key) const { return data_.timing.value(key); }
@@ -39,27 +39,27 @@ public:
     int fontSize() const { return data_.fontSize; }
     const Wallpaper& wallpaper() const { return data_.wallpaper; }
 
-    /// Wallpaper-kuva (type = image), tai tyhjä kuva, jos tiedostoa ei löydy.
+    /// The wallpaper image (type = image), or an empty image if the file is not found.
     QImage wallpaperImage() const;
-    /// Hakukansiot taustakuville (spec/wallpapers, välimuistikansio/wallpapers).
+    /// Search folders for wallpapers (spec/wallpapers, cache directory/wallpapers).
     void setAssetDirs(const QStringList& dirs) { assetDirs_ = dirs; }
 
-    /// Hakukansiot `image`-komponentin kuville (spec/, spec/images, välimuistikansio/images).
+    /// Search folders for the `image` component's images (spec/, spec/images, cache directory/images).
     void setImageDirs(const QStringList& dirs) { imageDirs_ = dirs; }
-    /// Kuva nimellä (vain tiedostonimi) hakukansioista, tai tyhjä kuva.
+    /// An image by name (a file name only) from the search folders, or an empty image.
     QImage loadImage(const QString& name) const;
 
-    /// Korvaa mallin @avain@-paikanvaraajat: väri -> rgba(...), mitta -> "<n>px".
+    /// Replaces a template's @key@ placeholders: a color -> rgba(...), a dimension -> "<n>px".
     QString style(QString tmpl) const;
 
-    /// Lisää/päivittää omistajan kerroksen. Virheellinen arvo hylkää koko viestin (false, `error`); tuntemattomat avaimet
-    /// ohitetaan ja palautetaan `unknown`-listassa.
+    /// Adds/updates the owner's layer. An invalid value rejects the whole message (false, `error`); unknown keys
+    /// are skipped and returned in the `unknown` list.
     bool setLayer(const void* owner, const QJsonObject& theme, QString* error, QStringList* unknown);
     void removeLayer(const void* owner);
 
-    /// Voimassa oleva teema JSONina (testaus ja spec/theme.xml-vertailu).
+    /// The theme in effect as JSON (testing and the spec/theme.xml comparison).
     QJsonObject dump() const;
-    /// Sisäänrakennetut oletukset JSONina.
+    /// The built-in defaults as JSON.
     static QJsonObject defaultsDump();
 
 signals:
@@ -94,15 +94,15 @@ private:
     mutable QImage cachedImage_;
 };
 
-/// Isännän käyttöliittymätekstit (kielipaketti): avain -> teksti, {nimi}-paikanvaraajilla. Oletukset ovat sisäänrakennettuja;
-/// moduulit ohittavat ne kerroksittain (`set_strings`).
+/// The host's user interface texts (string pack): key -> text, with {name} placeholders. The defaults are built in;
+/// modules override them in layers (`set_strings`).
 class Strings : public QObject {
     Q_OBJECT
 public:
     static Strings& instance();
 
     QString text(const QString& key) const { return effective_.value(key); }
-    /// Teksti, jossa {nimi} on korvattu annetuilla arvoilla.
+    /// A text where {name} is replaced with the given values.
     QString format(const QString& key, const QHash<QString, QString>& vars) const;
 
     bool setLayer(const void* owner, const QJsonObject& strings, QString* error, QStringList* unknown);
@@ -127,7 +127,7 @@ private:
     QList<Layer> layers_;
 };
 
-/// Lyhennys: käyttöliittymäteksti avaimella.
+/// Shorthand: a user interface text by key.
 inline QString uiText(const char* key) { return Strings::instance().text(QString::fromLatin1(key)); }
 inline QString uiFormat(const char* key, const QHash<QString, QString>& vars) {
     return Strings::instance().format(QString::fromLatin1(key), vars);

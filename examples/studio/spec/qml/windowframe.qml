@@ -1,11 +1,11 @@
 import QtQuick
 import QtQuick.Controls
 
-// MDI-ikkunan otsikkopalkki (Qonduit-isäntä, WindowFrame.cpp). Moduuli lähettää tämän `set_shell_qml`-viestillä (target windowframe, protokolla 13.6);
-// uudet ikkunat saavat kehyksen siitä (jo auki olevat säilyttävät omansa). Koko kehyksen pinta (reunus ja otsikkopalkki) on tätä QML:ää; isäntä asettaa ikkunan sisällön reunusten ja otsikon sisään ja hoitaa koonmuutoksen reunoista.
-// host.data: colors (frame_active, frame_active_text, frame_inactive, frame_inactive_text, accent), texts (minimize, maximize, restore, close: painikkeiden vihjeet kielipaketista), title, active, maximized; titleHeight ja border (px; moduulin data voi
-// antaa ne: oletus 30 ja 4), joita isäntä käyttää asettelussaan.
-// Tapahtumat isännälle: activate (painallus), move {dx, dy} (otsikon raahaus), moveEnd {x, y} (kehyksen koordinaateissa; raahaus päättyi: reunassa ikkuna kiinnittyy: vasen/oikea = puolikas, ylä = suurennus), minimize, maximize (myös kaksoisklikkaus), close, menu {x, y} (oikea painike otsikkopalkissa; kehyksen koordinaateissa).
+// An MDI window's title bar (Qonduit host, WindowFrame.cpp). The module sends this with the `set_shell_qml` message (target windowframe, protocol 13.6);
+// new windows get their frame from it (those already open keep theirs). The whole frame's surface (border and title bar) is this QML; the host places the window's content inside the borders and the title and handles resizing from the edges.
+// host.data: colors (frame_active, frame_active_text, frame_inactive, frame_inactive_text, accent), texts (minimize, maximize, restore, close: the buttons' tooltips from the language pack), title, active, maximized; titleHeight and border (px; the module's data can
+// give them: default 30 and 4), which the host uses in its layout.
+// Events to the host: activate (press), move {dx, dy} (dragging the title), moveEnd {x, y} (in frame coordinates; the drag ended: at an edge the window snaps: left/right = half, top = maximize), minimize, maximize (also a double click), close, menu {x, y} (right button in the title bar; in frame coordinates).
 Rectangle {
     id: root
     readonly property var d: host.data
@@ -19,8 +19,8 @@ Rectangle {
         property bool danger: false
         property string tip: ""
         signal clicked()
-        function click() { clicked() }   // testit kutsuvat click()-metodia kuten painikkeen
-        height: Math.max(14, d.titleHeight - 8)   // painikkeet skaalautuvat otsikkopalkin korkeuden mukana
+        function click() { clicked() }   // the tests call click() like on a button
+        height: Math.max(14, d.titleHeight - 8)   // the buttons scale with the title bar's height
         width: Math.round(height * 1.27)
         radius: Math.max(3, Math.round(height / 4.4))
         anchors.verticalCenter: parent.verticalCenter
@@ -34,8 +34,8 @@ Rectangle {
         Accessible.name: tip
     }
 
-    // Otsikkopalkki: koko kehyksen pinta on tätä QML:ää (reunus on taustaväri), otsikkopalkki on reunuksen sisällä ylhäällä ja ikkunan sisältö sen alla.
-    // Reunuksen kohdalla ei ole hiirikohteita, joten isäntä saa tapahtuman ja hoitaa koonmuutoksen.
+    // Title bar: the whole frame's surface is this QML (the border is the background color), the title bar is inside the border at the top and the window's content below it.
+    // There are no mouse targets at the border, so the host gets the event and handles resizing.
     Item {
         id: bar
         x: d.border
@@ -43,7 +43,7 @@ Rectangle {
         width: root.width - 2 * d.border
         height: d.titleHeight
 
-        // Raahaus: osoitin pysyy otsikon päällä ikkunan siirtyessä mukana, joten liike on suoraan siirtymä
+        // Dragging: the pointer stays over the title as the window moves along, so the movement is directly the offset
         MouseArea {
             id: drag
             objectName: "titlebar"
@@ -52,19 +52,19 @@ Rectangle {
             property real py: 0
             property bool moved: false
             function doubleClick() { host.send("maximize") }
-            function release(x, y) { host.send("moveEnd", { x: x, y: y }) }   // testit
+            function release(x, y) { host.send("moveEnd", { x: x, y: y }) }   // tests
             onPressed: function (m) { px = m.x; py = m.y; moved = false; host.send("activate") }
             onPositionChanged: function (m) { if (pressed) { moved = true; host.send("move", { dx: Math.round(m.x - px), dy: Math.round(m.y - py) }) } }
-            onReleased: function (m) { if (moved) { const p = drag.mapToItem(root, m.x, m.y); host.send("moveEnd", { x: Math.round(p.x), y: Math.round(p.y) }) } }   // reunaan raahaus: isäntä kiinnittää ikkunan
+            onReleased: function (m) { if (moved) { const p = drag.mapToItem(root, m.x, m.y); host.send("moveEnd", { x: Math.round(p.x), y: Math.round(p.y) }) } }   // dragging to an edge: the host snaps the window
             onDoubleClicked: host.send("maximize")
         }
 
-        // Oikea painike otsikkopalkissa: ikkunan valikko (isäntä kysyy sisällön moduulilta, protokolla 14)
+        // Right button in the title bar: the window's menu (the host asks the module for the contents, protocol 14)
         MouseArea {
             objectName: "titlebar-menu"
             anchors.fill: parent
             acceptedButtons: Qt.RightButton
-            function rightClick() { host.send("menu", { x: 10, y: height }) }   // testit
+            function rightClick() { host.send("menu", { x: 10, y: height }) }   // tests
             onClicked: function (m) {
                 host.send("activate")
                 const p = mapToItem(root, m.x, m.y)

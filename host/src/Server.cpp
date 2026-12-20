@@ -6,12 +6,12 @@ constexpr qsizetype kMaxLine = 16 * 1024 * 1024;
 constexpr int kProtocolMajor = 2;
 const char* kProtocolVersion = "2.14";
 
-// Luo kansion ja varmistaa, että se on vain omistajan käytössä
+// Creates the directory and makes sure it is used by the owner only
 bool securePrivateDir(const QString& path, QString* error) {
     QDir().mkpath(path);
     const QFileInfo fi(path);
     if (!fi.isDir() || fi.ownerId() != geteuid()) {
-        *error = "Kansio ei ole omassa omistuksessa: " + path;
+        *error = "The directory is not owned by the user: " + path;
         return false;
     }
     QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
@@ -25,7 +25,7 @@ bool securePrivateDir(const QString& path, QString* error) {
 Server::Server(Shell* shell, const QString& socketPath, const QString& cacheDir, bool allowDebug, QObject* parent)
     : QObject(parent), shell_(shell), socketPath_(socketPath), cacheDir_(cacheDir), allowDebug_(allowDebug) {
     connect(&server_, &QLocalServer::newConnection, this, &Server::onNewConnection);
-    connect(shell_, &Shell::monitorsChanged, this, [this] {   // näytöt tai päänäyttö muuttuivat: kaikille kättelyn tehneille
+    connect(shell_, &Shell::monitorsChanged, this, [this] {   // the displays or the primary display changed: to everyone who has done the handshake
         const QJsonObject ev = shell_->monitorsEvent();
         for (ClientConnection* c : std::as_const(clients_)) if (c->monitorsSubscribed()) c->send(ev);
     });
@@ -35,19 +35,19 @@ bool Server::start(QString* error) {
     if (!securePrivateDir(QFileInfo(socketPath_).absolutePath(), error)) return false;
     if (!securePrivateDir(cacheDir_, error)) return false;
 
-    server_.setSocketOptions(QLocalServer::UserAccessOption);   // vain käyttäjä itse pääsee socketiin
+    server_.setSocketOptions(QLocalServer::UserAccessOption);   // only the user can reach the socket
     if (!server_.listen(socketPath_)) {
         if (server_.serverError() == QAbstractSocket::AddressInUseError) {
             QLocalSocket probe;
             probe.connectToServer(socketPath_);
             if (probe.waitForConnected(300)) {
-                *error = "Qonduit on jo käynnissä (" + socketPath_ + ")";
+                *error = "Qonduit is already running (" + socketPath_ + ")";
                 return false;
             }
-            QLocalServer::removeServer(socketPath_);   // vanhentunut socket-tiedosto
+            QLocalServer::removeServer(socketPath_);   // a stale socket file
             if (server_.listen(socketPath_)) return true;
         }
-        *error = "Socketin avaus epäonnistui: " + server_.errorString();
+        *error = "Opening the socket failed: " + server_.errorString();
         return false;
     }
     return true;
@@ -104,7 +104,7 @@ void ClientConnection::sendError(const QString& code, const QString& message, co
     send(e);
 }
 
-// Vakava protokollavirhe: ilmoitus ja yhteyden katkaisu
+// A serious protocol error: a notice and closing the connection
 void ClientConnection::fail(const QString& code, const QString& message) {
     sendError(code, message);
     socket_->flush();
@@ -119,15 +119,15 @@ void ClientConnection::onReadyRead() {
         buffer_.remove(0, idx + 1);
         if (!line.trimmed().isEmpty()) handleLine(line);
     }
-    if (!dead_ && buffer_.size() > kMaxLine) fail("line_too_long", "viesti on liian pitkä");
+    if (!dead_ && buffer_.size() > kMaxLine) fail("line_too_long", "the message is too long");
 }
 
 void ClientConnection::handleLine(const QByteArray& line) {
     QJsonParseError pe;
     const QJsonDocument doc = QJsonDocument::fromJson(line, &pe);
     if (!doc.isObject()) {
-        if (!hello_) fail("bad_json", "viesti ei ole JSON-objekti");
-        else sendError("bad_json", "viesti ei ole JSON-objekti: " + pe.errorString());
+        if (!hello_) fail("bad_json", "the message is not a JSON object");
+        else sendError("bad_json", "the message is not a JSON object: " + pe.errorString());
         return;
     }
     handle(doc.object());
@@ -135,21 +135,21 @@ void ClientConnection::handleLine(const QByteArray& line) {
 
 ManagedWindow* ClientConnection::windowFor(const QJsonObject& m) {
     ManagedWindow* w = windows_.value(m.value("window_id").toString());
-    if (!w) sendError("not_found", "ikkunaa ei löydy", m);
+    if (!w) sendError("not_found", "window not found", m);
     return w;
 }
 
 void ClientConnection::handle(const QJsonObject& m) {
     const QString action = m.value("action").toString();
     if (!hello_) {
-        if (action != "hello") fail("protocol", "ensimmäisen viestin pitää olla hello");
+        if (action != "hello") fail("protocol", "the first message must be hello");
         else doHello(m);
         return;
     }
 
     QString code, err;
     if (action == "hello") {
-        sendError("protocol", "hello on jo lähetetty", m);
+        sendError("protocol", "hello has already been sent", m);
     } else if (action == "create_window") {
         createWindow(m);
     } else if (action == "close_window") {
@@ -157,7 +157,7 @@ void ClientConnection::handle(const QJsonObject& m) {
     } else if (action == "set_title") {
         if (ManagedWindow* w = windowFor(m)) {
             if (w->sub) w->sub->setWindowTitle(m.value("title").toString());
-            else sendError("bad_property", "täysruudun näkymällä ei ole otsikkoa", m);
+            else sendError("bad_property", "a full-screen view has no title", m);
         }
     } else if (action == "set_property") {
         if (ManagedWindow* w = windowFor(m)) {
@@ -180,9 +180,9 @@ void ClientConnection::handle(const QJsonObject& m) {
     } else if (action == "prompt") {
         showPrompt(m);
     } else if (action == "clipboard_set" || action == "clipboard_get") {
-        // Tiedostojen leikepöytä (protokolla 7.14): vain oliotyöpöytää käyttävälle moduulille; isäntä siirtää vain polut ja leikkaus/kopio-merkinnän
+        // The file clipboard (protocol 7.14): only for a module that uses the object desktop; the host only moves the paths and the cut/copy mark
         ObjectDesktop* od = server_->shell()->objects();
-        if (!od->scene()->typeOwners().contains(this) && !od->hasDesktopFilesOwner(this)) { sendError("not_allowed", "leikepöytä vaatii oliotyyppejä tai desktop_options-valinnan", m); return; }
+        if (!od->scene()->typeOwners().contains(this) && !od->hasDesktopFilesOwner(this)) { sendError("not_allowed", "the clipboard requires object types or the desktop_options choice", m); return; }
         QClipboard* cb = QApplication::clipboard();
         if (action == "clipboard_set") {
             QList<QUrl> urls;
@@ -195,7 +195,7 @@ void ClientConnection::handle(const QJsonObject& m) {
                 gnome += "\n" + QUrl::fromLocalFile(p).toEncoded();
                 plain << p;
             }
-            if (urls.isEmpty()) { sendError("bad_request", "files: lista absoluuttisia polkuja", m); return; }
+            if (urls.isEmpty()) { sendError("bad_request", "files: a list of absolute paths", m); return; }
             auto* mime = new QMimeData;
             mime->setUrls(urls);
             mime->setData("x-special/gnome-copied-files", gnome);
@@ -212,17 +212,17 @@ void ClientConnection::handle(const QJsonObject& m) {
             send({{"event", "clipboard"}, {"files", files}, {"cut", cut}});
         }
     } else if (action == "subscribe_monitors") {
-        monitorsSubscribed_ = true;   // näyttötiedot nyt ja jatkossa jokaisesta muutoksesta
+        monitorsSubscribed_ = true;   // display information now and later on every change
         send(server_->shell()->monitorsEvent());
     } else if (action == "set_primary_monitor" || action == "set_monitor_desktop") {
-        // Usean näytön työpöydät (protokolla 7.15): päänäytön valinta ja näytön oma työpöytäsäiliö
+        // Desktops on several displays (protocol 7.15): choosing the primary display and a display's own desktop container
         ObjectDesktop* od = server_->shell()->objects();
-        if (!od->scene()->typeOwners().contains(this) && !od->hasDesktopFilesOwner(this)) { sendError("not_allowed", "näyttökomennot vaativat oliotyyppejä tai desktop_options-valinnan", m); return; }
+        if (!od->scene()->typeOwners().contains(this) && !od->hasDesktopFilesOwner(this)) { sendError("not_allowed", "the display commands require object types or the desktop_options choice", m); return; }
         if (action == "set_primary_monitor") {
             const QString name = m.value("name").toString();
             bool known = name.isEmpty();
             for (const MonitorInfo& mi : hostMonitorInfos()) if (mi.name == name) known = true;
-            if (!known) { sendError("not_found", "näyttöä ei löydy: " + name, m); return; }
+            if (!known) { sendError("not_found", "display not found: " + name, m); return; }
             setPrimaryMonitor(name);
             server_->shell()->applyMonitors();
         } else {
@@ -231,29 +231,29 @@ void ClientConnection::handle(const QJsonObject& m) {
             server_->shell()->applyMonitors();
         }
     } else if (action == "desktop_options") {
-        // Työpöydän asetukset moduulille: accepts_files = työpöydän taustalle voi pudottaa tiedostoja (background_files_dropped; protokolla 7.14)
-        if (m.contains("accepts_files") && !m.value("accepts_files").isBool()) sendError("bad_request", "accepts_files: pitää olla totuusarvo", m);
+        // Desktop options for the module: accepts_files = files can be dropped on the desktop background (background_files_dropped; protocol 7.14)
+        if (m.contains("accepts_files") && !m.value("accepts_files").isBool()) sendError("bad_request", "accepts_files: must be a boolean", m);
         else if (m.contains("accepts_files")) server_->shell()->objects()->setDesktopFilesOwner(this, m.value("accepts_files").toBool());
     } else if (action == "set_start_menu" || action == "set_desktop_menu") {
-        // Käynnistä-valikko ja työpöydän tyhjän kohdan valikko (protokolla luku 10)
+        // The start menu and the desktop's empty-spot menu (protocol chapter 10)
         QString e;
         const QList<MenuEntry> entries = Menus::parse(m.value("items"), &e);
         bool flat = true;
         if (action == "set_desktop_menu") for (const MenuEntry& x : entries) if (x.kind == MenuEntry::Kind::Submenu) flat = false;
         if (!e.isEmpty()) sendError("bad_menu", e, m);
-        else if (!flat) sendError("bad_menu", "alivalikkoja ei tueta tässä valikossa", m);
+        else if (!flat) sendError("bad_menu", "submenus are not supported in this menu", m);
         else if (action == "set_start_menu") server_->shell()->setStartMenu(this, entries);
         else server_->shell()->objects()->setDesktopMenu(this, entries);
     } else if (action == "task_menu_subscribe" || action == "task_menu_unsubscribe") {
-        // Tehtäväpalkin ikkunavalikko (protokolla luku 14): tilaaja saa task_menu_request-tapahtumat ja määrittelee valikon
+        // The taskbar's window menu (protocol chapter 14): a subscriber gets task_menu_request events and defines the menu
         server_->shell()->subscribeTaskMenu(this, action == "task_menu_subscribe");
     } else if (action == "popup_menu") {
-        if (m.value("menu").toString() != "task") { sendError("bad_request", "menu: tuettu arvo on \"task\"", m); return; }
+        if (m.value("menu").toString() != "task") { sendError("bad_request", "menu: the supported value is \"task\"", m); return; }
         const QJsonValue t = m.value("ref");
-        if (!t.isDouble()) { sendError("bad_request", "ref: ikkunan task_id vaaditaan", m); return; }
+        if (!t.isDouble()) { sendError("bad_request", "ref: the window's task_id is required", m); return; }
         QString e;
         const QList<MenuEntry> entries = Menus::parse(m.value("items"), &e);
-        if (!e.isEmpty() || entries.isEmpty()) { sendError("bad_menu", e.isEmpty() ? "items: tyhjä valikko" : e, m); return; }
+        if (!e.isEmpty() || entries.isEmpty()) { sendError("bad_menu", e.isEmpty() ? "items: empty menu" : e, m); return; }
         QPoint at;
         const bool hasPos = m.value("x").isDouble() && m.value("y").isDouble();
         if (hasPos) at = QPoint(m.value("x").toInt(), m.value("y").toInt());
@@ -261,26 +261,26 @@ void ClientConnection::handle(const QJsonObject& m) {
         if (!server_->shell()->popupTaskMenu(this, t.toInt(), entries, hasPos ? &at : nullptr, &code, &e)) sendError(code, e, m);
     } else if (action == "task_command") {
         const QJsonValue t = m.value("task_id");
-        if (!t.isDouble() || !m.value("command").isString()) { sendError("bad_request", "task_id ja command vaaditaan", m); return; }
+        if (!t.isDouble() || !m.value("command").isString()) { sendError("bad_request", "task_id and command are required", m); return; }
         QString code, e;
         if (!server_->shell()->runTaskCommand(t.toInt(), m.value("command").toString(), m, &code, &e)) sendError(code, e, m);
     } else if (action == "set_shell_qml") {
-        // Tehtäväpalkin ja Käynnistä-valikon ulkoasu moduulilta (protokolla luku 13.6): target, source, data
+        // The taskbar's and the start menu's look from the module (protocol chapter 13.6): target, source, data
         const QString e = ShellQml::instance().set(this, m.value("target").toString(), m.value("source"), m.value("data"));
         if (!e.isEmpty()) sendError("bad_qml", e, m);
     } else if (action == "set_theme" || action == "set_strings") {
-        // Teema ja kielipaketti (protokolla luku 9): virheellinen arvo hylkää viestin, tuntemattomat avaimet ohitetaan
+        // Theme and string pack (protocol chapter 9): an invalid value rejects the message, unknown keys are skipped
         const bool theme = action == "set_theme";
         const QJsonValue payload = m.value(theme ? "theme" : "strings");
         QString e;
         QStringList unknown;
         if (!payload.isObject()) {
-            sendError(theme ? "bad_theme" : "bad_strings", QString("%1: pitää olla objekti").arg(theme ? "theme" : "strings"), m);
+            sendError(theme ? "bad_theme" : "bad_strings", QString("%1: must be an object").arg(theme ? "theme" : "strings"), m);
         } else if (!(theme ? Theme::instance().setLayer(this, payload.toObject(), &e, &unknown)
                            : Strings::instance().setLayer(this, payload.toObject(), &e, &unknown))) {
             sendError(theme ? "bad_theme" : "bad_strings", e, m);
         } else if (!unknown.isEmpty()) {
-            sendError(theme ? "unknown_theme_keys" : "unknown_string_keys", "tuntemattomat avaimet ohitettiin: " + unknown.join(", "), m);
+            sendError(theme ? "unknown_theme_keys" : "unknown_string_keys", "unknown keys were skipped: " + unknown.join(", "), m);
         }
     } else if (action == "create_screen") {
         createScreen(m);
@@ -289,7 +289,7 @@ void ClientConnection::handle(const QJsonObject& m) {
                || action == "wm_set_keys" || action == "wm_set_workspaces" || action == "wm_workspace" || action == "wm_move_to_workspace") {
         wmAction(action, m);
     } else if (action == "request_shutdown") {
-        // Moduulin pyyntö sammuttaa työpöytä: varmistuksella (oletus) tai heti
+        // The module's request to shut the desktop down: with confirmation (the default) or at once
         if (m.value("confirm").toBool(true)) QMetaObject::invokeMethod(server_->shell(), "requestShutdown", Qt::QueuedConnection);
         else server_->shell()->shutdownNow();
     } else if (action == "define_type" || action == "define_icon" || action == "item_add" || action == "item_remove" || action == "item_move"
@@ -298,7 +298,7 @@ void ClientConnection::handle(const QJsonObject& m) {
     } else if (action.startsWith("debug_") && server_->allowDebug()) {
         debugAction(action, m);
     } else {
-        sendError("unknown_action", "tuntematon toiminto: " + action, m);
+        sendError("unknown_action", "unknown action: " + action, m);
     }
 }
 
@@ -307,7 +307,7 @@ void ClientConnection::doHello(const QJsonObject& m) {
     bool ok = false;
     const int major = version.section('.', 0, 0).toInt(&ok);
     if (!ok || major != kProtocolMajor) {
-        fail("version", QString("protokollan pääversio %1 vaaditaan, saatiin '%2'").arg(kProtocolMajor).arg(version));
+        fail("version", QString("protocol major version %1 required, got '%2'").arg(kProtocolMajor).arg(version));
         return;
     }
     hello_ = true;
@@ -323,7 +323,7 @@ void ClientConnection::onDisconnected() {
     deleteLater();
 }
 
-// Moduulin ikkunat ja viestiruudut suljetaan, kun yhteys päättyy (protokolla luku 4)
+// The module's windows and message boxes are closed when the connection ends (protocol chapter 4)
 void ClientConnection::teardown() {
     if (dead_) return;
     dead_ = true;
@@ -338,7 +338,7 @@ void ClientConnection::teardown() {
         wm->removeRules(this);
         wm->removeKeys(this);
     }
-    Theme::instance().removeLayer(this);     // moduulin teema- ja tekstimuutokset perutaan
+    Theme::instance().removeLayer(this);     // the module's theme and text changes are undone
     Strings::instance().removeLayer(this);
     const auto wins = windows_.values();
     for (ManagedWindow* w : wins) {

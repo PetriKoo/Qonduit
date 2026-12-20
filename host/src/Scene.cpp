@@ -38,7 +38,7 @@ QStringList Scene::children(const QString& parentKey) const {
         if (item != items_.constEnd() && item->parentKey == parentKey && item->seq == e.seq) keys << e.key;
         else stale = true;
     }
-    if (stale) {   // siivotaan poistuneet ja siirretyt pois, jottei lista kasva rajatta
+    if (stale) {   // the removed and moved ones are cleaned away, so the list does not grow without bound
         QList<OrderEntry> clean;
         clean.reserve(keys.size());
         for (const QString& k : keys) clean.append({k, items_.value(k).seq});
@@ -61,20 +61,20 @@ bool Scene::resolveParent(ClientConnection* client, const QString& parentId, QSt
         return true;
     }
     const SceneItem* parent = findById(client, parentId);
-    if (!parent) { *code = "not_found"; *error = "vanhempaa ei löydy: " + parentId; return false; }
+    if (!parent) { *code = "not_found"; *error = "parent not found: " + parentId; return false; }
     const TypeDef* t = typeOfItem(*parent);
-    if (!t || !t->container) { *code = "not_container"; *error = "vanhempi ei ole säiliö: " + parentId; return false; }
+    if (!t || !t->container) { *code = "not_container"; *error = "the parent is not a container: " + parentId; return false; }
     *parentKey = parent->key;
     return true;
 }
 
 bool Scene::addItem(ClientConnection* client, const QString& id, const QString& parentId, const QString& type,
                     const QString& name, std::optional<QPoint> pos, QString* code, QString* error, const QString& icon) {
-    if (!validId(id)) { *code = "bad_item"; *error = "item_id puuttuu tai on liian pitkä"; return false; }
+    if (!validId(id)) { *code = "bad_item"; *error = "item_id is missing or too long"; return false; }
     const QString key = makeKey(client, id);
-    if (items_.contains(key)) { *code = "duplicate_item"; *error = "olio on jo olemassa: " + id; return false; }
-    if (!typeOf(client, type)) { *code = "bad_type"; *error = "tuntematon tyyppi: " + type; return false; }
-    if (itemCount(client) >= kMaxItemsPerClient) { *code = "bad_item"; *error = "liikaa olioita"; return false; }
+    if (items_.contains(key)) { *code = "duplicate_item"; *error = "the object already exists: " + id; return false; }
+    if (!typeOf(client, type)) { *code = "bad_type"; *error = "unknown type: " + type; return false; }
+    if (itemCount(client) >= kMaxItemsPerClient) { *code = "bad_item"; *error = "too many objects"; return false; }
     QString parentKey;
     if (!resolveParent(client, parentId, &parentKey, code, error)) return false;
 
@@ -106,13 +106,13 @@ void Scene::removeRecursive(const QString& key) {
     if (ClientConnection* owner = it->owner) {
         if (--counts_[owner] <= 0) counts_.remove(owner);
     }
-    items_.erase(it);   // vanhemman järjestysmerkintä mitätöityy itsestään (children() siivoaa sen)
+    items_.erase(it);   // the parent's order entry becomes invalid by itself (children() cleans it)
     emit childrenChanged(parentKey);
 }
 
 bool Scene::removeItem(ClientConnection* client, const QString& id, QString* code, QString* error) {
     const SceneItem* item = findById(client, id);
-    if (!item) { *code = "not_found"; *error = "olioa ei löydy: " + id; return false; }
+    if (!item) { *code = "not_found"; *error = "object not found: " + id; return false; }
     removeRecursive(item->key);
     return true;
 }
@@ -130,21 +130,21 @@ bool Scene::isSelfOrDescendant(const QString& ancestorKey, const QString& key) c
 bool Scene::moveItem(ClientConnection* client, const QString& id, const QString& parentId, std::optional<QPoint> pos,
                      bool changeParent, QString* code, QString* error) {
     const SceneItem* item = findById(client, id);
-    if (!item) { *code = "not_found"; *error = "olioa ei löydy: " + id; return false; }
+    if (!item) { *code = "not_found"; *error = "object not found: " + id; return false; }
     const QString key = item->key;
     const QString oldParent = item->parentKey;
     QString newParent = oldParent;
     if (changeParent && !resolveParent(client, parentId, &newParent, code, error)) return false;
     if (newParent != Scene::rootKey() && isSelfOrDescendant(key, newParent)) {
         *code = "forbidden";
-        *error = "säiliötä ei voi siirtää itsensä sisään";
+        *error = "a container cannot be moved inside itself";
         return false;
     }
     SceneItem& it = items_[key];
     if (pos) { it.hasPos = true; it.pos = *pos; }
-    else if (changeParent && newParent != oldParent) it.hasPos = false;   // uusi paikka automaattinen, ellei annettu
+    else if (changeParent && newParent != oldParent) it.hasPos = false;   // the new position is automatic unless given
     if (newParent != oldParent) {
-        it.seq = nextSeq_++;   // vanha järjestysmerkintä mitätöityy, uusi lisätään
+        it.seq = nextSeq_++;   // the old order entry becomes invalid, a new one is added
         order_[newParent].append({key, it.seq});
         it.parentKey = newParent;
         emit childrenChanged(oldParent);
@@ -159,17 +159,17 @@ bool Scene::arrange(ClientConnection* client, const QString& parentId, const QSt
     QList<QString> keys;
     for (const QString& id : ids) {
         const SceneItem* item = findById(client, id);
-        if (!item) { *code = "not_found"; *error = "olioa ei löydy: " + id; return false; }
-        if (item->parentKey != parent) { *code = "bad_request"; *error = "olio ei ole tässä säiliössä: " + id; return false; }
+        if (!item) { *code = "not_found"; *error = "object not found: " + id; return false; }
+        if (item->parentKey != parent) { *code = "bad_request"; *error = "the object is not in this container: " + id; return false; }
         keys << item->key;
     }
-    for (const QString& key : std::as_const(keys)) {   // uusi järjestysmerkintä siirtää olion jonon loppuun: annettu järjestys jää viimeiseksi
+    for (const QString& key : std::as_const(keys)) {   // a new order entry moves the object to the end of the queue: the given order ends up last
         SceneItem& it = items_[key];
         it.seq = nextSeq_++;
         order_[parent].append({key, it.seq});
         if (autoLayout) it.hasPos = false;
     }
-    if (autoLayout) {   // loput oliot (ei listassa) menettävät myös paikkansa
+    if (autoLayout) {   // the rest of the objects (not in the list) lose their positions too
         for (const QString& k : children(parent)) {
             SceneItem& it = items_[k];
             if (it.owner == client) it.hasPos = false;
@@ -195,7 +195,7 @@ void Scene::setHidden(ClientConnection* client, const QString& id, bool hidden) 
 
 bool Scene::updateItem(ClientConnection* client, const QString& id, const QJsonObject& changes, QString* code, QString* error) {
     const SceneItem* item = findById(client, id);
-    if (!item) { *code = "not_found"; *error = "olioa ei löydy: " + id; return false; }
+    if (!item) { *code = "not_found"; *error = "object not found: " + id; return false; }
     SceneItem& it = items_[item->key];
     if (changes.contains("name")) it.name = changes.value("name").toString();
     if (changes.contains("status")) it.status = changes.value("status").toString();
@@ -207,7 +207,7 @@ bool Scene::updateItem(ClientConnection* client, const QString& id, const QJsonO
 }
 
 void Scene::removeAllOf(ClientConnection* client) {
-    // Poistetaan ylimmän tason oliot (alipuu mukana); tyypit pois lopuksi
+    // The top-level objects are removed (with their subtrees); the types at the end
     const auto mine = itemsOf(client);
     for (const SceneItem& i : mine) {
         if (items_.contains(i.key)) removeRecursive(i.key);
@@ -224,6 +224,6 @@ bool Scene::accepts(const QString& containerKey, const QString& itemKey) const {
     if (!cont || cont->owner != item->owner) return false;
     const TypeDef* ct = typeOfItem(*cont);
     if (!ct || !ct->container) return false;
-    if (isSelfOrDescendant(itemKey, containerKey)) return false;   // ei itseensä eikä omaan sisältöönsä
+    if (isSelfOrDescendant(itemKey, containerKey)) return false;   // not into itself or its own content
     return ct->accepts.isEmpty() || ct->accepts.contains(item->type);
 }

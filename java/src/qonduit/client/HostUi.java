@@ -6,9 +6,9 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Isännän ulkoasu ja tekstit (protocol.md luku 9): värit, mitat, ajat, fontti, taustakuva ja kaikki isännän
- * käyttöliittymätekstit ovat moduulin määrättävissä. Asetukset ovat kerroksia: kun moduuli päättyy, sen muutokset
- * perutaan. Osittaiset päivitykset kertyvät.
+ * The host's look and texts (protocol.md chapter 9): colors, sizes, timings, font, wallpaper and all the host's
+ * user interface texts can be set by the module. The settings are layers: when the module ends, its changes are
+ * undone. Partial updates accumulate.
  *
  * <pre>{@code
  * host.ui().setTheme(Map.of("colors", Map.of("accent", "#E11D48")));
@@ -21,16 +21,16 @@ public final class HostUi {
 
     private final HostClient host;
     private Consumer<String> onMenuAction = id -> { };
-    private java.util.function.BiConsumer<String, String> onShellQmlError = (target, message) -> System.err.println( "QML-virhe (" + target + "): " + message );
+    private java.util.function.BiConsumer<String, String> onShellQmlError = (target, message) -> System.err.println( "QML error (" + target + "): " + message );
 
     HostUi(HostClient host) {
         this.host = host;
     }
 
     /**
-     * Asettaa teeman osan tai koko teeman: {@code colors}, {@code metrics}, {@code timing}, {@code font},
-     * {@code wallpaper}, {@code flags}. Virheellinen arvo hylkää koko viestin (isäntä vastaa virheellä), tuntemattomat
-     * avaimet ohitetaan.
+     * Sets a part of the theme or the whole theme: {@code colors}, {@code metrics}, {@code timing}, {@code font},
+     * {@code wallpaper}, {@code flags}. An invalid value rejects the whole message (the host answers with an error), unknown
+     * keys are ignored.
      */
     public void setTheme(Map<String, Object> theme) {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -40,8 +40,9 @@ public final class HostUi {
     }
 
     /**
-     * Asettaa moduulin osan Käynnistä-valikosta (korvaa aiemman). Useamman moduulin osat näkyvät peräkkäin erottimella;
-     * tyhjä lista poistaa osan. Rakenna kohdat {@link Menu}-luokalla. Valinnasta tulee {@link #onMenuAction}-tapahtuma.
+     * Sets the module's part of the start menu (replaces the earlier one). The parts of several modules show one after
+     * another with a separator; an empty list removes the part. Build the items with {@link Menu}. A choice comes as an
+     * {@link #onMenuAction} event.
      */
     public void setStartMenu(List<Map<String, Object>> items) {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -51,8 +52,9 @@ public final class HostUi {
     }
 
     /**
-     * Tehtäväpalkin ({@code taskbar}) tai Käynnistä-valikon ({@code startmenu}) QML-ulkoasu (protokolla 13.6). {@code source} ja {@code data} ovat valinnaisia
-     * ({@code null} = ei muutosta); data yhdistyy aiempaan. Isäntä palaa omaan oletukseensa, kun moduuli katkaisee yhteyden.
+     * The QML look of a shell part such as the taskbar ({@code taskbar}) or the start menu ({@code startmenu}) (protocol 13.6).
+     * {@code source} and {@code data} are optional ({@code null} = no change); data merges with the earlier data. The host
+     * returns to its own default when the module disconnects.
      */
     public void setShellQml(String target, String source, Map<String, Object> data) {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -63,12 +65,12 @@ public final class HostUi {
         host.send( m );
     }
 
-    /** Käynnistä-valikon kohta valittu (kohdan {@code id}). */
+    /** A start menu item was chosen (the item's {@code id}). */
     public void onMenuAction(Consumer<String> handler) { this.onMenuAction = handler; }
 
     /**
-     * Isännän omien näkymien QML:n virhe ({@code shell_qml_error}): kohde ({@code taskbar}, {@code iconpane}, …) ja viesti. Lähetetään sille moduulille,
-     * jonka QML on voimassa; oletuksena virhe tulostetaan virhevirtaan.
+     * An error in the QML of the host's own views ({@code shell_qml_error}): the target ({@code taskbar}, {@code iconpane}, …)
+     * and the message. Sent to the module whose QML is in effect; by default the error is printed to stderr.
      */
     public void onShellQmlError(java.util.function.BiConsumer<String, String> handler) { this.onShellQmlError = handler; }
 
@@ -82,7 +84,7 @@ public final class HostUi {
         return true;
     }
 
-    /** Asettaa isännän tekstejä (avain → teksti; {@code {nimi}}-paikanvaraajat korvataan ajon aikana). */
+    /** Sets the host's texts (key → text; {@code {name}} placeholders are replaced at run time). */
     public void setStrings(Map<String, String> strings) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put( "action", "set_strings" );

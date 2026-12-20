@@ -71,39 +71,39 @@
 
     -->
 
-    <!-- Qonduit (../../build.xml): Java-asiakas ../../java/dist/qonduit.jar (javac.classpath) ja isäntä
-         ../../host/build/qonduit-host. Rakennetaan ennen PKDesktopin käännöstä. -->
-    <target name="build-qonduit" description="Rakentaa Qonduitin (Java-asiakas ja C++/Qt-isäntä)">
+    <!-- Qonduit (../../build.xml): the Java client ../../java/dist/qonduit.jar (javac.classpath) and the host
+         ../../host/build/qonduit-host. Built before compiling PKDesktop. -->
+    <target name="build-qonduit" description="Builds Qonduit (the Java client and the C++/Qt host)">
         <ant dir="../.." antfile="build.xml" target="all" inheritAll="false"/>
     </target>
 
-    <target name="build-host" description="Rakentaa vain Qonduit-isännän (../../host/build/qonduit-host)">
+    <target name="build-host" description="Builds only the Qonduit host (../../host/build/qonduit-host)">
         <ant dir="../.." antfile="build.xml" target="host" inheritAll="false"/>
     </target>
 
     <target name="-pre-compile" depends="build-qonduit"/>
 
-    <!-- Paketit: siirrettävä tar.gz ja Debian-paketti (.deb) hakemistoon dist/ -->
-    <target name="dist" depends="jar" description="Rakentaa siirrettävän tar.gz-paketin (dist/pkdesktop-VERSIO-linux-ARCH.tar.gz)">
+    <!-- Packages: a portable tar.gz and a Debian package (.deb) into the folder dist/ -->
+    <target name="dist" depends="jar" description="Builds a portable tar.gz package (dist/pkdesktop-VERSION-linux-ARCH.tar.gz)">
         <exec executable="bash" failonerror="true">
             <arg line="packaging/build-dist.sh tar"/>
         </exec>
     </target>
 
-    <target name="deb" depends="jar" description="Rakentaa Debian-paketin (dist/pkdesktop_VERSIO_ARCH.deb)">
+    <target name="deb" depends="jar" description="Builds a Debian package (dist/pkdesktop_VERSION_ARCH.deb)">
         <exec executable="bash" failonerror="true">
             <arg line="packaging/build-dist.sh deb"/>
         </exec>
     </target>
 
-    <target name="package" depends="jar" description="Rakentaa sekä tar.gz- että .deb-paketin">
+    <target name="package" depends="jar" description="Builds both the tar.gz and the .deb package">
         <exec executable="bash" failonerror="true">
             <arg line="packaging/build-dist.sh all"/>
         </exec>
     </target>
 
-    <!-- Kielestä riippumaton määrittely (spec/) ja Qonduitin Java-asiakas mukaan käännöstuloksiin, jolloin PKDesktop.jar
-         toimii yksinään -->
+    <!-- The language-independent definition (spec/) and Qonduit's Java client into the build output, so PKDesktop.jar
+         works on its own -->
     <target name="-post-compile">
         <unzip src="../../java/dist/qonduit.jar" dest="${build.classes.dir}">
             <patternset excludes="META-INF/**"/>

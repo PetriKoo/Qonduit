@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Rakentaa opassivustot lähteistä kansiossa docs/src.
+"""Builds the guide sites from the sources in the folder docs/src.
 
-Rakenne:
-  docs/src/style.css                  yhteinen tyyli (kopioidaan jokaiseen tulostekansioon)
-  docs/src/<opas>/site.json           yhden oppaan kielet, tulostekansiot, sivujen järjestys ja tiedostonimet kielittäin
-  docs/src/<opas>/<kieli>/<sivu>.html yksi sivu: alussa <!--meta title/nav/lead --> ja sen jälkeen sivun sisältö (HTML)
+Layout:
+  docs/src/style.css                  the shared style (copied into every output folder)
+  docs/src/<guide>/site.json          one guide's languages, output folders, page order and file names per language
+  docs/src/<guide>/<lang>/<page>.html one page: first <!--meta title/nav/lead --> and after it the page's content (HTML)
 
-Oppaat: extending (laajentamisopas: fi -> docs/opas, en -> docs/guide) ja step-by-step (oman työpöytäympäristön rakentaminen: en -> docs/step-by-step).
-Sivupohja (sivupalkki, edellinen/seuraava, <head>) on tässä tiedostossa, joten sitä muutetaan yhdessä paikassa.
-Älä muokkaa tulostekansioiden HTML-tiedostoja käsin: ne ylikirjoitetaan.
+Guides: extending (the extending guide: fi -> docs/opas, en -> docs/guide), step-by-step (building your own desktop environment:
+en -> docs/step-by-step) and making (en -> docs/make-a-desktop).
+The page template (sidebar, previous/next, <head>) is in this file, so it is changed in one place.
+Do not edit the output folders' HTML files by hand: they are overwritten.
 
-Käyttö:
-  python3 docs/build.py           rakentaa sivustot
-  python3 docs/build.py --check   ei kirjoita mitään; epäonnistuu, jos tulosteet eivät vastaa lähteitä,
-                                  kielten sivut eivät täsmää tai sisäinen linkki on rikki (sopii CI:hin)
+Usage:
+  python3 docs/build.py           builds the sites
+  python3 docs/build.py --check   writes nothing; fails if the outputs do not match the sources,
+                                  the languages' pages do not match or an internal link is broken (suits CI)
 """
 import html
 import json
@@ -133,14 +134,14 @@ def load_page(guide_dir, lang, key):
     text = open(path, encoding="utf-8").read()
     m = META.match(text)
     if not m:
-        raise SystemExit(f"{path}: puuttuu <!--meta ... --> -otsake")
+        raise SystemExit(f"{path}: the <!--meta ... --> header is missing")
     meta = {}
     for line in m.group(1).splitlines():
         k, _, v = line.partition(": ")
         meta[k.strip()] = v.strip()
     for k in ("title", "nav", "lead"):
         if not meta.get(k):
-            raise SystemExit(f"{path}: meta-kenttä '{k}' puuttuu")
+            raise SystemExit(f"{path}: the meta field '{k}' is missing")
     meta["body"] = text[m.end():].strip("\n")
     if meta.get("markup") == "fences":
         meta["body"] = expand(meta["body"], guide_dir)
@@ -148,7 +149,7 @@ def load_page(guide_dir, lang, key):
 
 
 def render(cfg, lang, pages):
-    """Palauttaa {tiedostonimi: sisältö} yhden kielen kaikille sivuille."""
+    """Returns {file name: content} for all pages of one language."""
     l = cfg["languages"][lang]
     files = l["files"]
     order = cfg["pages"]
@@ -190,7 +191,7 @@ def render(cfg, lang, pages):
 
 
 def guides():
-    """[(oppaan kansio, site.json)] aakkosjärjestyksessä."""
+    """[(guide folder, site.json)] in alphabetical order."""
     found = []
     for name in sorted(os.listdir(SRC)):
         d = os.path.join(SRC, name)
@@ -207,13 +208,13 @@ def validate_sources(guide_dir, cfg):
         have = set(os.listdir(ldir)) if os.path.isdir(ldir) else set()
         extra = have - {k + ".html" for k in cfg["pages"]}
         if extra:
-            problems.append(f"{ldir}: sivut, joita site.json ei listaa: {sorted(extra)}")
+            problems.append(f"{ldir}: pages that site.json does not list: {sorted(extra)}")
         missing = [k for k in cfg["pages"] if k + ".html" not in have]
         if missing:
-            problems.append(f"{ldir}: puuttuvat sivut: {missing}")
+            problems.append(f"{ldir}: missing pages: {missing}")
         files = cfg["languages"][lang]["files"]
         if set(files) != set(cfg["pages"]):
-            problems.append(f"{guide_dir}/site.json: kielen {lang} files-luettelo ei täsmää pages-luetteloon")
+            problems.append(f"{guide_dir}/site.json: the files list of language {lang} does not match the pages list")
     return problems
 
 
@@ -226,8 +227,8 @@ def main():
         problems += validate_sources(guide_dir, cfg)
     if problems:
         raise SystemExit("\n".join(problems))
-    planned = {}   # absoluuttinen tulostepolku -> sisältö
-    copies = {}    # tulostepolku -> lähdetiedosto (kuvat: docs/src/<opas>/img/*, kopioidaan sellaisinaan)
+    planned = {}   # absolute output path -> content
+    copies = {}    # output path -> source file (images: docs/src/<guide>/img/*, copied as they are)
     for guide_dir, cfg in all_guides:
         for lang, l in cfg["languages"].items():
             pages = {k: load_page(guide_dir, lang, k) for k in cfg["pages"]}
@@ -239,7 +240,7 @@ def main():
             if os.path.isdir(imgdir):
                 for f in sorted(os.listdir(imgdir)):
                     copies[os.path.join(outdir, "img", f)] = os.path.join(imgdir, f)
-    for path, text in planned.items():   # linkit: sama kansio tai toiseen oppaaseen (suhteellinen polku), kaikki tuotettavia tiedostoja
+    for path, text in planned.items():   # links: the same folder or another guide (a relative path), all to files that are produced
         if not path.endswith(".html"):
             continue
         for href in re.findall(r'href="([^"]+)"', text):
@@ -247,12 +248,12 @@ def main():
                 continue
             target = os.path.normpath(os.path.join(os.path.dirname(path), href.split("#")[0]))
             if href.split("#")[0] and target not in planned and target not in copies:
-                problems.append(f"{os.path.relpath(path, HERE)}: rikkinäinen linkki {href}")
+                problems.append(f"{os.path.relpath(path, HERE)}: broken link {href}")
     for path, src in copies.items():
         data = open(src, "rb").read()
         if check:
             if not os.path.exists(path) or open(path, "rb").read() != data:
-                problems.append(f"{os.path.relpath(path, HERE)}: ei vastaa lähdettä (aja python3 docs/build.py)")
+                problems.append(f"{os.path.relpath(path, HERE)}: does not match the source (run python3 docs/build.py)")
         else:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "wb") as f:
@@ -261,7 +262,7 @@ def main():
         if check:
             current = open(path, encoding="utf-8").read() if os.path.exists(path) else None
             if current != text:
-                problems.append(f"{os.path.relpath(path, HERE)}: ei vastaa lähteitä (aja python3 docs/build.py)")
+                problems.append(f"{os.path.relpath(path, HERE)}: does not match the sources (run python3 docs/build.py)")
         else:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
@@ -269,12 +270,12 @@ def main():
     if not check:
         for guide_dir, cfg in all_guides:
             for lang, l in cfg["languages"].items():
-                print(f"{l['dir']}: {len(cfg['pages'])} sivua")
+                print(f"{l['dir']}: {len(cfg['pages'])} pages")
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 1
     if check:
-        print("OK: sivustot vastaavat lähteitä")
+        print("OK: the sites match the sources")
     return 0
 
 

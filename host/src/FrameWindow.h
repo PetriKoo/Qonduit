@@ -7,21 +7,21 @@
 class Desktop;
 class FrameRegistry;
 
-/// Ikkunan kehys: oma ylätason X-ikkuna (ei MDI-alikkuna), jotta koostaja (picom) näkee jokaisen ikkunan erikseen (varjot, pyöristys, häivytys).
-/// Ikkuna ohittaa ikkunanhallinnan (X11BypassWindowManagerHint; Qonduit on itse ikkunanhallinta) ja pinotaan raise()-kutsulla.
+/// A window's frame: a top-level X window of its own (not an MDI subwindow), so a compositor (picom) sees each window separately (shadows, rounding, fading).
+/// The window bypasses the window manager (X11BypassWindowManagerHint; Qonduit is the window manager itself) and is stacked with raise().
 ///
-/// Sijainti (`pos`, `x`, `y`, `geometry`, `move`, `setGeometry`) on työpöydän viewportin koordinaateissa kuten MDI-alikkunalla, jotta
-/// ikkunanhallinnan ja kehyksen koodi pysyy ennallaan; näytön koordinaatit saa funktioista QWidget::pos() jne.
+/// The position (`pos`, `x`, `y`, `geometry`, `move`, `setGeometry`) is in the desktop viewport's coordinates as with an MDI subwindow, so
+/// the window management and frame code stays as it was; the screen coordinates come from QWidget::pos() etc.
 class FrameWindow : public QWidget {
     Q_OBJECT
 public:
     explicit FrameWindow(FrameRegistry* registry);
 
-    /// Kehyksen sisältö (WindowFrame tai sisältö sellaisenaan).
+    /// The frame's content (a WindowFrame or the content as it is).
     void setContent(QWidget* content);
     QWidget* widget() const { return content_; }
 
-    // --- viewportin koordinaatit ---
+    // --- viewport coordinates ---
     QPoint pos() const { return QWidget::pos() - origin(); }
     int x() const { return pos().x(); }
     int y() const { return pos().y(); }
@@ -31,21 +31,21 @@ public:
     void setGeometry(const QRect& r) { QWidget::setGeometry(QRect(r.topLeft() + origin(), r.size())); }
     void setGeometry(int x, int y, int w, int h) { setGeometry(QRect(x, y, w, h)); }
 
-    /// Ikkunan otsikko on kehyksen oma (tehtäväpalkki, otsikkopalkki); X-ikkunan nimi pysyy kiinteänä, jotta työkalut (xdotool, wmctrl)
-    /// eivät sekoita kehystä ja ohjelman omaa ikkunaa.
+    /// The window's title belongs to the frame (taskbar, title bar); the X window's name stays fixed, so tools (xdotool, wmctrl)
+    /// do not confuse the frame with the program's own window.
     QString windowTitle() const { return title_; }
     void setWindowTitle(const QString& title);
 
-    // --- tila ---
+    // --- state ---
     bool isMinimized() const { return minimized_; }
-    bool isMaximized() const { return false; }   // suurennus on kehyksen oma (zoomSub, pk_zoomed), ei X-tila
+    bool isMaximized() const { return false; }   // maximizing belongs to the frame (zoomSub, pk_zoomed), not an X state
     void showMinimized();
     void showNormal();
-    /// Ikkuna on tällä hetkellä aktiivinen (näppäimistökohdistus tai ohjelman ikkuna).
+    /// The window is active right now (keyboard focus or the program's window).
     bool isActiveFrame() const;
 
 signals:
-    /// Pienennys tai palautus (MDI-alikkunan signaalin vastine).
+    /// Minimized or restored (the counterpart of the MDI subwindow's signal).
     void windowStateChanged(Qt::WindowStates oldState, Qt::WindowStates newState);
 
 protected:
@@ -61,7 +61,7 @@ private:
     QString title_;
 };
 
-/// Ikkunoiden luettelo ja aktiivinen ikkuna (MDI-alueen aktivointihistorian vastine): tehtäväpalkki, ikkunanhallinta ja kehykset käyttävät tätä.
+/// The list of windows and the active window (the counterpart of the MDI area's activation history): the taskbar, window management and the frames use this.
 class FrameRegistry : public QObject {
     Q_OBJECT
 public:
@@ -69,27 +69,27 @@ public:
 
     Desktop* desktop() const { return desktop_; }
     QWidget* viewport() const;
-    /// Kaikki ikkunat luontijärjestyksessä.
+    /// All windows in creation order.
     QList<FrameWindow*> frames() const;
     FrameWindow* active() const { return active_; }
-    /// Aktivoi ikkunan ja tuo sen etualalle (null = ei aktiivista). Ohjelman (X-asiakkaan) kohdistuksen asettaa ikkunanhallinta signaalin perusteella;
-    /// Qonduitin omalle ikkunalle kohdistus annetaan tässä.
+    /// Activates a window and brings it to the front (null = none active). Window management sets a program's (X client's) focus by the signal;
+    /// for Qonduit's own window the focus is given here.
     void activate(FrameWindow* frame);
-    /// "Aina päällimmäisenä" (property pk_above): nostaa nämä ikkunat tavallisten ikkunoiden päälle (`top` viimeisenä = päällimmäisenä, jos se on yksi niistä).
+    /// "Always on top" (property pk_above): raises these windows above the ordinary windows (`top` last = topmost, if it is one of them).
     void raiseAbove(FrameWindow* top = nullptr);
-    /// Ikkunan valikko pyydetty (otsikkopalkin oikea painike tai tehtäväpalkin painike): ikkuna ja valikon paikka (globaali).
+    /// The window's menu was requested (a right click on the title bar or the taskbar button): the window and the menu's position (global).
     void requestMenu(FrameWindow* frame, const QPoint& globalPos) { emit menuRequested(frame, globalPos); }
 
-    // FrameWindow kutsuu
+    // called by FrameWindow
     void add(FrameWindow* frame);
     void noteHidden(FrameWindow* frame);
 
 signals:
-    /// Aktiivinen ikkuna vaihtui (null = ei yhtään).
+    /// The active window changed (null = none).
     void activated(FrameWindow* frame);
-    /// Ikkunoita lisättiin tai poistui.
+    /// Windows were added or went away.
     void listChanged();
-    /// Ikkuna nostettiin etualalle (tehtäväpalkki nostetaan sen päälle).
+    /// A window was raised to the front (the taskbar is raised above it).
     void raised();
     void menuRequested(FrameWindow* frame, const QPoint& globalPos);
 
@@ -99,7 +99,7 @@ private:
 
     Desktop* desktop_;
     QList<QPointer<FrameWindow>> frames_;
-    QList<QPointer<FrameWindow>> mru_;   // viimeksi aktiivinen ensin
+    QList<QPointer<FrameWindow>> mru_;   // the most recently active first
     QPointer<FrameWindow> active_;
     int nextSeq_ = 0;
 };

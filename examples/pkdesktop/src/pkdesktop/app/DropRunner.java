@@ -7,9 +7,9 @@ import pkdesktop.DesktopItem;
 import pkdesktop.DropPrompts;
 
 /**
- * Ajaa tyypin pudotuskysymykset (types.xml &lt;on-drop&gt;, SPEC.md 4.4) isännän kysymysruuduilla.
- * Kysymykset esitetään vuorotellen; virheellinen vastaus näyttää virheen ja kysyy uudelleen,
- * peruutus peruu koko lisäyksen (jo hyväksytyt aiemmat vastaukset saavat jäädä).
+ * Runs a type's drop prompts (types.xml &lt;on-drop&gt;, SPEC.md 4.4) with the host's prompt boxes.
+ * The prompts are shown in turn; an invalid answer shows the error and asks again,
+ * cancelling cancels the whole addition (already accepted earlier answers may stay).
  *
  * @author petri
  */
@@ -17,7 +17,7 @@ final class DropRunner {
 
     private DropRunner() { }
 
-    /** Ajaa kysymykset; {@code done} saa true, jos kaikkiin vastattiin, false jos käyttäjä perui. */
+    /** Runs the prompts; {@code done} gets true if all were answered, false if the user cancelled. */
     static void run(Dialogs dialogs, DesktopContainer container, DesktopItem item, List<DropPrompts.Ask> asks,
                     Consumer<Boolean> done) {
         step( dialogs, container, item, asks, 0, done );
@@ -40,7 +40,7 @@ final class DropRunner {
         } );
     }
 
-    // result saa hyväksytyn vastauksen tai null, jos käyttäjä perui
+    // result gets the accepted answer, or null if the user cancelled
     private static void ask(Dialogs dialogs, DropPrompts.Ask ask, DesktopContainer container, DesktopItem item,
                             String initial, Consumer<String> result) {
         dialogs.prompt( ask.field(), DropPrompts.questionText( ask, container, item ), initial, answer -> {

@@ -2,12 +2,12 @@
 #include "ObjectDesktopInternal.h"
 
 namespace {
-// Valikon rivit QML:lle; valittavat (Item) kohdat numeroidaan syvyyshaussa ja kopioidaan `flat`-listaan
+// The menu's rows for the QML; the selectable (Item) entries are numbered in a depth-first search and copied into the `flat` list
 QVariantList menuRows(const QList<MenuEntry>& entries, QList<MenuEntry>* flat) {
     QVariantList rows;
     for (const MenuEntry& e : entries) {
         QVariantMap row{{"label", e.label}, {"enabled", e.enabled}};
-        if (!e.icon.isEmpty()) row.insert("icon", IconRef::isRef(e.icon) ? IconRef::dataUrl(e.icon, 32) : e.icon);   // viite -> data-URL
+        if (!e.icon.isEmpty()) row.insert("icon", IconRef::isRef(e.icon) ? IconRef::dataUrl(e.icon, 32) : e.icon);   // reference -> data URL
         if (!e.shortcut.isEmpty()) row.insert("shortcut", e.shortcut);
         if (!e.check.isEmpty()) { row.insert("check", e.check); row.insert("checked", e.checked); }
         switch (e.kind) {
@@ -21,7 +21,7 @@ QVariantList menuRows(const QList<MenuEntry>& entries, QList<MenuEntry>* flat) {
     return rows;
 }
 
-// Varavalikko: sama numerointi kuin QML-riveillä
+// The fallback menu: the same numbering as the QML rows
 void fillMenu(QMenu* menu, const QList<MenuEntry>& entries, int* counter, const std::function<void(int, const MenuEntry&)>& cb) {
     for (const MenuEntry& e : entries) {
         switch (e.kind) {
@@ -75,11 +75,11 @@ void ObjectDesktop::popupMenu(const QPoint& globalPos, const QList<MenuEntry>& e
                 if (name != "choose") return;
                 const int ref = value.toObject().value("ref").toInt(-1);
                 view->close();
-                if (ref >= 0 && ref < flat->size()) QTimer::singleShot(0, [onTriggered, ref, e = flat->at(ref)] { onTriggered(ref, e); });   // valikko sulkeutuu ennen toimintoa
+                if (ref >= 0 && ref < flat->size()) QTimer::singleShot(0, [onTriggered, ref, e = flat->at(ref)] { onTriggered(ref, e); });   // the menu closes before the action
             });
             contextMenu_ = view;
             QQuickItem* root = view->rootObject();
-            // Korkeus tarkentuu vasta rivien luonnin jälkeen: paikka lasketaan uudelleen ja pidetään ruudun sisällä
+            // The height becomes exact only after the rows are created: the position is computed again and kept inside the screen
             auto place = [view, root, globalPos] {
                 const int w = root ? int(root->width()) : 240, h = root ? int(root->height()) : 100;
                 const QRect avail = (QGuiApplication::screenAt(globalPos) ? QGuiApplication::screenAt(globalPos) : QGuiApplication::primaryScreen())->availableGeometry();
@@ -108,9 +108,9 @@ void ObjectDesktop::popupMenu(const QPoint& globalPos, const QList<MenuEntry>& e
     menu.exec(globalPos);
 }
 
-// --- Valikot ---------------------------------------------------------------------------------------
+// --- Menus ----------------------------------------------------------------------------------------
 
-// Ikonin valikko: tyypin oma, tai oletus (Avaa, Poista…). "open" ja "delete" ovat isännän tuntemia tunnisteita.
+// The icon's menu: the type's own, or the default (Open, Delete…). "open" and "delete" are identifiers the host knows.
 QList<MenuEntry> ObjectDesktop::itemMenu(const QString& itemKey) const {
     const SceneItem* item = scene_.find(itemKey);
     if (!item) return {};

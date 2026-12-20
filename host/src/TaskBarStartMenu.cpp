@@ -4,7 +4,7 @@
 #include <QScreen>
 #include "IconRef.h"
 
-// --- Käynnistä-valikko: moduulien määrittelemät osat -------------------------------------------
+// --- The start menu: parts defined by modules -------------------------------------------
 
 void TaskBar::setStartMenu(QObject* owner, const QList<MenuEntry>& entries) {
     for (int i = 0; i < startSections_.size(); ++i) {
@@ -24,13 +24,13 @@ void TaskBar::removeStartMenu(QObject* owner) {
 QJsonArray TaskBar::startMenuJson() const {
     QJsonArray out;
     for (const Section& s : startSections_) {
-        if (!out.isEmpty()) out.append(QJsonObject{{"type", "separator"}});   // osien väliin erotin
+        if (!out.isEmpty()) out.append(QJsonObject{{"type", "separator"}});   // a separator between the parts
         for (const QJsonValue& v : Menus::toJson(s.entries)) out.append(v);
     }
     return out;
 }
 
-// Valittu kohta: sisäänrakennettu toiminto tai tapahtuma osan omistajalle
+// The chosen entry: a built-in action or an event for the part's owner
 void TaskBar::activateStart(QObject* owner, const MenuEntry& e) {
     if (e.action == "shutdown") emit shutdownRequested();
     else if (!e.id.isEmpty()) emit startMenuTriggered(owner, e.id);
@@ -51,7 +51,7 @@ void TaskBar::showStartMenu() {
     else showWidgetStartMenu();
 }
 
-// Moduulin käynnistys ~/.config/qonduit/modules/*.json-määrityksestä
+// Starting a module from a ~/.config/qonduit/modules/*.json definition
 static void startModule(const QJsonObject& def, const QString& socketPath, const std::function<void(const QString&)>& failed) {
     const QJsonArray cmd = def.value("command").toArray();
     QProcess proc;
@@ -79,7 +79,7 @@ static QList<QJsonObject> moduleDefs() {
     return out;
 }
 
-// Käynnistä-valikon rivit QML:lle; `actions` saa kunkin valittavan rivin toiminnon (rivin `ref` on sen indeksi)
+// The start menu's rows for the QML; `actions` gets each selectable row's action (the row's `ref` is its index)
 QVariantList TaskBar::startModel(QList<std::function<void()>>* actions) {
     QVariantList out;
     auto add = [&](const QString& kind, const QString& label, bool enabled, std::function<void()> fn) {
@@ -131,14 +131,14 @@ QVariantList TaskBar::startModel(QList<std::function<void()>>* actions) {
     return out;
 }
 
-// Käynnistä-valikko QML-ponnahdusikkunana tehtäväpalkin yläpuolella (spec/qml/startmenu.qml); ellei se lataudu, käytetään QMenu-valikkoa
+// The start menu as a QML popup above the taskbar (spec/qml/startmenu.qml); if it does not load, a QMenu is used
 void TaskBar::showQmlStartMenu(int buttonX, bool warmup) {
-    if (!warmup && startPopup_) { startPopup_->close(); return; }   // painike sulkee avoimen valikon
+    if (!warmup && startPopup_) { startPopup_->close(); return; }   // the button closes an open menu
     const QString startQml = ShellQml::instance().source("startmenu");
     if (startQml.isEmpty()) { showWidgetStartMenu(); return; }
     auto actions = std::make_shared<QList<std::function<void()>>>();
     const QVariantList model = startModel(actions.get());
-    // Alivalikot: QML saa lapset rivin mukana (children), litistys tehdään QML:ssä
+    // Submenus: the QML gets the children with the row (children), the flattening is done in the QML
     QVariantMap colors;
     const Theme& t = Theme::instance();
     for (const char* key : {"taskbar_bg", "taskbar_border", "taskbar_text", "taskbar_text_muted", "taskbar_hover", "accent"}) colors.insert(key, t.color(key).name(QColor::HexArgb));
@@ -146,13 +146,13 @@ void TaskBar::showQmlStartMenu(int buttonX, bool warmup) {
     initial.insert("colors", colors);
     initial.insert("items", model);
     initial.insert("itemsNonce", 1);
-    {   // suurin korkeus: ruudun työalue miinus tehtäväpalkki
+    {   // the maximum height: the screen's work area minus the taskbar
         const QScreen* sc = QGuiApplication::screenAt(mapToGlobal(QPoint(0, 0)));
         const int avail = (sc ? sc->availableGeometry().height() : 800) - height() - 24;
         initial.insert("maxHeight", qMax(200, avail));
     }
     auto* view = new QmlView(nullptr, "startmenu", initial);
-    // Esilämmitys: ei Popup-ikkunaa (se kaappaisi syötteen), vaan kohdistamaton, syötteen läpäisevä ikkuna ruudun ulkopuolella
+    // Prewarming: not a Popup window (it would grab the input), but an unfocused window outside the screen that lets input through
     view->setWindowFlags(warmup ? (Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput) : (Qt::Popup | Qt::FramelessWindowHint));
     view->setAttribute(Qt::WA_DeleteOnClose);
     view->setResizeMode(QQuickWidget::SizeViewToRootObject);
@@ -170,7 +170,7 @@ void TaskBar::showQmlStartMenu(int buttonX, bool warmup) {
         if (name != "choose") return;
         const int ref = value.toObject().value("ref").toInt(-1);
         view->close();
-        if (ref >= 0 && ref < actions->size()) QTimer::singleShot(0, [fn = (*actions)[ref]] { fn(); });   // valikko sulkeutuu ennen toimintoa
+        if (ref >= 0 && ref < actions->size()) QTimer::singleShot(0, [fn = (*actions)[ref]] { fn(); });   // the menu closes before the action
     });
     if (warmup) {
         view->move(-20000, -20000);
@@ -181,7 +181,7 @@ void TaskBar::showQmlStartMenu(int buttonX, bool warmup) {
     startPopup_ = view;
     QQuickItem* root = view->rootObject();
     const QPoint barPos = (qml_ ? static_cast<QWidget*>(qml_) : this)->mapToGlobal(QPoint(buttonX, 0));
-    // Valikon korkeus tarkentuu vasta, kun rivit on luotu: pidetään alareuna tehtäväpalkin yläpuolella koon muuttuessa
+    // The menu's height becomes exact only when the rows have been created: the bottom edge is kept above the taskbar as the size changes
     auto place = [view, root, barPos] { view->move(barPos.x(), barPos.y() - (root ? int(root->height()) : view->height()) - 4); };
     if (root) {
         view->resize(int(root->width()), int(root->height()));
@@ -222,7 +222,7 @@ void TaskBar::showWidgetStartMenu() {
     menu.exec(start_->mapToGlobal(QPoint(0, -menu.sizeHint().height())));
 }
 
-// Esilataus: QML-moottori, valikon komponentti, fontit ja grafiikkapino lämpiävät käynnistyksessä, jotta ensimmäinen avaus on yhtä nopea kuin myöhemmät
+// Preloading: the QML engine, the menu's component, the fonts and the graphics stack warm up at startup, so the first opening is as fast as later ones
 void TaskBar::prewarmStartMenu() {
-    if (!ShellQml::instance().source("startmenu").isEmpty()) showQmlStartMenu(0, true);   // QML tulee moduulilta; ilman sitä ei ole mitään lämmitettävää
+    if (!ShellQml::instance().source("startmenu").isEmpty()) showQmlStartMenu(0, true);   // the QML comes from the module; without it there is nothing to warm up
 }

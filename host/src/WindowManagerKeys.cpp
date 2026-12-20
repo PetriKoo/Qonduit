@@ -1,6 +1,6 @@
 #include "WindowManagerInternal.h"
 
-// --- pikanäppäimet (protokolla 12.6) ------------------------------------------------------------
+// --- shortcuts (protocol 12.6) ------------------------------------------------------------
 
 namespace {
 
@@ -27,7 +27,7 @@ uint32_t keysymFor(const QString& name) {
 
 bool parseCombo(const QString& text, uint16_t* mods, uint32_t* sym, QString* why) {
     const QStringList parts = text.split('+', Qt::SkipEmptyParts);
-    if (parts.isEmpty()) { *why = "tyhjä yhdistelmä"; return false; }
+    if (parts.isEmpty()) { *why = "empty combination"; return false; }
     *mods = 0;
     for (int i = 0; i + 1 < parts.size(); ++i) {
         const QString p = parts[i].trimmed().toLower();
@@ -35,10 +35,10 @@ bool parseCombo(const QString& text, uint16_t* mods, uint32_t* sym, QString* why
         else if (p == "alt" || p == "mod1") *mods |= XCB_MOD_MASK_1;
         else if (p == "shift") *mods |= XCB_MOD_MASK_SHIFT;
         else if (p == "super" || p == "win" || p == "meta" || p == "mod4") *mods |= XCB_MOD_MASK_4;
-        else { *why = "tuntematon muokkausnäppäin " + parts[i]; return false; }
+        else { *why = "unknown modifier key " + parts[i]; return false; }
     }
     *sym = keysymFor(parts.last().trimmed());
-    if (!*sym) { *why = "tuntematon näppäin " + parts.last(); return false; }
+    if (!*sym) { *why = "unknown key " + parts.last(); return false; }
     return true;
 }
 
@@ -53,7 +53,7 @@ QList<xcb_keycode_t> WindowManager::keycodesFor(uint32_t sym) {
     const xcb_keysym_t* syms = xcb_get_keyboard_mapping_keysyms(r);
     const int per = r->keysyms_per_keycode;
     for (int kc = 0; kc < count; ++kc) {
-        for (int col = 0; col < qMin(per, 2); ++col) {   // ilman ja Shiftin kanssa
+        for (int col = 0; col < qMin(per, 2); ++col) {   // without and with Shift
             if (syms[kc * per + col] == sym) {
                 out << xcb_keycode_t(first + kc);
                 break;
@@ -66,30 +66,30 @@ QList<xcb_keycode_t> WindowManager::keycodesFor(uint32_t sym) {
 
 bool WindowManager::setKeys(QObject* owner, const QJsonArray& keys, QString* error, QStringList* failed) {
     if (keys.size() > 200) {
-        if (error) *error = "enintään 200 näppäinyhdistelmää";
+        if (error) *error = "at most 200 key combinations";
         return false;
     }
     QList<KeyBinding> parsed;
     QSet<QPair<uint16_t, uint32_t>> seen;
     QSet<QString> ids;
     for (int i = 0; i < keys.size(); ++i) {
-        const QString at = QString("kohta %1: ").arg(i + 1);
-        if (!keys[i].isObject()) { if (error) *error = at + "pitää olla objekti"; return false; }
+        const QString at = QString("entry %1: ").arg(i + 1);
+        if (!keys[i].isObject()) { if (error) *error = at + "must be an object"; return false; }
         const QJsonObject o = keys[i].toObject();
         for (auto it = o.begin(); it != o.end(); ++it) {
-            if (it.key() != "id" && it.key() != "key") { if (error) *error = at + "tuntematon kenttä " + it.key(); return false; }
+            if (it.key() != "id" && it.key() != "key") { if (error) *error = at + "unknown field " + it.key(); return false; }
         }
         KeyBinding b;
         b.id = o.value("id").toString();
-        if (!o.value("id").isString() || b.id.isEmpty() || b.id.size() > 64) { if (error) *error = at + "id: 1–64 merkin merkkijono"; return false; }
-        if (ids.contains(b.id)) { if (error) *error = at + "id esiintyy kahdesti: " + b.id; return false; }
+        if (!o.value("id").isString() || b.id.isEmpty() || b.id.size() > 64) { if (error) *error = at + "id: a string of 1–64 characters"; return false; }
+        if (ids.contains(b.id)) { if (error) *error = at + "id appears twice: " + b.id; return false; }
         ids.insert(b.id);
         QString why;
         if (!o.value("key").isString() || !parseCombo(o.value("key").toString(), &b.mods, &b.sym, &why)) {
-            if (error) *error = at + "key: " + (why.isEmpty() ? "pitää olla merkkijono" : why);
+            if (error) *error = at + "key: " + (why.isEmpty() ? "must be a string" : why);
             return false;
         }
-        if (seen.contains({b.mods, b.sym})) { if (error) *error = at + "sama yhdistelmä kahdesti: " + o.value("key").toString(); return false; }
+        if (seen.contains({b.mods, b.sym})) { if (error) *error = at + "the same combination twice: " + o.value("key").toString(); return false; }
         seen.insert({b.mods, b.sym});
         b.codes = keycodesFor(b.sym);
         parsed << b;
@@ -111,7 +111,7 @@ void WindowManager::removeKeys(QObject* owner) {
     if (changed && conn_) regrabKeys(nullptr, nullptr);
 }
 
-// Kaappaa kaikki kerrosten yhdistelmät juuresta (uusin kerros voittaa saman yhdistelmän); lukitusnäppäimet (Caps, Num) eivät estä
+// Grabs all the layers' combinations from the root (the newest layer wins the same combination); lock keys (Caps, Num) do not prevent it
 void WindowManager::regrabKeys(const QObject* reportFor, QStringList* failed) {
     xcb_ungrab_key(conn_, XCB_GRAB_ANY, root_, XCB_MOD_MASK_ANY);
     QSet<QPair<uint16_t, xcb_keycode_t>> taken;
@@ -120,11 +120,11 @@ void WindowManager::regrabKeys(const QObject* reportFor, QStringList* failed) {
         for (const KeyBinding& b : layer.binds) {
             bool bad = b.codes.isEmpty();
             for (xcb_keycode_t code : b.codes) {
-                if (taken.contains({b.mods, code})) continue;   // uudempi kerros on jo ottanut
+                if (taken.contains({b.mods, code})) continue;   // a newer layer has already taken it
                 taken.insert({b.mods, code});
                 for (uint16_t lock : locks) {
                     xcb_void_cookie_t c = xcb_grab_key_checked(conn_, 1, root_, uint16_t(b.mods | lock), code, XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
-                    if (xcb_generic_error_t* err = xcb_request_check(conn_, c)) {   // toinen ohjelma on jo kaapannut
+                    if (xcb_generic_error_t* err = xcb_request_check(conn_, c)) {   // another program has already grabbed it
                         freeReply(err);
                         bad = true;
                     }

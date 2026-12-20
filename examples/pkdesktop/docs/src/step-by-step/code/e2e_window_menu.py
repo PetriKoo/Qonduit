@@ -38,9 +38,8 @@ def main():
         os.makedirs(os.path.join(home if d != "share/applications" and d != "bin" and d != "etc" else tmp, d), exist_ok=True)
     spec = home + "/.config/pkdesktop/spec"
     # user spec: screens.xml with the task.* texts, taskbar.qml with the panel widgets
-    screens = open(HERE + "/spec/screens.en.xml", encoding="utf-8").read()       # the guide's English texts + the window menu texts of chapter 7
+    screens = open(ROOT + "/spec/screens.xml", encoding="utf-8").read()          # PKDesktop's texts + the window menu texts of chapter 7
     write(spec + "/screens.xml", screens.replace("</pkdesktop-screens>", patches.SCREENS_ADD + "</pkdesktop-screens>"))
-    shutil.copy(HERE + "/spec/strings.en.xml", spec + "/strings.xml")
     qml = open(ROOT + "/spec/qml/taskbar.qml", encoding="utf-8").read()
     for p in patches.QML_PATCHES:
         assert qml.count(p["old"]) == 1, p["name"]

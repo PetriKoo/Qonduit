@@ -28,22 +28,22 @@ const IntDef kTiming[] = {
     {"splash_fade_in", 1500, 0, 10000}, {"splash_hold", 1300, 0, 10000}, {"splash_fade_out", 900, 0, 10000},
     {"drop_timeout", 10000, 1000, 120000}, {"notice_duration", 6000, 500, 60000}, {"long_press", 800, 0, 10000}};
 
-const char* const kFlags[] = {"taskbar_visible", "taskbar_clock", "taskbar_windows", "taskbar_start"};   // oletus: kaikki päällä
+const char* const kFlags[] = {"taskbar_visible", "taskbar_clock", "taskbar_windows", "taskbar_start"};   // default: all on
 
 struct StringDef { const char* key; const char* value; };
 const StringDef kStrings[] = {
-    {"locale", "fi"},
-    {"clock.time_format", "HH:mm"}, {"clock.date_format", "d.M.yyyy"},
-    {"taskbar.start", "Käynnistä"},
-    {"menu.host_name", "Qonduit"}, {"menu.no_modules", "(ei moduuleja)"}, {"menu.shutdown", "Sammuta"},
-    {"shutdown.title", "Sammuta"}, {"shutdown.question", "Sammutetaanko Qonduit?"},
-    {"button.ok", "OK"}, {"button.cancel", "Peruuta"}, {"button.yes", "Kyllä"}, {"button.no", "Ei"},
-    {"notice.module_ended", "{app} päättyi"}, {"notice.module_start_failed", "Moduulin käynnistys epäonnistui: {name}"},
-    {"notice.drop_timeout", "Moduuli ei vastannut pudotukseen"}, {"notice.drop_rejected", "«{name}» ei hyväksy tätä tyyppiä"},
-    {"notice.drop_invalid", "Pudotus ei kelpaa"},
-    {"item.open", "Avaa"}, {"item.rename", "Nimeä uudelleen…"}, {"item.delete", "Poista…"}, {"item.new", "Uusi {type}…"}, {"item.new_title", "Uusi {type}"},
-    {"item.name_label", "Nimi:"},
-    {"window.above", "Pidä päällimmäisenä"}, {"window.minimize", "Pienennä"}, {"window.maximize", "Suurenna"}, {"window.restore", "Palauta"}, {"window.close", "Sulje"}};
+    {"locale", "en"},
+    {"clock.time_format", "HH:mm"}, {"clock.date_format", "yyyy-MM-dd"},
+    {"taskbar.start", "Start"},
+    {"menu.host_name", "Qonduit"}, {"menu.no_modules", "(no modules)"}, {"menu.shutdown", "Shut down"},
+    {"shutdown.title", "Shut down"}, {"shutdown.question", "Shut down Qonduit?"},
+    {"button.ok", "OK"}, {"button.cancel", "Cancel"}, {"button.yes", "Yes"}, {"button.no", "No"},
+    {"notice.module_ended", "{app} ended"}, {"notice.module_start_failed", "Starting the module failed: {name}"},
+    {"notice.drop_timeout", "The module did not answer the drop"}, {"notice.drop_rejected", "«{name}» does not accept this type"},
+    {"notice.drop_invalid", "Invalid drop"},
+    {"item.open", "Open"}, {"item.rename", "Rename…"}, {"item.delete", "Delete…"}, {"item.new", "New {type}…"}, {"item.new_title", "New {type}"},
+    {"item.name_label", "Name:"},
+    {"window.above", "Always on top"}, {"window.minimize", "Minimize"}, {"window.maximize", "Maximize"}, {"window.restore", "Restore"}, {"window.close", "Close"}};
 
 
 QString canonical(const QColor& c) {
@@ -57,7 +57,7 @@ QColor fromCanonical(const QString& s) {   // #RRGGBBAA
     return QColor((v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
 }
 
-// Hyväksyy #RGB, #RRGGBB, #RRGGBBAA, rgb(r,g,b), rgba(r,g,b,a) (a = 0..1 tai prosentti) ja värinimet
+// Accepts #RGB, #RRGGBB, #RRGGBBAA, rgb(r,g,b), rgba(r,g,b,a) (a = 0..1 or a percentage) and color names
 bool parseColor(const QJsonValue& value, QColor* out) {
     if (!value.isString()) return false;
     const QString s = value.toString().trimmed();
@@ -189,7 +189,7 @@ QImage Theme::loadImage(const QString& name) const {
     return QImage();
 }
 
-// Validoi ja normalisoi kerroksen; virheellinen arvo hylkää koko viestin
+// Validates and normalizes a layer; an invalid value rejects the whole message
 bool Theme::setLayer(const void* owner, const QJsonObject& theme, QString* error, QStringList* unknown) {
     QJsonObject norm;
     auto fail = [&](const QString& msg) { *error = msg; return false; };
@@ -197,17 +197,17 @@ bool Theme::setLayer(const void* owner, const QJsonObject& theme, QString* error
     for (auto top = theme.begin(); top != theme.end(); ++top) {
         const QString section = top.key();
         if (section == "colors") {
-            if (!top->isObject()) return fail("colors: pitää olla objekti");
+            if (!top->isObject()) return fail("colors: must be an object");
             QJsonObject out;
             for (const QString& k : top->toObject().keys()) {
                 if (!knownColor(k)) { unknown->append("colors." + k); continue; }
                 QColor c;
-                if (!parseColor(top->toObject().value(k), &c)) return fail("colors." + k + ": virheellinen väri");
+                if (!parseColor(top->toObject().value(k), &c)) return fail("colors." + k + ": invalid color");
                 out.insert(k, canonical(c));
             }
             norm.insert("colors", out);
         } else if (section == "metrics" || section == "timing") {
-            if (!top->isObject()) return fail(section + ": pitää olla objekti");
+            if (!top->isObject()) return fail(section + ": must be an object");
             const IntDef* table = section == "metrics" ? kMetrics : kTiming;
             const size_t n = section == "metrics" ? std::size(kMetrics) : std::size(kTiming);
             QJsonObject out;
@@ -216,33 +216,33 @@ bool Theme::setLayer(const void* owner, const QJsonObject& theme, QString* error
                 if (!def) { unknown->append(section + "." + k); continue; }
                 int v = 0;
                 if (!inRange(top->toObject().value(k), *def, &v)) {
-                    return fail(QString("%1.%2: pitää olla kokonaisluku %3–%4").arg(section, k).arg(def->min).arg(def->max));
+                    return fail(QString("%1.%2: must be an integer %3–%4").arg(section, k).arg(def->min).arg(def->max));
                 }
                 out.insert(k, v);
             }
             norm.insert(section, out);
         } else if (section == "flags") {
-            if (!top->isObject()) return fail("flags: pitää olla objekti");
+            if (!top->isObject()) return fail("flags: must be an object");
             QJsonObject out;
             for (const QString& k : top->toObject().keys()) {
                 bool known = false;
                 for (const char* f : kFlags) if (k == f) known = true;
                 if (!known) { unknown->append("flags." + k); continue; }
-                if (!top->toObject().value(k).isBool()) return fail("flags." + k + ": pitää olla totuusarvo");
+                if (!top->toObject().value(k).isBool()) return fail("flags." + k + ": must be a boolean");
                 out.insert(k, top->toObject().value(k).toBool());
             }
             norm.insert("flags", out);
         } else if (section == "font") {
-            if (!top->isObject()) return fail("font: pitää olla objekti");
+            if (!top->isObject()) return fail("font: must be an object");
             QJsonObject out;
             for (const QString& k : top->toObject().keys()) {
                 const QJsonValue v = top->toObject().value(k);
                 if (k == "family") {
-                    if (!v.isString() || v.toString().size() > 128) return fail("font.family: pitää olla teksti");
+                    if (!v.isString() || v.toString().size() > 128) return fail("font.family: must be a text");
                     out.insert(k, v.toString());
                 } else if (k == "size") {
                     if (!v.isDouble() || v.toDouble() != int(v.toDouble()) || v.toInt() < 0 || v.toInt() > 48) {
-                        return fail("font.size: pitää olla kokonaisluku 0–48 (0 = oletus)");
+                        return fail("font.size: must be an integer 0–48 (0 = default)");
                     }
                     out.insert(k, v.toInt());
                 } else {
@@ -251,37 +251,37 @@ bool Theme::setLayer(const void* owner, const QJsonObject& theme, QString* error
             }
             norm.insert("font", out);
         } else if (section == "wallpaper") {
-            if (!top->isObject()) return fail("wallpaper: pitää olla objekti");
+            if (!top->isObject()) return fail("wallpaper: must be an object");
             QJsonObject out;
             const QJsonObject wp = top->toObject();
             for (const QString& k : wp.keys()) {
                 const QJsonValue v = wp.value(k);
                 if (k == "type") {
-                    if (v.toString() != "gradient" && v.toString() != "image") return fail("wallpaper.type: gradient tai image");
+                    if (v.toString() != "gradient" && v.toString() != "image") return fail("wallpaper.type: gradient or image");
                     out.insert(k, v.toString());
                 } else if (k == "mode") {
                     const QString m = v.toString();
-                    if (m != "fill" && m != "fit" && m != "center" && m != "tile") return fail("wallpaper.mode: fill, fit, center tai tile");
+                    if (m != "fill" && m != "fit" && m != "center" && m != "tile") return fail("wallpaper.mode: fill, fit, center or tile");
                     out.insert(k, m);
                 } else if (k == "from" || k == "to") {
                     QColor c;
-                    if (!parseColor(v, &c)) return fail("wallpaper." + k + ": virheellinen väri");
+                    if (!parseColor(v, &c)) return fail("wallpaper." + k + ": invalid color");
                     out.insert(k, canonical(c));
                 } else if (k == "file") {
-                    if (!v.isString() || !validAssetName(v.toString())) return fail("wallpaper.file: vain tiedostonimi (ei polkua)");
+                    if (!v.isString() || !validAssetName(v.toString())) return fail("wallpaper.file: a file name only (no path)");
                     out.insert(k, v.toString());
                 } else if (k == "glows") {
-                    if (!v.isArray() || v.toArray().size() > 8) return fail("wallpaper.glows: lista, enintään 8 hehkua");
+                    if (!v.isArray() || v.toArray().size() > 8) return fail("wallpaper.glows: a list of at most 8 glows");
                     QJsonArray arr;
                     for (const QJsonValue& gv : v.toArray()) {
                         const QJsonObject g = gv.toObject();
                         QColor c;
                         if (!gv.isObject() || !g.value("x").isDouble() || !g.value("y").isDouble() || !g.value("radius").isDouble()
                             || !parseColor(g.value("color"), &c)) {
-                            return fail("wallpaper.glows: jokaisella hehkulla pitää olla x, y, radius ja color");
+                            return fail("wallpaper.glows: every glow must have x, y, radius and color");
                         }
                         const double x = g.value("x").toDouble(), y = g.value("y").toDouble(), r = g.value("radius").toDouble();
-                        if (x < 0 || x > 1 || y < 0 || y > 1 || r < 0.05 || r > 3) return fail("wallpaper.glows: x,y 0–1 ja radius 0,05–3");
+                        if (x < 0 || x > 1 || y < 0 || y > 1 || r < 0.05 || r > 3) return fail("wallpaper.glows: x,y 0–1 and radius 0.05–3");
                         arr.append(QJsonObject{{"x", x}, {"y", y}, {"radius", r}, {"color", canonical(c)}});
                     }
                     out.insert(k, arr);
@@ -295,7 +295,7 @@ bool Theme::setLayer(const void* owner, const QJsonObject& theme, QString* error
         }
     }
 
-    // Yhdistetään omistajan aiempaan kerrokseen (osittaiset päivitykset kertyvät)
+    // Merged with the owner's earlier layer (partial updates accumulate)
     QJsonObject merged;
     for (const Layer& l : std::as_const(layers_)) if (l.owner == owner) merged = l.norm;
     for (const QString& section : norm.keys()) {
@@ -393,7 +393,7 @@ bool Strings::setLayer(const void* owner, const QJsonObject& strings, QString* e
         for (const auto& d : kStrings) if (it.key() == d.key) known = true;
         if (!known) { unknown->append(it.key()); continue; }
         if (!it->isString() || it->toString().size() > 500) {
-            *error = it.key() + ": pitää olla teksti (enintään 500 merkkiä)";
+            *error = it.key() + ": must be a text (at most 500 characters)";
             return false;
         }
         accepted.insert(it.key(), it->toString());

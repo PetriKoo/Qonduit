@@ -12,17 +12,17 @@ import pkdesktop.app.PKDesktopModule;
 import pkdesktop.app.SessionModule;
 
 /**
- * PKDesktopin käynnistys: käynnistää Qonduit-isännän (C++/Qt, {@code qonduit-host}) ja suorittaa sen päällä
- * PKDesktop-moduulin (speksimoottori) samassa Java-prosessissa. Isäntä piirtää kokoruudun, kirjautumisen, ikkunat ja
- * raahauksen; moduuli omistaa tiedot ja säännöt.
+ * Starting PKDesktop: starts the Qonduit host (C++/Qt, {@code qonduit-host}) and runs the PKDesktop module (the spec
+ * engine) on top of it in the same Java process. The host draws the full screen, the login, the windows and
+ * dragging; the module owns the data and the rules.
  *
- * <p>Käyttö: {@code java -jar dist/PKDesktop.jar [valinnat]}. Isännän valinnat: {@code --windowed} (tavalliseen
- * ikkunaan), {@code --no-splash}, {@code --no-wm} (ei X11-ikkunanhallintaa), {@code --allow-debug}, {@code --spec-dir <kansio>}. Muut valinnat menevät moduulille:
- * {@code --users-dir <kansio>} (käyttäjätiedot muualle) ja {@code --file <tiedosto>} (ei kirjautumista, yksi työpöytä).
- * {@code --session}: tavallinen työpöytäympäristö (asennetut ohjelmat valikossa, ~/Työpöytä-kansion ikonit) olio-mallin sijaan.
- * Isännän sijainti: ympäristömuuttuja {@code QONDUIT_BIN}, muuten Qonduitin {@code host/build/qonduit-host} (PKDesktop on
- * Qonduitin kansiossa {@code examples/pkdesktop}) jarin tai työhakemiston suhteen, muuten PATH. Isännän resurssikansioksi
- * annetaan PKDesktopin {@code spec/} ({@code --spec-dir}), ellei sitä ole annettu valintana tai ympäristömuuttujassa
+ * <p>Usage: {@code java -jar dist/PKDesktop.jar [options]}. The host's options: {@code --windowed} (in an ordinary
+ * window), {@code --no-splash}, {@code --no-wm} (no X11 window management), {@code --allow-debug}, {@code --spec-dir <folder>}. Other options go to the module:
+ * {@code --users-dir <folder>} (user data elsewhere) and {@code --file <file>} (no login, one desktop).
+ * {@code --session}: an ordinary desktop environment (installed programs in the menu, icons of the ~/Työpöytä folder) instead of the object model.
+ * The host's location: the environment variable {@code QONDUIT_BIN}, otherwise Qonduit's {@code host/build/qonduit-host} (PKDesktop is
+ * in Qonduit's folder {@code examples/pkdesktop}) relative to the jar or the working directory, otherwise PATH. PKDesktop's
+ * {@code spec/} is given as the host's resource folder ({@code --spec-dir}), unless it was given as an option or in an environment variable
  * {@code QONDUIT_SPEC}.
  *
  * @author petri
@@ -35,9 +35,9 @@ public final class PKDesktop {
     private PKDesktop() { }
 
     public static void main(String[] args) throws Exception {
-        // Käsittelemätön virhe säikeessä jää lokiin (istunnossa stderr kirjoitetaan ~/.cache/pkdesktop/session.log-tiedostoon)
+        // An unhandled exception in a thread stays in the log (in a session stderr is written to the ~/.cache/pkdesktop/session.log file)
         Thread.setDefaultUncaughtExceptionHandler( (t, ex) -> {
-            System.err.println( stamp() + " Käsittelemätön virhe säikeessä " + t.getName() + ":" );
+            System.err.println( stamp() + " Unhandled exception in thread " + t.getName() + ":" );
             ex.printStackTrace();
         } );
         List<String> hostArgs = new ArrayList<>();
@@ -69,9 +69,9 @@ public final class PKDesktop {
         boolean session = moduleArgs.remove( "--session" );
         Path hostBin = findHost();
         if (hostBin == null) {
-            System.err.println( "Qonduit-isäntää (qonduit-host) ei löytynyt.\n"
-                    + "Rakenna se: ant build-host   (Qonduitin juuressa: ant host)\n"
-                    + "Vaatii Qt 6:n (Widgets, Network, Sql), CMaken ja g++:n. Muu sijainti: ympäristömuuttuja QONDUIT_BIN." );
+            System.err.println( "The Qonduit host (qonduit-host) was not found.\n"
+                    + "Build it: ant build-host   (at Qonduit's root: ant host)\n"
+                    + "Needs Qt 6 (Widgets, Network, Sql), CMake and g++. Another location: the environment variable QONDUIT_BIN." );
             System.exit( 1 );
         }
 
@@ -86,21 +86,21 @@ public final class PKDesktop {
         cmd.add( hostBin.toString() );
         cmd.addAll( hostArgs );
         Process host = new ProcessBuilder( cmd ).inheritIO().start();
-        // Jos Java-prosessi lopetetaan (esim. SIGTERM tai Ctrl-C), isäntä sammutetaan siististi
+        // If the Java process is ended (e.g. SIGTERM or Ctrl-C), the host is shut down cleanly
         Runtime.getRuntime().addShutdownHook( new Thread( () -> stop( host ) ) );
 
         int code;
         try {
             if (session) SessionModule.run( moduleArgs.toArray( new String[0] ) );
             else PKDesktopModule.run( moduleArgs.toArray( new String[0] ) );
-            code = host.waitFor();   // moduuli päättyy, kun isäntä sulkeutuu
+            code = host.waitFor();   // the module ends when the host closes
             logExit( code );
         } catch (Exception ex) {
             if (host.isAlive()) {
-                System.err.println( "PKDesktop-moduuli epäonnistui: " + ex );
+                System.err.println( "The PKDesktop module failed: " + ex );
                 ex.printStackTrace();
             } else {
-                System.err.println( "Isäntä päättyi käynnistyksessä (koodi " + host.exitValue() + ")" );
+                System.err.println( "The host ended during startup (code " + host.exitValue() + ")" );
             }
             stop( host );
             code = 1;
@@ -108,7 +108,7 @@ public final class PKDesktop {
         System.exit( code );
     }
 
-    /** Kopioi muokattavat oletustiedostot käyttäjän omaan spec-kansioon (olemassa olevia ei ylikirjoiteta). */
+    /** Copies the editable default files to the user's own spec folder (existing ones are not overwritten). */
     private static void initUserSpec() throws java.io.IOException {
         Path dir = SpecFiles.userDir();
         for (String f : List.of( "theme.xml", "strings.xml", "screens.xml", "menus.xml", "keys.xml", "keys-session.xml", "windows.xml",
@@ -119,22 +119,22 @@ public final class PKDesktop {
             try (var in = SpecFiles.open( f )) {
                 Files.copy( in, target );
             }
-            System.out.println( "Kopioitu: " + target );
+            System.out.println( "Copied: " + target );
         }
-        System.out.println( "Muokkaa tiedostoja kansiossa " + dir + " ja kirjaudu uudelleen. Poista tiedosto, niin oletus palaa käyttöön." );
+        System.out.println( "Edit the files in the folder " + dir + " and log in again. Remove a file to bring the default back." );
     }
 
     private static String stamp() {
         return java.time.LocalDateTime.now().format( java.time.format.DateTimeFormatter.ofPattern( "yyyy-MM-dd HH:mm:ss" ) );
     }
 
-    /** Kirjaa isännän päättymisen: koodi, ja yli 128 olevat ovat signaaleja (134 = abort, 139 = segmentointivirhe, 143 = SIGTERM). */
+    /** Logs the host's exit: the code, and those above 128 are signals (134 = abort, 139 = segmentation fault, 143 = SIGTERM). */
     private static void logExit(int code) {
-        String how = code == 0 ? "normaali sulkeutuminen" : code > 128 ? "kaatui signaaliin " + ( code - 128 ) + ( code == 134 ? " (abort)" : code == 139 ? " (segmentointivirhe)" : code == 143 ? " (SIGTERM)" : "" ) : "virhekoodi " + code;
-        System.err.println( stamp() + " Qonduit päättyi: " + how );
+        String how = code == 0 ? "normal exit" : code > 128 ? "crashed on signal " + ( code - 128 ) + ( code == 134 ? " (abort)" : code == 139 ? " (segmentation fault)" : code == 143 ? " (SIGTERM)" : "" ) : "exit code " + code;
+        System.err.println( stamp() + " Qonduit ended: " + how );
     }
 
-    /** Versio jarin mukana tulevasta VERSION-tiedostosta ("dev", jos ajetaan ilman sitä). */
+    /** The version from the VERSION file shipped with the jar ("dev" if run without it). */
     static String version() {
         try (var in = PKDesktop.class.getResourceAsStream( "/VERSION" )) {
             return in == null ? "dev" : new String( in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 ).trim();
@@ -145,7 +145,7 @@ public final class PKDesktop {
 
     private static void stop(Process host) {
         if (!host.isAlive()) return;
-        host.destroy();   // SIGTERM: isäntä ilmoittaa moduuleille ja siivoaa socketin
+        host.destroy();   // SIGTERM: the host notifies the modules and cleans up the socket
         try {
             if (!host.waitFor( 3, TimeUnit.SECONDS )) host.destroyForcibly();
         } catch (InterruptedException ex) {
@@ -154,20 +154,20 @@ public final class PKDesktop {
         }
     }
 
-    /** Etsii isäntäohjelman: QONDUIT_BIN, jarin/luokkien läheltä, työhakemistosta, PATHista. */
+    /** Finds the host program: QONDUIT_BIN, near the jar/classes, from the working directory, from PATH. */
     static Path findHost() {
         List<Path> candidates = new ArrayList<>();
         String env = System.getenv( "QONDUIT_BIN" );
         if (env != null && !env.isBlank()) candidates.add( Path.of( env ) );
         try {
             Path code = Path.of( PKDesktop.class.getProtectionDomain().getCodeSource().getLocation().toURI() );
-            Path base = Files.isDirectory( code ) ? code.getParent() : code.getParent();   // build/classes tai dist
-            if (base != null && base.getParent() != null) candidates.add( base.getParent().resolve( "../../host/build/qonduit-host" ) );   // examples/pkdesktop -> Qonduitin juuri
+            Path base = Files.isDirectory( code ) ? code.getParent() : code.getParent();   // build/classes or dist
+            if (base != null && base.getParent() != null) candidates.add( base.getParent().resolve( "../../host/build/qonduit-host" ) );   // examples/pkdesktop -> Qonduit's root
         } catch (URISyntaxException | RuntimeException ex) {
-            // koodin sijaintia ei saatu selville: jatketaan muilla paikoilla
+            // the code's location could not be found out: go on with the other places
         }
-        candidates.add( Path.of( "../../host/build/qonduit-host" ).toAbsolutePath() );   // työhakemisto examples/pkdesktop
-        candidates.add( Path.of( "host/build/qonduit-host" ).toAbsolutePath() );         // työhakemisto Qonduitin juuri
+        candidates.add( Path.of( "../../host/build/qonduit-host" ).toAbsolutePath() );   // working directory examples/pkdesktop
+        candidates.add( Path.of( "host/build/qonduit-host" ).toAbsolutePath() );         // working directory Qonduit's root
         String path = System.getenv( "PATH" );
         if (path != null) {
             for (String dir : path.split( File.pathSeparator )) {
@@ -180,7 +180,7 @@ public final class PKDesktop {
         return null;
     }
 
-    /** Etsii PKDesktopin spec/-kansion isännän resurssikansioksi: jarin/luokkien läheltä, sitten työhakemistosta. */
+    /** Finds PKDesktop's spec/ folder as the host's resource folder: near the jar/classes, then from the working directory. */
     static Path findSpec() {
         List<Path> candidates = new ArrayList<>();
         try {
@@ -188,7 +188,7 @@ public final class PKDesktop {
             Path base = code.getParent();   // build/classes -> build, dist/PKDesktop.jar -> dist
             if (base != null && base.getParent() != null) candidates.add( base.getParent().resolve( "spec" ) );
         } catch (URISyntaxException | RuntimeException ex) {
-            // koodin sijaintia ei saatu selville: jatketaan työhakemistolla
+            // the code's location could not be found out: go on with the working directory
         }
         candidates.add( Path.of( "spec" ).toAbsolutePath() );
         candidates.add( Path.of( "examples/pkdesktop/spec" ).toAbsolutePath() );

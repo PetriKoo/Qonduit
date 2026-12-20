@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Isännän omien näkymien QML (set_shell_qml) kokonaisuutena: kaikki toimitetut QML-tiedostot latautuvat ja toimivat ilman virheitä (shell_qml_error),
-kerrokset toimivat moduuleittain (uusin voittaa, edellinen palaa, varavaihtoehto lopussa), ajonaikaiset virheet menevät lähteen asettaneelle moduulille
-ja ikkunakehyksen QML:n vaihto päivittää myös auki olevat ikkunat. Ajaa isännän ilman näyttöä.
+"""The QML of the host's own views (set_shell_qml) as a whole: all shipped QML files load and work without errors (shell_qml_error),
+the layers work per module (the newest wins, the previous one comes back, the fallback at the end), runtime errors go to the module that set the source
+and changing the window frame's QML also updates the open windows. Runs the host without a display.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_shellqml.py
+Usage (from the project's root):  python3 host/tests/test_shellqml.py
 """
 import os
 import sys
@@ -40,7 +40,7 @@ def qget(c, win, obj, prop):
 
 
 def drain(c, seconds=0.8):
-    """Kerää kaikki saapuneet tapahtumat."""
+    """Collects all arrived events."""
     out = []
     end = time.time() + seconds
     while time.time() < end:
@@ -54,28 +54,28 @@ def main():
     with running_host() as (sock, cache, run):
         c = Client(sock)
         c.iconpane = False
-        c.hello("kokonaisuus")
-        c.send({"action": "set_shell_qml", "target": "nappi", "source": "Item {}"})
+        c.hello("whole")
+        c.send({"action": "set_shell_qml", "target": "knob", "source": "Item {}"})
         e = c.expect("error", 1)
-        check(e and e["code"] == "bad_qml" and "taskbar" in e["message"], "tuntematon kohde hylätään ja kohteet luetellaan", e)
+        check(e and e["code"] == "bad_qml" and "taskbar" in e["message"], "an unknown target is rejected and the targets are listed", e)
 
-        # --- kaikki toimitetut QML:t, käyttö ja virheetön ajo ---
-        c.send({"action": "define_type", "type": "tuote", "icon": "subprogram.png", "label": "Tuote", "creatable": True,
-                "menu": [{"type": "item", "id": "avaa", "label": "Avaa"}]})
-        c.send({"action": "define_type", "type": "kansio", "container": True, "icon": "group.png", "creatable": True})
+        # --- all shipped QMLs, use and error-free running ---
+        c.send({"action": "define_type", "type": "product", "icon": "subprogram.png", "label": "Product", "creatable": True,
+                "menu": [{"type": "item", "id": "show", "label": "Show"}]})
+        c.send({"action": "define_type", "type": "folder", "container": True, "icon": "group.png", "creatable": True})
         for t, f in TARGETS.items():
             data = {"locale": "fi", "timeFormat": "HH:mm", "dateFormat": "d.M."} if t == "taskbar" else None
             m = {"action": "set_shell_qml", "target": t, "source": src(f)}
             if data:
                 m["data"] = data
             c.send(m)
-        c.send({"action": "set_start_menu", "items": [{"type": "item", "id": "a", "label": "Alfa"}]})
+        c.send({"action": "set_start_menu", "items": [{"type": "item", "id": "a", "label": "Alpha"}]})
         for i in range(60):
-            c.send({"action": "item_add", "item_id": f"a{i}", "type": "tuote", "name": f"Olio {i}", "x": 20 + 100 * (i % 6), "y": 20 + 100 * (i // 6)})
-        c.send({"action": "item_add", "item_id": "k", "type": "kansio", "name": "Kansio", "x": 700, "y": 20})
-        c.send({"action": "create_window", "window_id": "w", "title": "Ikkuna", "width": 300, "height": 200, "layout": "vbox", "components": [{"type": "label", "id": "l", "text": "x"}]})
+            c.send({"action": "item_add", "item_id": f"a{i}", "type": "product", "name": f"Object {i}", "x": 20 + 100 * (i % 6), "y": 20 + 100 * (i // 6)})
+        c.send({"action": "item_add", "item_id": "k", "type": "folder", "name": "Folder", "x": 700, "y": 20})
+        c.send({"action": "create_window", "window_id": "w", "title": "Window", "width": 300, "height": 200, "layout": "vbox", "components": [{"type": "label", "id": "l", "text": "x"}]})
         time.sleep(0.8)
-        # käyttö: Käynnistä-valikko, kontekstivalikko, sammutus, nimeäminen, nimikysely, vieritys, valinta
+        # use: the Start menu, the context menu, shutdown, renaming, the name prompt, scrolling, selection
         c.send({"action": "debug_qml_invoke", "window_id": "@taskbar", "object": "start", "method": "click"})
         wait(lambda: qget(c, "@startmenu", "item:0", "enabled") is True)
         c.send({"action": "debug_qml_key", "window_id": "@startmenu", "object": "", "key": "escape"})
@@ -85,10 +85,10 @@ def main():
         c.send({"action": "debug_mouse", "container_id": "desktop", "type": "release", "x": 40, "y": 40, "item_id": "a0"})
         c.send({"action": "debug_popup", "close": True})
         c.expect("debug_popup", 2)
-        c.send({"action": "debug_rename_edit", "item_id": "a1", "text": "Uusi", "finish": "none"})
+        c.send({"action": "debug_rename_edit", "item_id": "a1", "text": "New", "finish": "none"})
         time.sleep(0.3)
         c.send({"action": "debug_qml_key", "window_id": "@rename", "object": "field", "key": "escape"})
-        c.send({"action": "debug_background_menu_click", "container_id": "desktop", "id": "new:tuote", "x": 5, "y": 5, "dialog": True})
+        c.send({"action": "debug_background_menu_click", "container_id": "desktop", "id": "new:product", "x": 5, "y": 5, "dialog": True})
         wait(lambda: qget(c, "@newname", "field", "text") is not None)
         c.send({"action": "debug_qml_key", "window_id": "@newname", "object": "field", "key": "escape"})
         c.send({"action": "debug_select", "item_ids": ["a2", "a3"]})
@@ -99,26 +99,26 @@ def main():
         c.send({"action": "debug_shutdown_dialog", "answer": "no"})
         c.send({"action": "debug_open", "item_id": "k"})
         time.sleep(0.5)
-        c.send({"action": "item_add", "item_id": "ks", "type": "tuote", "name": "Sisällä", "parent_id": "k"})
-        c.send({"action": "item_update", "item_id": "k", "status": "Tila"})   # säiliön tilarivi
-        c.send({"action": "debug_tooltip", "item_id": "a2"})                   # vihje
+        c.send({"action": "item_add", "item_id": "ks", "type": "product", "name": "Inside", "parent_id": "k"})
+        c.send({"action": "item_update", "item_id": "k", "status": "Status"})   # the container's status line
+        c.send({"action": "debug_tooltip", "item_id": "a2"})                   # tooltip
         time.sleep(0.3)
         c.send({"action": "debug_tooltip", "hide": True})
         c.send({"action": "debug_select", "item_ids": ["a2", "a3"]})
-        c.send({"action": "debug_mouse", "container_id": "desktop", "type": "press", "x": 40, "y": 40, "item_id": "a2"})   # raahauksen haamu
+        c.send({"action": "debug_mouse", "container_id": "desktop", "type": "press", "x": 40, "y": 40, "item_id": "a2"})   # the drag ghost
         c.send({"action": "debug_mouse", "container_id": "desktop", "type": "move", "x": 90, "y": 90, "item_id": "a2"})
         time.sleep(0.3)
         c.send({"action": "debug_mouse", "container_id": "desktop", "type": "release", "x": 90, "y": 90, "item_id": "a2"})
-        c.send({"action": "set_theme", "theme": {"wallpaper": {"from": "#223344FF", "to": "#112233FF"}}})   # taustakuva
-        c.send({"action": "message_box", "message_id": "mb", "title": "Otsikko", "text": "Teksti", "buttons": ["yes", "no"]})   # isännän viestiruutu
+        c.send({"action": "set_theme", "theme": {"wallpaper": {"from": "#223344FF", "to": "#112233FF"}}})   # wallpaper
+        c.send({"action": "message_box", "message_id": "mb", "title": "Title", "text": "Text", "buttons": ["yes", "no"]})   # the host's message box
         time.sleep(0.4)
         c.send({"action": "debug_answer_box", "button": "yes"})
         errors = [m for m in drain(c, 1.2) if m.get("event") == "shell_qml_error"]
-        check(not errors, "toimitetut QML:t toimivat ilman virheitä (shell_qml_error)", [(e["target"], e["message"]) for e in errors][:5])
+        check(not errors, "the shipped QMLs work without errors (shell_qml_error)", [(e["target"], e["message"]) for e in errors][:5])
 
-        # --- kerrokset: uusin voittaa, edellinen palaa, lopuksi varavaihtoehto ---
+        # --- layers: the newest wins, the previous one comes back, finally the fallback ---
         def probe_rename(client_for_items=c):
-            client_for_items.send({"action": "debug_rename_edit", "item_id": "a5", "text": "Kokeilu", "finish": "none"})
+            client_for_items.send({"action": "debug_rename_edit", "item_id": "a5", "text": "Trial", "finish": "none"})
             time.sleep(0.25)
             who = qget(client_for_items, "@rename", "", "who")
             client_for_items.send({"action": "debug_qml_key", "window_id": "@rename", "object": "", "key": "escape"}) if who is not None else None
@@ -132,43 +132,43 @@ def main():
         time.sleep(0.2)
         b.send({"action": "set_shell_qml", "target": "rename", "source": layer("B")})
         time.sleep(0.2)
-        check(probe_rename() == "B", "uusimman moduulin QML on voimassa")
+        check(probe_rename() == "B", "the newest module's QML is in effect")
         b.sock.close()
         time.sleep(0.5)
-        check(probe_rename() == "A", "kun uusin katoaa, edellisen moduulin QML palaa")
+        check(probe_rename() == "A", "when the newest goes away the previous module's QML comes back")
         a.sock.close()
         time.sleep(0.5)
-        c.send({"action": "set_shell_qml", "target": "rename", "source": src("rename.qml")})   # c:n oma kerros on alimpana
-        check(c.expect("error", 0.4) is None, "oma kerros hyväksytään")
-        # c:n kerros oli jo ennen A:ta ja B:tä; A ja B ovat nyt poissa. Poistetaan c:n kerros: varavaihtoehto
+        c.send({"action": "set_shell_qml", "target": "rename", "source": src("rename.qml")})   # c's own layer is the lowest
+        check(c.expect("error", 0.4) is None, "its own layer is accepted")
+        # c's layer existed already before A and B; A and B are gone now. c's layer is removed: the fallback
         c2 = Client(sock); c2.iconpane = False; c2.hello("C2")
         c.sock.close()
         time.sleep(0.5)
-        c2.send({"action": "define_type", "type": "tuote", "icon": "subprogram.png"})
-        c2.send({"action": "item_add", "item_id": "z", "type": "tuote", "name": "Z"})
+        c2.send({"action": "define_type", "type": "product", "icon": "subprogram.png"})
+        c2.send({"action": "item_add", "item_id": "z", "type": "product", "name": "Z"})
         time.sleep(0.2)
         c2.send({"action": "debug_rename_edit", "item_id": "z", "text": "x", "finish": "none"})
         time.sleep(0.2)
-        check(qget(c2, "@rename", "", "who") is None, "kaikkien kerrosten poistuttua muokkain on varavaihtoehto (QLineEdit)")
+        check(qget(c2, "@rename", "", "who") is None, "when all layers are gone the editor is the fallback (QLineEdit)")
         c2.send({"action": "debug_pane_key", "key": "escape"})
 
-        # --- ajonaikainen virhe menee lähteen asettaneelle moduulille ---
+        # --- a runtime error goes to the module that set the source ---
         bad = 'import QtQuick\nItem { property string who: "bad"; property int x2: nope.value }'
         c2.send({"action": "set_shell_qml", "target": "rename", "source": bad})
         time.sleep(0.2)
         c2.send({"action": "debug_rename_edit", "item_id": "z", "text": "x", "finish": "none"})
         e = c2.expect("shell_qml_error", 3)
-        check(e and e["target"] == "rename" and "nope" in e["message"], "QML:n ajonaikainen virhe tulee asettaneelle moduulille", e)
+        check(e and e["target"] == "rename" and "nope" in e["message"], "a runtime error in QML goes to the module that set it", e)
 
-        # --- ikkunakehyksen vaihto päivittää auki olevat ikkunat ---
+        # --- changing the window frame updates the open windows ---
         f1 = 'import QtQuick\nRectangle { property string tag: "v1"; readonly property var d: host.data }'
         f2 = 'import QtQuick\nRectangle { property string tag: "v2"; readonly property var d: host.data }'
         c2.send({"action": "set_shell_qml", "target": "windowframe", "source": f1})
-        c2.send({"action": "create_window", "window_id": "w2", "title": "Kehys", "width": 300, "height": 200, "layout": "vbox", "components": [{"type": "label", "id": "l", "text": "x"}]})
+        c2.send({"action": "create_window", "window_id": "w2", "title": "Framed", "width": 300, "height": 200, "layout": "vbox", "components": [{"type": "label", "id": "l", "text": "x"}]})
         time.sleep(0.4)
-        check(qget(c2, "@frame:Kehys", "", "tag") == "v1", "uusi ikkuna saa kehyksen")
+        check(qget(c2, "@frame:Framed", "", "tag") == "v1", "a new window gets the frame")
         c2.send({"action": "set_shell_qml", "target": "windowframe", "source": f2})
-        check(wait(lambda: qget(c2, "@frame:Kehys", "", "tag") == "v2"), "kehyksen QML:n vaihto päivittää myös auki olevan ikkunan")
+        check(wait(lambda: qget(c2, "@frame:Framed", "", "tag") == "v2"), "changing the frame's QML also updates the open window")
     return R.summary()
 
 

@@ -57,7 +57,7 @@ void QmlDialog::answer(const QString& button, const QString& value) {
 
 void QmlDialog::showEvent(QShowEvent* e) {
     QDialog::showEvent(e);
-    move(Shell::dialogCenter(parentWidget()) - rect().center());   // keskelle päänäytön työaluetta
+    move(Shell::dialogCenter(parentWidget()) - rect().center());   // in the middle of the primary display's work area
     view_->setFocus();
     QTimer::singleShot(0, this, [this] { view_->setFocus(); });
 }

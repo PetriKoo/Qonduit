@@ -27,13 +27,13 @@ import qonduit.client.Menu;
 import qonduit.client.Ui;
 
 /**
- * PKDesktop isännän päällä: speksimoottori (spec/types.xml, yhteenvedot, pudotuskysymykset, tallennus)
- * Java-moduulina, kun isäntä piirtää ikonit, ikkunat ja hoitaa raahauksen.
- * Kirjautuminen: isäntä piirtää kirjautumisruudun, moduuli tarkistaa tunnukset ({@link UserStore}) ja lataa käyttäjän
- * oman työpöydän; uloskirjautuminen tallentaa ja tyhjentää sen.
- * Käynnistys (isännän ollessa käynnissä):
- * {@code java -cp dist/PKDesktop.jar pkdesktop.app.PKDesktopModule [--users-dir kansio | --file tiedosto.xml]}
- * ({@code --file} ohittaa kirjautumisen ja käyttää yhtä työpöytätiedostoa.)
+ * PKDesktop on top of the host: the spec engine (spec/types.xml, summaries, drop prompts, saving)
+ * as a Java module, while the host draws the icons and windows and handles dragging.
+ * Login: the host draws the login screen, the module checks the credentials ({@link UserStore}) and loads the user's
+ * own desktop; logging out saves and empties it.
+ * Starting (while the host is running):
+ * {@code java -cp dist/PKDesktop.jar pkdesktop.app.PKDesktopModule [--users-dir folder | --file file.xml]}
+ * ({@code --file} skips the login and uses one desktop file.)
  *
  * @author petri
  */
@@ -41,27 +41,27 @@ public final class PKDesktopModule {
 
     private final HostClient host;
     private final DesktopApi desk;
-    private final UserStore users;       // null = yhden tiedoston tila ilman kirjautumista
-    private final Path legacyFile;       // ennen käyttäjiä käytetty yhteinen tiedosto (siirtymä)
-    private DesktopContainer root;       // null = ei kirjautunutta käyttäjää
+    private final UserStore users;       // null = single-file mode without login
+    private final Path legacyFile;       // the shared file used before users (migration)
+    private DesktopContainer root;       // null = no logged-in user
     private Path file;
 
-    // Isännän tunnisteet (oliolla ei ole omaa tunnistetta mallissa) ja vanhemmat
+    // The host's identifiers (an object has no identifier of its own in the model) and parents
     private final Map<DesktopItem, String> ids = new IdentityHashMap<>();
     private final Map<String, DesktopItem> byId = new HashMap<>();
     private final Map<DesktopItem, DesktopContainer> parents = new IdentityHashMap<>();
     private final Set<String> definedTypes = new HashSet<>();
     private final Set<String> sentIcons = new HashSet<>();
     private Dialogs dialogs;   // QML-valinta- ja kysymysikkunat (spec/qml/dialog.qml)
-    private final ItemIcons itemIcons;                                   // olioiden omat kuvakkeet (types.xml icon-field)
-    private final Map<DesktopItem, String> iconOf = new IdentityHashMap<>();   // isännälle lähetetty olion kuvake
-    private final Map<String, FormUi> forms = new HashMap<>();   // avoimet kenttälomakkeet (olion tunniste -> lomake)
+    private final ItemIcons itemIcons;                                   // the objects' own icons (types.xml icon-field)
+    private final Map<DesktopItem, String> iconOf = new IdentityHashMap<>();   // the object's icon sent to the host
+    private final Map<String, FormUi> forms = new HashMap<>();   // the open field forms (object identifier -> form)
     private ScreenSettings screenTexts;
-    private LoginUi loginUi;      // null = ei kirjautumista
-    private MenuSettings menus;      // spec/menus.xml, null jos puuttuu
-    private String sessionUser;      // null = ei kirjautunutta käyttäjää
+    private LoginUi loginUi;      // null = no login
+    private MenuSettings menus;      // spec/menus.xml, null if missing
+    private String sessionUser;      // null = no logged-in user
     private int counter = 1;
-    private final ShellSettings settings;   // zoom ja ilmoitusalueen asetukset (settings.properties)
+    private final ShellSettings settings;   // zoom and notification area settings (settings.properties)
 
     private PKDesktopModule(HostClient host, UserStore users, Path legacyFile, Path settingsFile) {
         this.host = host;
@@ -77,8 +77,8 @@ public final class PKDesktopModule {
     }
 
     /**
-     * Suorittaa moduulin: yhdistää isäntään, näyttää kirjautumisen ja käsittelee tapahtumat, kunnes isäntä sulkeutuu.
-     * Valinnat: {@code --users-dir kansio} (käyttäjätiedot), {@code --file tiedosto.xml} (ei kirjautumista).
+     * Runs the module: connects to the host, shows the login and handles the events until the host closes.
+     * Options: {@code --users-dir folder} (user data), {@code --file file.xml} (no login).
      */
     public static void run(String[] args) throws Exception {
         Path single = null;
@@ -102,16 +102,16 @@ public final class PKDesktopModule {
         }
     }
 
-    // --- käynnistys ---
+    // --- startup ---
 
     private void start(Path singleFile) {
-        screenTexts = ScreenSettings.load();   // kirjautumisen, lomakkeen ja ikkunoiden tekstit (spec/screens.xml)
+        screenTexts = ScreenSettings.load();   // the texts of the login, the form and the windows (spec/screens.xml)
         dialogs = new Dialogs( host, screenTexts );
-        UiSettings.apply( host );   // isännän teema ja tekstit spec/theme.xml- ja strings.xml-tiedostoista
-        WmSettings.apply( host );   // muiden ohjelmien ikkunoiden säännöt spec/windows.xml-tiedostosta
-        ShellUi.apply( host, screenTexts, settings );   // tehtäväpalkin, valikoiden, kehysten ja paneelin QML
-        if (settings.zoom() != 1) setZoom( settings.zoom(), false );   // tallennettu ikonikoko
-        WmPolicy.start( host );     // pikanäppäimet, työtilat ja asettelut spec/keys.xml-tiedostosta
+        UiSettings.apply( host );   // the host's theme and texts from the spec/theme.xml and strings.xml files
+        WmSettings.apply( host );   // the rules for other programs' windows from the spec/windows.xml file
+        ShellUi.apply( host, screenTexts, settings );   // the QML of the taskbar, the menus, the frames and the pane
+        if (settings.zoom() != 1) setZoom( settings.zoom(), false );   // the saved icon size
+        WmPolicy.start( host );     // shortcuts, workspaces and layouts from the spec/keys.xml file
         menus = MenuSettings.load();
         refreshMenus();
         host.ui().onMenuAction( this::handleMenuAction );
@@ -122,10 +122,10 @@ public final class PKDesktopModule {
         desk.onRenameRequest( this::handleRename );
         desk.onFilesDropped( this::handleFilesDropped );
         desk.onCreateRequest( this::handleCreate );
-        desk.onBackgroundMenu( this::handleBackground );   // järjestä ja zoomaa (työpöydän ja säiliöiden tyhjän kohdan valikko)
+        desk.onBackgroundMenu( this::handleBackground );   // arrange and zoom (the empty-spot menu of the desktop and containers)
         desk.onIconZoom( d -> zoom( d > 0 ? 1 : -1 ) );
 
-        if (singleFile != null) {   // ei kirjautumista: yksi työpöytätiedosto
+        if (singleFile != null) {   // no login: one desktop file
             openSession( singleFile, null );
             return;
         }
@@ -133,14 +133,14 @@ public final class PKDesktopModule {
         showLogin();
     }
 
-    // --- kirjautuminen ja sessio ---
+    // --- login and session ---
 
     private void showLogin() {
         loginUi.show( users.isEmpty(), users.getLastUser(), this::handleLogin );
     }
 
-    // Kirjautumisruutu on tämän moduulin oma täysruudun näkymä; tunnukset tarkistetaan täällä (SPEC.md 5.1).
-    // Palauttaa virheilmoituksen tai null, jos onnistui.
+    // The login screen is this module's own full-screen view; the credentials are checked here (SPEC.md 5.1).
+    // Returns an error message, or null if it succeeded.
     private String handleLogin(boolean create, String username, char[] password, char[] confirm) {
         try {
             String user;
@@ -151,38 +151,38 @@ public final class PKDesktopModule {
                 if (user == null) return screenTexts.text( "login.bad_credentials" );
                 users.setLastUser( user );
             }
-            loginUi.welcome( user, null );   // peittää kirjautumisruudun; työpöytä latautuu sen alla
+            loginUi.welcome( user, null );   // covers the login screen; the desktop loads below it
             openSession( users.desktopFile( user ), user );
             return null;
         } catch (IllegalArgumentException ex) {
-            return ex.getMessage();   // esim. virheellinen tunnus tai liian lyhyt salasana
+            return ex.getMessage();   // e.g. an invalid user name or too short a password
         }
     }
 
-    /** Lataa käyttäjän työpöydän ja lähettää sen isännälle. */
+    /** Loads the user's desktop and sends it to the host. */
     private void openSession(Path desktopFile, String user) {
-        root = new DesktopContainer( "Työpöytä", TypeLoader.ROOT );
+        root = new DesktopContainer( "Desktop", TypeLoader.ROOT );
         file = desktopFile;
         itemIcons.setBase( desktopFile.toAbsolutePath().getParent() );
         sessionUser = user;
         refreshMenus();
         if (!DesktopStorage.load( desktopFile, root )) {
-            // Ennen käyttäjiä tallennettu työpöytä siirtyy ainoalle käyttäjälle; muuten esimerkkityöpöytä
+            // A desktop saved before users moves to the only user; otherwise the example desktop
             boolean migrated = users != null && users.names().size() == 1 && DesktopStorage.load( legacyFile, root );
-            if (!migrated && !DesktopStorage.loadDemo( root )) System.err.println( "Esimerkkityöpöytää ei voitu ladata" );
+            if (!migrated && !DesktopStorage.loadDemo( root )) System.err.println( "The example desktop could not be loaded" );
         }
         for (DesktopItem item : new ArrayList<>( root.getChildren() )) register( item, root );
         refreshAll();
     }
 
-    /** Uloskirjautuminen: tallentaa, poistaa oliot ja ikkunat isännältä ja näyttää kirjautumisruudun. */
+    /** Logging out: saves, removes the objects and windows from the host and shows the login screen. */
     private void endSession() {
         if (root == null) return;
         save();
         for (FormUi f : new ArrayList<>( forms.values() )) f.close();
         dialogs.closeAll();
         forms.clear();
-        for (DesktopItem child : new ArrayList<>( root.getChildren() )) desk.remove( ids.get( child ) );   // alipuu mukana
+        for (DesktopItem child : new ArrayList<>( root.getChildren() )) desk.remove( ids.get( child ) );   // with the subtree
         ids.clear();
         byId.clear();
         parents.clear();
@@ -199,10 +199,10 @@ public final class PKDesktopModule {
         DesktopApi.TypeBuilder b = desk.type( t.getId() ).label( t.getId() ).creatable();
         if (!t.getIconFile().isEmpty()) b.icon( t.getIconFile() );
         if (t.getMenu() != null) b.menu( MenuSettings.typeMenu( t.getMenu() ) );
-        if (!t.getIconField().isEmpty()) b.acceptsFiles();   // kuvan voi pudottaa tiedostonhallinnasta ikonille (SPEC.md 4.6)
+        if (!t.getIconField().isEmpty()) b.acceptsFiles();   // an image can be dropped on the icon from a file manager (SPEC.md 4.6)
         if (t.isContainer()) {
             b.container();
-            List<Map<String, Object>> bg = new ArrayList<>( MenuSettings.typeMenu( t.getBackgroundMenu() ) );   // oma valikko + yhteiset järjestysvalinnat
+            List<Map<String, Object>> bg = new ArrayList<>( MenuSettings.typeMenu( t.getBackgroundMenu() ) );   // the own menu + the shared arrange choices
             if (!bg.isEmpty()) bg.add( Menu.separator() );
             bg.add( Menu.item( "arrange:name", screenTexts.text( "arrange.name" ) ) );
             bg.add( Menu.item( "arrange:type", screenTexts.text( "arrange.type" ) ) );
@@ -213,17 +213,17 @@ public final class PKDesktopModule {
         b.define();
     }
 
-    /** Lähettää tyypin kuvakkeen spec/icons-kansiosta isännälle (protokolla 7.10), jotta isännän ei tarvitse löytää sitä itse. */
+    /** Sends the type's icon from the spec/icons folder to the host (protocol 7.10), so the host does not need to find it itself. */
     private void sendIcon(String file) {
         if (file.isEmpty() || !sentIcons.add( file )) return;
         try (java.io.InputStream in = pkdesktop.SpecFiles.open( "icons/" + file )) {
             desk.defineIcon( file, in.readAllBytes() );
         } catch (IOException ex) {
-            System.err.println( "Kuvaketta ei voitu lukea (spec/icons/" + file + "): " + ex.getMessage() );   // isäntä yrittää omaa tiedostoaan
+            System.err.println( "The icon could not be read (spec/icons/" + file + "): " + ex.getMessage() );   // the host tries its own file
         }
     }
 
-    // --- järjestäminen ja ikonikoko ---
+    // --- arranging and the icon size ---
 
     private static final double[] ZOOM_LEVELS = {0.75, 1.0, 1.25, 1.5, 2.0};
     private int zoomIndex = 1;
@@ -242,9 +242,9 @@ public final class PKDesktopModule {
         }
     }
 
-    /** Järjestää säiliön oliot ({@code name}, {@code type}) tai vain poistaa kiinteät paikat ({@code auto}); tulos tallennetaan. */
+    /** Arranges the container's objects ({@code name}, {@code type}) or only removes the fixed positions ({@code auto}); the result is saved. */
     private void arrange(DesktopContainer c, String how) {
-        java.text.Collator collator = java.text.Collator.getInstance( java.util.Locale.forLanguageTag( "fi" ) );
+        java.text.Collator collator = java.text.Collator.getInstance( java.util.Locale.ENGLISH );
         java.util.Comparator<DesktopItem> byName = (x, y) -> collator.compare( x.getName(), y.getName() );
         switch (how) {
             case "name" -> c.sortChildren( byName );
@@ -260,7 +260,7 @@ public final class PKDesktopModule {
 
     private void zoom(int direction) { setZoom( zoomIndex + direction, true ); }
 
-    /** Ikonikoko on teemaa: moduuli skaalaa teeman ikonimitat ja lähettää ne isännälle. */
+    /** The icon size is theme: the module scales the theme's icon dimensions and sends them to the host. */
     private void setZoom(int index, boolean persist) {
         zoomIndex = Math.max( 0, Math.min( ZOOM_LEVELS.length - 1, index ) );
         if (persist) settings.setZoom( zoomIndex );
@@ -274,7 +274,7 @@ public final class PKDesktopModule {
 
     // --- valikot (spec/menus.xml) ---
 
-    /** Lähettää Käynnistä-valikon ja työpöydän valikon nykyisen istunnon mukaan. */
+    /** Sends the Start menu and the desktop menu according to the current session. */
     private void refreshMenus() {
         if (menus == null) return;
         host.ui().setStartMenu( menus.startMenu( sessionUser ) );
@@ -288,16 +288,16 @@ public final class PKDesktopModule {
             try {
                 menus.launchers().get( Integer.parseInt( id.substring( 7 ) ) ).start();
             } catch (IOException | RuntimeException ex) {
-                System.err.println( "Moduulin käynnistys epäonnistui: " + ex );
+                System.err.println( "Starting the module failed: " + ex );
             }
         }
     }
 
-    // --- mallin ja isännän synkronointi ---
+    // --- syncing the model and the host ---
 
-    /** Rekisteröi olion (ja sisällön) isännälle. */
+    /** Registers the object (and its contents) with the host. */
     private void register(DesktopItem item, DesktopContainer parent) {
-        defineType( item.getType() );   // tallennetun työpöydän tuntematon tyyppi määritellään lennosta
+        defineType( item.getType() );   // an unknown type of a saved desktop is defined on the fly
         String id = "i" + counter++;
         ids.put( item, id );
         byId.put( id, item );
@@ -322,7 +322,7 @@ public final class PKDesktopModule {
     private String idOf(DesktopContainer c) { return c == root ? DesktopApi.DESKTOP : ids.get( c ); }
 
     private DesktopContainer containerOf(String id) {
-        if (DesktopApi.DESKTOP.equals( id )) return root;   // null, jos ei kirjautunut
+        if (DesktopApi.DESKTOP.equals( id )) return root;   // null if not logged in
         return byId.get( id ) instanceof DesktopContainer c ? c : null;
     }
 
@@ -330,7 +330,7 @@ public final class PKDesktopModule {
         for (DesktopItem item : new ArrayList<>( byId.values() )) if (item instanceof DesktopContainer c) refreshStatus( c );
     }
 
-    /** Säiliön tilarivi types.xml:n yhteenvedosta. */
+    /** The container's status line from types.xml's summary. */
     private void refreshStatus(DesktopContainer c) {
         if (c == root || !ids.containsKey( c )) return;
         Function<DesktopContainer, String> summary = c.getType().getSummary();
@@ -342,11 +342,11 @@ public final class PKDesktopModule {
         try {
             DesktopStorage.save( root, file );
         } catch (Exception ex) {
-            System.err.println( "Tallennus epäonnistui: " + ex );
+            System.err.println( "Saving failed: " + ex );
         }
     }
 
-    /** Kuvakekentän muutos päivittää olion oman kuvakkeen (SPEC.md 4.6); tyhjä tai virheellinen kuva palauttaa tyypin kuvakkeen. */
+    /** A change of the icon field updates the object's own icon (SPEC.md 4.6); an empty or invalid image restores the type's icon. */
     private void refreshIcon(DesktopItem item) {
         String id = ids.get( item );
         if (id == null || item.getType().getIconField().isEmpty()) return;
@@ -356,14 +356,14 @@ public final class PKDesktopModule {
         desk.setIcon( id, icon );
     }
 
-    // --- pudotus (SPEC.md 2.3) ---
+    // --- dropping (SPEC.md 2.3) ---
 
     private boolean canDrop(DesktopItem item, DesktopContainer target) {
         if (!target.accepts( item )) return false;
-        return !(item instanceof DesktopContainer c && (c == target || c.containsDeep( target )));   // ei sykliä
+        return !(item instanceof DesktopContainer c && (c == target || c.containsDeep( target )));   // no cycle
     }
 
-    // Pudotus voi koskea useaa valittua olioa (drop.items()): koko pudotus hyväksytään tai hylätään kerralla
+    // A drop can concern several selected objects (drop.items()): the whole drop is accepted or rejected at once
     private void handleDrop(DesktopApi.Drop drop) {
         DesktopContainer target = root == null ? null : containerOf( drop.targetId() );
         List<DesktopItem> items = new ArrayList<>();
@@ -381,7 +381,7 @@ public final class PKDesktopModule {
         }
         boolean copy = drop.copy();
         List<DesktopContainer> oldParents = new ArrayList<>();
-        // Kopiot luodaan ennen kysymistä, jotta vastaukset menevät kopioille eikä alkuperäisille
+        // The copies are created before asking, so the answers go to the copies and not to the originals
         List<DesktopItem> toAdd = new ArrayList<>();
         for (DesktopItem item : items) {
             oldParents.add( parents.get( item ) );
@@ -389,11 +389,11 @@ public final class PKDesktopModule {
         }
         Runnable apply = () -> {
             if (containerOf( drop.targetId() ) != target) {
-                drop.reject();   // kohde ehti poistua kysymysten aikana
+                drop.reject();   // the target went away during the prompts
                 return;
             }
             for (DesktopItem item : items) {
-                if (!ids.containsKey( item )) {   // olio ehti poistua
+                if (!ids.containsKey( item )) {   // the object went away
                     drop.reject();
                     return;
                 }
@@ -402,12 +402,12 @@ public final class PKDesktopModule {
                 DesktopApi.DropItem di = drop.items().get( i );
                 applyDrop( new Point( di.x(), di.y() ), items.get( i ), toAdd.get( i ), oldParents.get( i ), target );
             }
-            drop.accept();   // tilanmuutokset lähetettiin ennen vastausta (protokolla 7.4)
+            drop.accept();   // the state changes were sent before the answer (protocol 7.4)
             refreshStatus( target );
             for (DesktopContainer p : new java.util.LinkedHashSet<>( oldParents )) if (p != target) refreshStatus( p );
             save();
         };
-        // Pudotuskysymykset kysytään jokaiselle oliolle vuorotellen; peruutus hylkää koko pudotuksen
+        // The drop prompts are asked for each object in turn; cancelling rejects the whole drop
         List<Integer> needAsk = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
             if ((target != oldParents.get( i ) || copy) && !target.getType().getDropAsks().isEmpty()) needAsk.add( i );
@@ -424,13 +424,13 @@ public final class PKDesktopModule {
                 ok -> { if (ok) askNext( target, toAdd, needAsk, at + 1, done ); else done.accept( false ); } );
     }
 
-    // Yhden olion tilanmuutos (siirto tai Ctrl-kopio); hyväksyntä ja päivitykset tehdään koko pudotuksen jälkeen
+    // One object's state change (a move or a Ctrl copy); the acceptance and the updates are done after the whole drop
     private void applyDrop(Point loc, DesktopItem item, DesktopItem toAdd, DesktopContainer oldParent, DesktopContainer target) {
-        if (toAdd != item) {   // Ctrl-kopio: uusi syväkopio, alkuperäinen pysyy
+        if (toAdd != item) {   // Ctrl copy: a new deep copy, the original stays
             toAdd.setLocation( loc );
             target.addChild( toAdd );
             register( toAdd, target );
-        } else if (oldParent == target) {   // vain paikka muuttuu
+        } else if (oldParent == target) {   // only the position changes
             item.setLocation( loc );
             desk.move( ids.get( item ), null, loc.x, loc.y );
         } else {
@@ -442,9 +442,9 @@ public final class PKDesktopModule {
         }
     }
 
-    // --- poisto ja luonti ---
+    // --- deletion and creation ---
 
-    // Usean valitun olion poisto: yksi varmistus koko joukolle
+    // Deleting several selected objects: one confirmation for the whole set
     private void handleDelete(List<String> idList) {
         List<DesktopItem> items = new ArrayList<>();
         for (String id : idList) {
@@ -459,7 +459,7 @@ public final class PKDesktopModule {
             Set<DesktopContainer> touched = new java.util.LinkedHashSet<>();
             for (DesktopItem item : items) {
                 DesktopContainer parent = parents.get( item );
-                if (parent == null || !ids.containsKey( item )) continue;   // jo poistunut (esim. poistetun säiliön sisältö)
+                if (parent == null || !ids.containsKey( item )) continue;   // already gone (e.g. the contents of a deleted container)
                 String itemId = ids.get( item );
                 parent.removeChild( item );
                 unregister( item );
@@ -471,7 +471,7 @@ public final class PKDesktopModule {
         } );
     }
 
-    // Olion nimen vaihto (SPEC.md 2.5.1): virheellinen nimi ohitetaan; hyväksytty tallennetaan ja kerrotaan isännälle
+    // Renaming an object (SPEC.md 2.5.1): an invalid name is skipped; an accepted one is saved and told to the host
     private void handleRename(String id, String requested) {
         DesktopItem item = byId.get( id );
         String name = Renaming.itemName( requested );
@@ -483,8 +483,8 @@ public final class PKDesktopModule {
         save();
     }
 
-    // Tiedosto(ja) pudotettiin tiedostonhallinnasta ikonille: ensimmäinen kelvollinen kuva kopioidaan työpöydän kansioon ja
-    // asetetaan olion kuvakekenttään (SPEC.md 4.6); kuvakkeen päivitys ja tallennus tapahtuvat kuten kentän muutoksessa
+    // File(s) were dropped on an icon from a file manager: the first valid image is copied to the desktop's folder and
+    // set in the object's icon field (SPEC.md 4.6); updating the icon and saving happen as in a field change
     private void handleFilesDropped(String id, List<String> files) {
         DesktopItem item = byId.get( id );
         String field = item == null ? "" : item.getType().getIconField();
@@ -496,13 +496,13 @@ public final class PKDesktopModule {
             if (problem != null) continue;
             String rel = itemIcons.importImage( p );
             if (rel == null) {
-                problem = "kuvaa ei voitu kopioida työpöydän kansioon";
+                problem = "the image could not be copied to the desktop's folder";
                 continue;
             }
             item.getProperties().put( field, rel );
             afterEdit( item );
             FormUi form = forms.get( id );
-            if (form != null) form.refresh();   // avoin lomake näyttää uuden arvon ja esikatselun
+            if (form != null) form.refresh();   // an open form shows the new value and the preview
             return;
         }
         dialogs.message( screenTexts.text( "dialog.image_title" ), screenTexts.text( "dialog.image_error", "file", Path.of( files.get( 0 ) ).getFileName().toString(), "reason", String.valueOf( problem ) ),
@@ -517,13 +517,13 @@ public final class PKDesktopModule {
         DesktopItem item = type.create( req.name() );
         item.setLocation( new Point( req.x(), req.y() ) );
         Runnable add = () -> {
-            if (containerOf( req.parentId() ) != parent) return;   // vanhempi ehti poistua
+            if (containerOf( req.parentId() ) != parent) return;   // the parent went away
             parent.addChild( item );
             register( item, parent );
             refreshStatus( parent );
             save();
         };
-        // Luonti ajaa pudotuskoukun kuten pudotus (peruminen = ei luoda)
+        // Creation runs the drop hook like a drop (cancelling = not created)
         if (!parent.getType().getDropAsks().isEmpty()) {
             DropRunner.run( dialogs, parent, item, parent.getType().getDropAsks(), ok -> { if (ok) add.run(); } );
         } else {
@@ -531,7 +531,7 @@ public final class PKDesktopModule {
         }
     }
 
-    // --- avaaminen ---
+    // --- opening ---
 
     private void handleOpen(String id) {
         DesktopItem item = byId.get( id );
@@ -545,7 +545,7 @@ public final class PKDesktopModule {
 
     private void openForm(DesktopItem item) {
         String id = ids.get( item );
-        if (forms.containsKey( id )) return;   // sama lomake ei aukea kahdesti
+        if (forms.containsKey( id )) return;   // the same form does not open twice
         FormUi form = new FormUi( host, screenTexts, itemIcons, id, item, this::afterEdit, () -> forms.remove( id ) );
         forms.put( id, form );
         form.open();

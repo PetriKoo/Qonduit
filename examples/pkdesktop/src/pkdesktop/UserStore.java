@@ -28,9 +28,9 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 /**
- * Paikalliset käyttäjätunnukset (SPEC.md luku 5.1). Salasanoja ei tallenneta: tallennetaan
- * suola ja PBKDF2-tiiviste. Jokaisella käyttäjällä on oma työpöytätiedostonsa.
- * Suojaa vain käyttäjien erottelun ohjelmassa, ei tiedostoja käyttöjärjestelmän tasolla.
+ * Local user accounts (SPEC.md chapter 5.1). Passwords are not stored: a salt and
+ * a PBKDF2 hash are stored. Each user has their own desktop file.
+ * Protects only the separation of users in the program, not the files at the operating system level.
  *
  * @author petri
  */
@@ -43,7 +43,7 @@ public final class UserStore {
     private record Account(String name, byte[] salt, int iterations, byte[] hash) { }
 
     private final Path base;
-    private final Map<String, Account> accounts = new LinkedHashMap<>();   // avain: pienillä kirjaimilla
+    private final Map<String, Account> accounts = new LinkedHashMap<>();   // key: in lower case
     private String last = "";
     private final SecureRandom random = new SecureRandom();
 
@@ -66,7 +66,7 @@ public final class UserStore {
 
     public boolean exists(String name) { return accounts.containsKey( key( name ) ); }
 
-    /** Viimeksi kirjautunut käyttäjä (esitäyttö), tai tyhjä. */
+    /** The last logged-in user (prefill), or empty. */
     public String getLastUser() { return last; }
 
     public void setLastUser(String name) {
@@ -74,25 +74,25 @@ public final class UserStore {
         save();
     }
 
-    /** Käyttäjän työpöytätiedosto. */
+    /** The user's desktop file. */
     public Path desktopFile(String name) {
         return base.resolve( "users" ).resolve( name ).resolve( "desktop.xml" );
     }
 
-    /** Onko tunnus sallittu (SPEC.md 5.1). */
+    /** Whether the user name is allowed (SPEC.md 5.1). */
     public static boolean isValidName(String name) {
         return NAME.matcher( name ).matches();
     }
 
-    /** Luo käyttäjän; virheellinen syöte antaa IllegalArgumentException-poikkeuksen suomenkielisellä viestillä. */
+    /** Creates a user; invalid input gives an IllegalArgumentException with a message for the user (shown in the login screen). */
     public String create(String name, char[] password) {
         name = name.trim();
         if (!isValidName( name )) {
-            throw new IllegalArgumentException( "Tunnuksessa saa olla kirjaimia, numeroita sekä merkit _ - ja . (1–32 merkkiä, ei alkaa pisteellä)." );
+            throw new IllegalArgumentException( "A user name may contain letters, digits and the characters _ - and . (1–32 characters, not starting with a point)." );
         }
-        if (exists( name )) throw new IllegalArgumentException( "Tunnus on jo käytössä." );
+        if (exists( name )) throw new IllegalArgumentException( "The user name is already taken." );
         if (password.length < MIN_PASSWORD_LENGTH) {
-            throw new IllegalArgumentException( "Salasanan pitää olla vähintään " + MIN_PASSWORD_LENGTH + " merkkiä." );
+            throw new IllegalArgumentException( "The password must be at least " + MIN_PASSWORD_LENGTH + " characters." );
         }
         byte[] salt = new byte[16];
         random.nextBytes( salt );
@@ -102,11 +102,11 @@ public final class UserStore {
         return name;
     }
 
-    /** Palauttaa käyttäjän tallennetun nimen, jos salasana täsmää, muuten null. */
+    /** Returns the user's stored name if the password matches, otherwise null. */
     public String verify(String name, char[] password) {
         Account a = accounts.get( key( name ) );
         if (a == null) {
-            // Tuntemattomalle tunnukselle lasketaan silti tiiviste, ettei vastausaika paljasta tunnuksen olemassaoloa
+            // A hash is computed for an unknown user name too, so the response time does not reveal whether the user exists
             hashPassword( password, new byte[16], ITERATIONS );
             return null;
         }
@@ -114,7 +114,7 @@ public final class UserStore {
         return MessageDigest.isEqual( got, a.hash() ) ? a.name() : null;
     }
 
-    /** PBKDF2-HMAC-SHA256, 256 bittiä (SPEC.md 5.1). */
+    /** PBKDF2-HMAC-SHA256, 256 bits (SPEC.md 5.1). */
     public static byte[] hashPassword(char[] password, byte[] salt, int iterations) {
         PBEKeySpec spec = new PBEKeySpec( password, salt, iterations, 256 );
         try {
@@ -144,7 +144,7 @@ public final class UserStore {
                 }
             }
         } catch (Exception ex) {
-            System.err.println( "Käyttäjätiedoston luku epäonnistui: " + ex );
+            System.err.println( "Reading the user file failed: " + ex );
         }
     }
 
@@ -171,12 +171,12 @@ public final class UserStore {
             try (OutputStream out = Files.newOutputStream( tmp )) {
                 t.transform( new DOMSource( doc ), new StreamResult( out ) );
             }
-            try {   // vain omistajan luku- ja kirjoitusoikeus, jos järjestelmä tukee
+            try {   // only the owner's read and write permission, if the system supports it
                 Files.setPosixFilePermissions( tmp, PosixFilePermissions.fromString( "rw-------" ) );
             } catch (UnsupportedOperationException ex) { }
             Files.move( tmp, file(), StandardCopyOption.REPLACE_EXISTING );
         } catch (Exception ex) {
-            System.err.println( "Käyttäjätiedoston tallennus epäonnistui: " + ex );
+            System.err.println( "Saving the user file failed: " + ex );
         }
     }
 }

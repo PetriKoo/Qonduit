@@ -8,7 +8,7 @@ do. Run the commands in this folder (`examples/pkdesktop`); Qonduit is two level
 A fast **object desktop** that looks like an operating system's desktop: objects (person, product, order…) are icons,
 containers (group, order…) open like folders into windows, and icons are dragged from one container to another –
 **moving is the default, Ctrl copies**. Types, fields, rules, summaries and drop questions are defined in
-[`spec/types.xml`](spec/types.xml), not in code. The user interface is in Finnish.
+[`spec/types.xml`](spec/types.xml), not in code. The user interface texts are in the same folder (`strings.xml`, `screens.xml`, `menus.xml`).
 
 ## Running
 
@@ -39,7 +39,7 @@ sudo apt install ./dist/pkdesktop_VERSION_amd64.deb   # installs Qt and Java too
 
 The `.deb` also installs the X session **PKDesktop**, which can be chosen on the login screen (a desktop environment
 of its own, with no other window manager). The portable `tar.gz` is unpacked anywhere and started with `bin/pkdesktop`.
-Details, alternatives and limits (in Finnish): [`packaging/PAKETOINTI.md`](packaging/PAKETOINTI.md). The version is in `VERSION`.
+Details, alternatives and limits: [`packaging/PACKAGING.md`](packaging/PACKAGING.md). The version is in `VERSION`.
 
 ## Structure
 
@@ -51,7 +51,7 @@ Details, alternatives and limits (in Finnish): [`packaging/PAKETOINTI.md`](packa
 | `src/pkdesktop/app/` | The PKDesktop module: the engine on top of the host (drops, questions, login) |
 | `src/pkdesktop/demo/` | An example that uses PKDesktop's engine (`ObjectDesktopDemo`) |
 | `tests/` | PKDesktop's tests on top of Qonduit and `tests/run_all.py` (Qonduit's tests too) |
-| [`packaging/`](packaging/PAKETOINTI.md) | `.deb` and `tar.gz` packaging, launcher, X session, man pages, package test |
+| [`packaging/`](packaging/PACKAGING.md) | `.deb` and `tar.gz` packaging, launcher, X session, man pages, package test |
 
 The host draws and moves things; **the Java module owns the data and the rules**. Adding a new type takes one line in
 `spec/types.xml`. The same idea can be repeated in any language: the definition and `spec/conformance.xml` are
@@ -85,4 +85,4 @@ python3 tests/test_module.py                # a single PKDesktop test
 
 The X11 and window manager tests need Xephyr (a persistent instance on :77), xdotool and wmctrl; the rest run without a
 display. The Java engine's tests (`test/pkdesktop`: ConformanceTest, UserStoreTest, SessionTest) are part of the same run.
-Working notes and the rules for testing safely (in Finnish): [`CLAUDE.md`](../../CLAUDE.md). Details: [`../../host/README.md`](../../host/README.md).
+Working notes and the rules for testing safely: [`CLAUDE.md`](../../CLAUDE.md). Details: [`../../host/README.md`](../../host/README.md).

@@ -1,18 +1,18 @@
 import QtQuick
 import QtQuick.Controls
 
-// Kontekstivalikko (Qonduit-isäntä, ObjectDesktop::popupMenu): ponnahdusikkuna hiiren kohdalla (olion valikko sekä työpöydän ja säiliön tyhjän kohdan valikko).
-// Moduuli lähettää tämän `set_shell_qml`-viestillä (target contextmenu, protokolla 13.6). host.data.items on valikon rivit (`kind`: item, separator, header,
-// submenu + children; label, enabled, ref; valinnaiset icon (data-URL), shortcut (esim. "Ctrl+Q"), check ("check" tai "radio") ja checked), colors (panel_bg, panel_text, accent, field_border) teemasta. Alivalikot avautuvat paikallaan (▸/▾).
-// Näppäimet: ↑ ↓ liikkuu, Enter valitsee, → avaa ja ← sulkee alivalikon, Esc sulkee valikon. Tapahtumat isännälle: choose {ref}, close.
+// Context menu (Qonduit host, ObjectDesktop::popupMenu): a popup at the mouse position (an object's menu and the desktop's and a container's empty-spot menu).
+// The module sends this with the `set_shell_qml` message (target contextmenu, protocol 13.6). host.data.items are the menu's rows (`kind`: item, separator, header,
+// submenu + children; label, enabled, ref; optional icon (data URL), shortcut (e.g. "Ctrl+Q"), check ("check" or "radio") and checked), colors (panel_bg, panel_text, accent, field_border) from the theme. Submenus open in place (▸/▾).
+// Keys: ↑ ↓ move, Enter chooses, → opens and ← closes a submenu, Esc closes the menu. Events to the host: choose {ref}, close.
 Rectangle {
     id: root
     readonly property var d: host.data
     readonly property var c: d.colors
-    property var flat: []                // näkyvät rivit: {kind, label, enabled, ref, depth, submenu, key}
+    property var flat: []                // the visible rows: {kind, label, enabled, ref, depth, submenu, key}
     property var expanded: ({})
     property int current: -1
-    // Kuvakkeille ja valintamerkeille varataan yhteinen sarake, jos jollain rivillä on sellainen
+    // A shared column is reserved for icons and check marks if some row has one
     readonly property bool hasLeading: flat.some(r => r.icon !== "" || r.check !== "")
     property int itemsNonce: -1
     width: 240
@@ -64,7 +64,7 @@ Rectangle {
         if (flat[i].submenu) toggle(i); else host.send("choose", { ref: flat[i].ref })
     }
 
-    // Näppäimet: sama käsittelijä QML:n omille Keys-tapahtumille ja isännän välittämille (host.keyPressed; ponnahdusikkuna ei saa Qt:ltä näppäinkohdistusta)
+    // Keys: the same handler for QML's own Keys events and those passed by the host (host.keyPressed; a popup gets no key focus from Qt)
     function handleKey(key) {
         if (key === Qt.Key_Escape) host.send("close")
         else if (key === Qt.Key_Down) move(1)
@@ -93,7 +93,7 @@ Rectangle {
                 width: list.width
                 height: modelData.kind === "separator" ? 9 : (modelData.kind === "header" ? 30 : 34)
 
-                Rectangle {   // erotin
+                Rectangle {   // separator
                     visible: modelData.kind === "separator"
                     anchors.verticalCenter: parent.verticalCenter
                     x: 6
@@ -101,7 +101,7 @@ Rectangle {
                     height: 1
                     color: c.field_border
                 }
-                Text {   // otsikko
+                Text {   // header
                     visible: modelData.kind === "header"
                     anchors.verticalCenter: parent.verticalCenter
                     x: 12
@@ -113,12 +113,12 @@ Rectangle {
                     font.bold: true
                     elide: Text.ElideRight
                 }
-                Rectangle {   // valittava rivi
+                Rectangle {   // a selectable row
                     visible: modelData.kind === "item" || modelData.kind === "submenu"
                     anchors.fill: parent
                     radius: 6
                     color: root.current === index && modelData.enabled ? c.accent : "transparent"
-                    Image {   // kuvake
+                    Image {   // icon
                         visible: modelData.icon !== "" && modelData.check === ""
                         source: modelData.icon
                         x: 10 + modelData.depth * 18
@@ -129,7 +129,7 @@ Rectangle {
                         smooth: true
                         opacity: modelData.enabled ? 1 : 0.5
                     }
-                    Text {   // valintamerkki (✓) tai valintapainike (●); tyhjä, kun ei valittu
+                    Text {   // check mark (✓) or radio button (●); empty when not checked
                         objectName: "check"
                         visible: modelData.check !== ""
                         x: 10 + modelData.depth * 18
@@ -140,7 +140,7 @@ Rectangle {
                         color: root.current === index && modelData.enabled ? "white" : c.panel_text
                         font.pixelSize: 13
                     }
-                    Text {   // pikanäppäin
+                    Text {   // shortcut
                         visible: modelData.shortcut !== "" && !modelData.submenu
                         anchors.right: parent.right
                         anchors.rightMargin: 12
@@ -177,7 +177,7 @@ Rectangle {
                         enabled: modelData.enabled
                         onEntered: root.current = index
                         onClicked: root.activate(index)
-                        function click() { clicked(null) }   // testit kutsuvat click()-metodia kuten painikkeen
+                        function click() { clicked(null) }   // the tests call click() like on a button
                         Accessible.name: modelData.label
                     }
                 }

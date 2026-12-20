@@ -6,8 +6,8 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 /**
- * Ajaa spec/conformance.xml:n kielestä riippumattomat testitapaukset Java-toteutusta vasten.
- * Aja projektin juuresta: java -cp build/classes pkdesktop.ConformanceTest
+ * Runs spec/conformance.xml's language-independent test cases against the Java implementation.
+ * Run from the project's root: java -cp build/classes pkdesktop.ConformanceTest
  *
  * @author petri
  */
@@ -53,7 +53,7 @@ public class ConformanceTest {
             check( got.equals( text( e ) ), "summary " + c.getType().getId(), text( e ), got );
         }
         for (Element e : TypeLoader.children( root, "report-case" )) {
-            DesktopContainer c = new DesktopContainer( "Työpöytä", TypeLoader.ROOT );
+            DesktopContainer c = new DesktopContainer( "Desktop", TypeLoader.ROOT );
             DesktopStorage.read( e, c );
             String got = Actions.reportText( c );
             check( got.equals( text( e ) ), "report", text( e ), got );
@@ -79,7 +79,7 @@ public class ConformanceTest {
                 String order = String.join( ",", item.getProperties().keySet() );
                 ok = order.equals( e.getAttribute( "order" ) ) && item.getProperties().get( e.getAttribute( "to" ).trim() ) != null
                         && item.getProperties().get( e.getAttribute( "to" ).trim() ).equals( "v:" + e.getAttribute( "from" ) );
-                check( ok, "field-rename järjestys ja arvo " + e.getAttribute( "from" ) + " → " + e.getAttribute( "to" ), e.getAttribute( "order" ), order );
+                check( ok, "field-rename order and value " + e.getAttribute( "from" ) + " → " + e.getAttribute( "to" ), e.getAttribute( "order" ), order );
                 continue;
             }
             check( ok, "field-rename " + e.getAttribute( "from" ) + " → " + e.getAttribute( "to" ), expect, got.name() );
@@ -87,7 +87,7 @@ public class ConformanceTest {
 
         for (Element e : TypeLoader.children( root, "item-icon" )) {
             DesktopItem item = ItemType.byId( e.getAttribute( "type" ) ).create( "test" );
-            item.getProperties().put( "Kuva", e.getAttribute( "value" ) );   // tyypeillä ilman kuvakekenttää tämä ei vaikuta mihinkään
+            item.getProperties().put( "Image", e.getAttribute( "value" ) );   // does not affect anything for types without an icon field
             String got = item.getIconName();
             check( got.equals( e.getAttribute( "expect" ) ), "item-icon " + e.getAttribute( "type" ) + " '" + e.getAttribute( "value" ) + "'", e.getAttribute( "expect" ), got );
         }
@@ -101,8 +101,28 @@ public class ConformanceTest {
             check( got == Boolean.parseBoolean( e.getAttribute( "expect" ) ), "field-valid " + e.getAttribute( "field" ) + " '" + e.getAttribute( "value" ) + "'",
                     e.getAttribute( "expect" ), String.valueOf( got ) );
         }
+        for (Element e : TypeLoader.children( root, "legacy-type" )) {
+            ItemType t = ItemType.bySavedId( e.getAttribute( "input" ) );
+            String got = t == null ? "" : t.getId();
+            check( got.equals( e.getAttribute( "expect" ) ), "legacy-type '" + e.getAttribute( "input" ) + "'", e.getAttribute( "expect" ), got );
+        }
+        for (Element e : TypeLoader.children( root, "legacy-field" )) {
+            String got = ItemType.byId( e.getAttribute( "type" ) ).currentFieldName( e.getAttribute( "input" ) );
+            check( got.equals( e.getAttribute( "expect" ) ), "legacy-field " + e.getAttribute( "type" ) + " '" + e.getAttribute( "input" ) + "'", e.getAttribute( "expect" ), got );
+        }
 
-        System.out.println( passed + " läpi, " + failed + " epäonnistui" );
+        // A desktop saved with the earlier (Finnish) names loads with the current ones (SPEC.md 4.7)
+        String saved = "<desktop><item name='T' type='tilaus'><prop key='Asiakas' value='A'/>"
+                + "<item name='K' type='tuote'><prop key='Hinta' value='4,50'/><prop key='Määrä' value='2'/><prop key='Väri' value='x'/></item></item></desktop>";
+        DesktopContainer loaded = new DesktopContainer( "Desktop", TypeLoader.ROOT );
+        DesktopStorage.read( SpecFiles.parseXml( new java.io.ByteArrayInputStream( saved.getBytes( java.nio.charset.StandardCharsets.UTF_8 ) ) ).getDocumentElement(), loaded );
+        DesktopContainer order = (DesktopContainer) loaded.getChildren().get( 0 );
+        DesktopItem product = order.getChildren().get( 0 );
+        String got = order.getType().getId() + " " + order.getProperties() + " " + product.getType().getId() + " " + product.getProperties() + " " + order.getType().getSummary().apply( order );
+        String expect = "order {Customer=A} product {Price=4,50, Quantity=2, Väri=x} Products: 2   Total: 9.00 €";   // a free field is the user's data and keeps its name
+        check( got.equals( expect ), "loading a desktop saved with the earlier names", expect, got );
+
+        System.out.println( passed + " passed, " + failed + " failed" );
         if (failed > 0) System.exit( 1 );
     }
 
@@ -115,7 +135,7 @@ public class ConformanceTest {
             passed++;
         } else {
             failed++;
-            System.out.println( "VIRHE " + name + "\n  odotettu: [" + expected + "]\n  saatu:    [" + got + "]" );
+            System.out.println( "FAIL " + name + "\n  expected: [" + expected + "]\n  got:      [" + got + "]" );
         }
     }
 }

@@ -4,10 +4,10 @@
 
 ObjectDesktop::ObjectDesktop(Shell* shell, const QString& specDir, const QString& cacheDir, QObject* parent)
     : QObject(parent), shell_(shell), specDir_(specDir), cacheDir_(cacheDir) {
-    // Ikonien välimuisti tyhjennetään ennen paneelien päivitystä (liitetään ensin)
+    // The icon cache is cleared before the panes are updated (connected first)
     connect(&Theme::instance(), &Theme::changed, this, [this] { iconCache_.clear(); });
     rootPane_ = new ItemPane(this, Scene::rootKey(), /*onDark=*/true, nullptr);
-    connect(&ShellQml::instance(), &ShellQml::changed, this, [this](const QString& target) {   // moduulin QML vaihtui tai katosi
+    connect(&ShellQml::instance(), &ShellQml::changed, this, [this](const QString& target) {   // the module's QML changed or disappeared
         if (target != "iconpane") return;
         for (ItemPane* p : allPanes()) { p->applyQml(); p->scheduleQml(); }
     });
@@ -18,7 +18,7 @@ void ObjectDesktop::notify(const QString& text) { shell_->notify(text); }
 bool ObjectDesktop::defineType(ClientConnection* client, const QJsonObject& m, QString* code, QString* error) {
     TypeDef def;
     def.id = m.value("type").toString();
-    if (!validId(def.id)) { *code = "bad_type"; *error = "type puuttuu"; return false; }
+    if (!validId(def.id)) { *code = "bad_type"; *error = "type is missing"; return false; }
     def.label = m.value("label").toString(def.id);
     def.icon = m.value("icon").toString();
     def.container = m.value("container").toBool();
@@ -34,7 +34,7 @@ bool ObjectDesktop::defineType(ClientConnection* client, const QJsonObject& m, Q
         def.backgroundMenu = Menus::parse(m.value("background_menu"), error);
         if (!error->isEmpty()) { *code = "bad_menu"; *error = "background_menu: " + *error; return false; }
         for (const MenuEntry& e : std::as_const(def.backgroundMenu)) {
-            if (e.kind == MenuEntry::Kind::Submenu) { *code = "bad_menu"; *error = "background_menu: alivalikkoja ei tueta"; return false; }
+            if (e.kind == MenuEntry::Kind::Submenu) { *code = "bad_menu"; *error = "background_menu: submenus are not supported"; return false; }
         }
     }
     scene_.defineType(client, def);
@@ -47,7 +47,7 @@ bool ObjectDesktop::addItem(ClientConnection* client, const QJsonObject& m, QStr
     if (m.contains("x") && m.contains("y")) pos = QPoint(m.value("x").toInt(), m.value("y").toInt());
     if (m.contains("icon") && (!m.value("icon").isString() || !validIconRef(m.value("icon").toString()))) {
         *code = "bad_item";
-        *error = "icon: kuvakkeen nimi (kirjaimet, numerot, piste, alaviiva, viiva; enintään 64 merkkiä, ei polkua), theme:<nimi> tai path:/polku";
+        *error = "icon: an icon name (letters, digits, dot, underscore, hyphen; at most 64 characters, no path), theme:<name> or path:/path";
         return false;
     }
     if (!scene_.addItem(client, m.value("item_id").toString(), m.value("parent_id").toString(), m.value("type").toString(),
@@ -70,7 +70,7 @@ bool ObjectDesktop::moveItem(ClientConnection* client, const QJsonObject& m, QSt
 
 bool ObjectDesktop::arrangeItems(ClientConnection* client, const QJsonObject& m, QString* code, QString* error) {
     QStringList ids;
-    if (!m.value("ids").isArray()) { *code = "bad_request"; *error = "ids: pitää olla lista olioiden tunnuksia"; return false; }
+    if (!m.value("ids").isArray()) { *code = "bad_request"; *error = "ids: must be a list of object ids"; return false; }
     for (const QJsonValue& v : m.value("ids").toArray()) ids << v.toString();
     return scene_.arrange(client, m.value("parent_id").toString(Scene::rootKey()), ids, m.value("auto").toBool(), code, error);
 }
@@ -82,14 +82,14 @@ void ObjectDesktop::requestZoom(int direction) {
 bool ObjectDesktop::updateItem(ClientConnection* client, const QJsonObject& m, QString* code, QString* error) {
     if (m.contains("icon") && (!m.value("icon").isString() || !validIconRef(m.value("icon").toString()))) {
         *code = "bad_item";
-        *error = "icon: kuvakkeen nimi (kirjaimet, numerot, piste, alaviiva, viiva; enintään 64 merkkiä, ei polkua), theme:<nimi> tai path:/polku";
+        *error = "icon: an icon name (letters, digits, dot, underscore, hyphen; at most 64 characters, no path), theme:<name> or path:/path";
         return false;
     }
     return scene_.updateItem(client, m.value("item_id").toString(), m, code, error);
 }
 
 void ObjectDesktop::clientGone(ClientConnection* client) {
-    // Moduulin vireillä olevat pudotukset mitätöidään
+    // The module's pending drops are invalidated
     for (auto it = pending_.begin(); it != pending_.end();) {
         const SceneItem* i = scene_.find(it->itemKey);
         if (!i || i->owner == client) {
@@ -101,7 +101,7 @@ void ObjectDesktop::clientGone(ClientConnection* client) {
     }
     removeMonitorDesktops(client);
     scene_.removeAllOf(client);
-    customIcons_.remove(client);   // moduulin kuvakkeet poistuvat sen mukana
+    customIcons_.remove(client);   // the module's icons go away with it
     iconCache_.clear();
     desktopMenus_.removeIf([client](const auto& p) { return p.first == client; });
     if (desktopFilesOwner_ == client) desktopFilesOwner_ = nullptr;
@@ -122,8 +122,8 @@ void ObjectDesktop::openItem(const QString& key) {
     if (!item) return;
     const TypeDef* t = scene_.typeOfItem(*item);
     if (t && t->container) {
-        item->owner->send({{"event", "container_open"}, {"item_id", item->id}});   // moduuli voi täyttää säiliön vasta nyt (esim. kansion sisältö)
-        if (FrameWindow* existing = windows_.value(key)) {   // sama säiliö ei aukea kahdesti
+        item->owner->send({{"event", "container_open"}, {"item_id", item->id}});   // only now can the module fill the container (e.g. a folder's contents)
+        if (FrameWindow* existing = windows_.value(key)) {   // the same container does not open twice
             existing->showNormal();
             existing->show();
             shell_->frames()->activate(existing);
@@ -150,13 +150,13 @@ void ObjectDesktop::requestDrop(const QList<DropItem>& items, const QString& tar
     if (items.isEmpty()) return;
     for (const DropItem& di : items) {
         if (!scene_.find(di.key)) return;
-        if (!scene_.accepts(targetKey, di.key)) {   // yksikin kelpaamaton hylkää koko pudotuksen
+        if (!scene_.accepts(targetKey, di.key)) {   // even one unacceptable object rejects the whole drop
             const SceneItem* target = scene_.find(targetKey);
             notify(target ? uiFormat("notice.drop_rejected", {{"name", target->name}}) : uiText("notice.drop_invalid"));
             return;
         }
     }
-    // Omistajittain ryhmitelty tapahtuma; ensisijaisen olion omistaja ensin
+    // An event grouped by owner; the primary object's owner first
     QList<ClientConnection*> owners;
     for (const DropItem& di : items) {
         ClientConnection* o = scene_.find(di.key)->owner;
@@ -189,15 +189,15 @@ void ObjectDesktop::dropResult(ClientConnection* client, const QJsonObject& m) {
     auto it = pending_.find(dropId);
     if (it == pending_.end()) return;
     const SceneItem* i = scene_.find(it->itemKey);
-    if (i && i->owner != client) return;   // vain omistaja vastaa
+    if (i && i->owner != client) return;   // only the owner answers
     delete it->timer;
     pending_.erase(it);
-    // Hyväksytty pudotus näkyy jo tilanmuutoksina; hylätty jättää kaiken ennalleen
+    // An accepted drop shows already as state changes; a rejected one leaves everything as it was
 }
 
 void ObjectDesktop::requestDelete(const QString& key) { requestDelete(QStringList{key}); }
 
-// Usean olion poisto: omistajittain yksi pyyntö (`items`), jotta moduuli kysyy varmistuksen kerran
+// Removing several objects: one request (`items`) per owner, so the module asks for confirmation once
 void ObjectDesktop::requestDelete(const QStringList& keys) {
     QList<ClientConnection*> owners;
     for (const QString& k : keys) if (const SceneItem* i = scene_.find(k)) if (!owners.contains(i->owner)) owners << i->owner;
@@ -320,10 +320,10 @@ QList<ItemPane*> ObjectDesktop::allPanes() const {
 }
 
 bool ObjectDesktop::setMonitorDesktop(ClientConnection* client, const QString& monitor, const QString& containerId, QString* code, QString* error) {
-    if (!validId(monitor)) { *code = "bad_request"; *error = "monitor: näytön nimi puuttuu"; return false; }
+    if (!validId(monitor)) { *code = "bad_request"; *error = "monitor: the display's name is missing"; return false; }
     const auto it = monitorDesktops_.constFind(monitor);
-    if (it != monitorDesktops_.constEnd() && it->owner != client) { *code = "not_allowed"; *error = "näytön työpöytä on toisen moduulin"; return false; }
-    if (it != monitorDesktops_.constEnd()) {   // vanha pois
+    if (it != monitorDesktops_.constEnd() && it->owner != client) { *code = "not_allowed"; *error = "the display's desktop belongs to another module"; return false; }
+    if (it != monitorDesktops_.constEnd()) {   // remove the old one
         shell_->desktop()->setMonitorPane(monitor, nullptr);
         delete it->pane.data();
         monitorDesktops_.remove(monitor);
@@ -331,7 +331,7 @@ bool ObjectDesktop::setMonitorDesktop(ClientConnection* client, const QString& m
     if (containerId.isEmpty()) return true;
     const SceneItem* item = scene_.findById(client, containerId);
     const TypeDef* t = item ? scene_.typeOfItem(*item) : nullptr;
-    if (!item || !t || !t->container) { *code = "not_found"; *error = "säiliötä ei löydy: " + containerId; return false; }
+    if (!item || !t || !t->container) { *code = "not_found"; *error = "container not found: " + containerId; return false; }
     MonitorDesktop md;
     md.owner = client;
     md.containerKey = item->key;
@@ -339,7 +339,7 @@ bool ObjectDesktop::setMonitorDesktop(ClientConnection* client, const QString& m
     monitorDesktops_.insert(monitor, md);
     shell_->desktop()->setMonitorPane(monitor, md.pane);
     const QString key = item->key;
-    connect(&scene_, &Scene::itemRemoved, md.pane, [this, monitor, key](const QString& removed) {   // säiliö poistui: näytön työpöytä tyhjenee
+    connect(&scene_, &Scene::itemRemoved, md.pane, [this, monitor, key](const QString& removed) {   // the container went away: the display's desktop becomes empty
         if (removed != key) return;
         shell_->desktop()->setMonitorPane(monitor, nullptr);
         if (auto m = monitorDesktops_.take(monitor); m.pane) m.pane->deleteLater();
@@ -369,9 +369,9 @@ QJsonObject ObjectDesktop::debugScene() const {
     }
     QJsonArray open;
     for (const QString& k : openContainers()) if (const SceneItem* i = scene_.find(k)) open.append(i->id);
-    QJsonArray editors;   // ikonit, joiden nimeä muokataan parhaillaan
+    QJsonArray editors;   // the icons whose name is being edited right now
     for (ItemPane* p : allPanes()) if (const SceneItem* i = scene_.find(p->renamingKey())) editors.append(i->id);
-    QJsonObject order;   // säiliöiden lasten järjestys (asettelun järjestys): säiliön id -> olioiden tunnukset
+    QJsonObject order;   // the order of the containers' children (layout order): the container's id -> the objects' ids
     auto addOrder = [&](const QString& parentKey, const QString& name) {
         QJsonArray ids;
         for (const QString& k : scene_.children(parentKey)) if (const SceneItem* i = scene_.find(k)) ids.append(i->id);

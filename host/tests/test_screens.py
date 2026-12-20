@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Täysruudun näkymät (protokolla luku 8): create_screen, komponentit (clock, image, tyyli), sulkeutuminen (pito,
-klikkaus, näppäin, moduuli), virheet, siivous yhteyden katketessa ja request_shutdown.
+"""Full-screen views (protocol chapter 8): create_screen, components (clock, image, style), closing (hold,
+click, key, module), errors, cleanup when the connection is lost and request_shutdown.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_screens.py
+Usage (from the project's root):  python3 host/tests/test_screens.py
 """
 import os
 import sys
@@ -27,7 +27,7 @@ def widgets(c, sid):
 
 
 def error_of(c, msg):
-    """Lähettää komennon ja palauttaa mahdollisen virheen (tai None)."""
+    """Sends a command and returns a possible error (or None)."""
     c.send(msg)
     c.send({"action": "debug_state"})
     while True:
@@ -51,7 +51,7 @@ def wait_gone(c, sid, timeout=3):
 
 
 def dismiss(c, sid, kind):
-    """Simuloi klikkauksen tai näppäimen; palauttaa (closed, window_closed-tapahtuma tai None)."""
+    """Simulates a click or a key; returns (closed, the window_closed event or None)."""
     c.send({"action": "debug_screen_dismiss", "window_id": sid, "kind": kind})
     closed, ev = None, None
     end = time.time() + 2
@@ -74,9 +74,9 @@ def dismiss(c, sid, kind):
 
 def screen(sid, **extra):
     m = {"action": "create_screen", "screen_id": sid, "layout": "vbox", "components": [
-        {"type": "label", "id": "t", "text": "Hei", "style": "title", "text_align": "center"},
+        {"type": "label", "id": "t", "text": "Hello", "style": "title", "text_align": "center"},
         {"type": "spacer", "size": 12},
-        {"type": "button", "id": "b", "text": "Paina", "style": "primary", "autofocus": True}]}
+        {"type": "button", "id": "b", "text": "Press", "style": "primary", "autofocus": True}]}
     m.update(extra)
     return m
 
@@ -86,99 +86,99 @@ def main():
         a = Client(sock)
         a.hello("a")
 
-        # --- luonti ---
-        check(error_of(a, screen("s1")) is None, "näkymän luonti onnistuu")
-        check(screens(a) == ["s1"], "näkymä näkyy debug_statessa", screens(a))
-        check(widgets(a, "s1")["t"] == "Hei", "komponentit rakentuvat kuten ikkunassa")
+        # --- creation ---
+        check(error_of(a, screen("s1")) is None, "creating a view succeeds")
+        check(screens(a) == ["s1"], "the view shows in debug_state", screens(a))
+        check(widgets(a, "s1")["t"] == "Hello", "the components are built as in a window")
         e = error_of(a, screen("s1"))
-        check(e and e["code"] == "duplicate_window", "sama tunnus kahdesti hylätään", e)
-        a.send({"action": "set_property", "window_id": "s1", "target_id": "t", "property": "text", "value": "Moi"})
-        check(widgets(a, "s1")["t"] == "Moi", "set_property toimii näkymässä")
+        check(e and e["code"] == "duplicate_window", "the same identifier twice is rejected", e)
+        a.send({"action": "set_property", "window_id": "s1", "target_id": "t", "property": "text", "value": "Hi"})
+        check(widgets(a, "s1")["t"] == "Hi", "set_property works in a view")
         a.send({"action": "close_window", "window_id": "s1"})
-        check(wait_gone(a, "s1"), "close_window sulkee näkymän")
-        check(a.expect("window_closed", 0.5) is None, "moduulin oma sulkeminen ei anna window_closed-tapahtumaa")
+        check(wait_gone(a, "s1"), "close_window closes the view")
+        check(a.expect("window_closed", 0.5) is None, "the module's own closing gives no window_closed event")
 
-        # --- virheet ---
+        # --- errors ---
         for name, msg in [
-            ("tunnus puuttuu", {"action": "create_screen", "layout": "vbox", "components": []}),
-            ("tuntematon dismiss", screen("e1", dismiss="ehkä")),
-            ("virheellinen tausta", screen("e2", background="ei-väri")),
-            ("negatiivinen pito", screen("e3", hold=-1)),
-            ("pito liian suuri", screen("e4", hold=99999999)),
-            ("reunukset väärin", screen("e5", margins=[1, 2, 3])),
-            ("häivytys ei luku", screen("e6", fade_in="nopea")),
-            ("tuntematon kuva", {"action": "create_screen", "screen_id": "e7", "layout": "vbox",
-                                 "components": [{"type": "image", "file": "ei-ole.png"}]}),
-            ("tuntematon komponentti", {"action": "create_screen", "screen_id": "e8", "layout": "vbox",
-                                        "components": [{"type": "hologrammi"}]}),
+            ("identifier missing", {"action": "create_screen", "layout": "vbox", "components": []}),
+            ("unknown dismiss", screen("e1", dismiss="maybe")),
+            ("invalid background", screen("e2", background="not-a-color")),
+            ("negative hold", screen("e3", hold=-1)),
+            ("hold too large", screen("e4", hold=99999999)),
+            ("wrong margins", screen("e5", margins=[1, 2, 3])),
+            ("fade not a number", screen("e6", fade_in="fast")),
+            ("unknown image", {"action": "create_screen", "screen_id": "e7", "layout": "vbox",
+                                 "components": [{"type": "image", "file": "missing.png"}]}),
+            ("unknown component", {"action": "create_screen", "screen_id": "e8", "layout": "vbox",
+                                        "components": [{"type": "hologram"}]}),
         ]:
             e = error_of(a, msg)
-            check(e is not None and e["code"] in ("bad_window", "bad_component"), f"virhe: {name}", e)
-        check(screens(a) == [], "virheelliset näkymät eivät jää näkyviin", screens(a))
+            check(e is not None and e["code"] in ("bad_window", "bad_component"), f"error: {name}", e)
+        check(screens(a) == [], "invalid views do not stay visible", screens(a))
 
-        # --- kello ja kuva ---
+        # --- clock and image ---
         m = {"action": "create_screen", "screen_id": "k", "background": "#102030", "layout": "vbox", "margins": [10, 20, 10, 20],
              "components": [{"type": "clock", "id": "c", "format": "HH:mm", "style": "clock_big"},
                             {"type": "image", "id": "i", "file": "logo-mark.png", "width": "20%"}]}
-        check(error_of(a, m) is None, "kello ja kuva (spec-kansion kuva) hyväksytään")
+        check(error_of(a, m) is None, "the clock and the image (an image from the spec folder) are accepted")
         txt = widgets(a, "k")["c"]
-        check(len(txt) == 5 and txt[2] == ":" and txt[:2].isdigit(), "kello näyttää ajan", txt)
+        check(len(txt) == 5 and txt[2] == ":" and txt[:2].isdigit(), "the clock shows the time", txt)
         a.send({"action": "close_window", "window_id": "k"})
         wait_gone(a, "k")
 
-        # --- sulkeutuminen: dismiss ---
+        # --- closing: dismiss ---
         error_of(a, screen("d0"))
-        check(dismiss(a, "d0", "click")[0] is False and screens(a) == ["d0"], "dismiss none: klikkaus ei sulje")
+        check(dismiss(a, "d0", "click")[0] is False and screens(a) == ["d0"], "dismiss none: a click does not close")
         a.send({"action": "close_window", "window_id": "d0"})
         wait_gone(a, "d0")
 
         error_of(a, screen("d1", dismiss="click"))
-        check(dismiss(a, "d1", "key")[0] is False, "dismiss click: näppäin ei sulje")
+        check(dismiss(a, "d1", "key")[0] is False, "dismiss click: a key does not close")
         _, e = dismiss(a, "d1", "click")
-        check(e and e["window_id"] == "d1" and e["reason"] == "dismissed", "klikkaus sulkee ja kertoo syyn", e)
-        check(wait_gone(a, "d1"), "näkymä poistuu klikkauksesta")
+        check(e and e["window_id"] == "d1" and e["reason"] == "dismissed", "a click closes and tells the reason", e)
+        check(wait_gone(a, "d1"), "the view goes away on a click")
 
         error_of(a, screen("d2", dismiss="key"))
-        check(dismiss(a, "d2", "click")[0] is False, "dismiss key: klikkaus ei sulje")
+        check(dismiss(a, "d2", "click")[0] is False, "dismiss key: a click does not close")
         _, e = dismiss(a, "d2", "key")
-        check(e and e["reason"] == "dismissed", "näppäin sulkee", e)
+        check(e and e["reason"] == "dismissed", "a key closes", e)
 
         error_of(a, screen("d3", dismiss="any"))
         closed, e = dismiss(a, "d3", "key")
-        check(closed is True and e is not None, "dismiss any: näppäin sulkee")
+        check(closed is True and e is not None, "dismiss any: a key closes")
 
-        e = error_of(a, {"action": "debug_screen_dismiss", "window_id": "ei-ole"})
-        check(e and e["code"] == "not_found", "tuntematon näkymä debug-toiminnossa", e)
+        e = error_of(a, {"action": "debug_screen_dismiss", "window_id": "missing"})
+        check(e and e["code"] == "not_found", "an unknown view in a debug action", e)
 
-        # --- sulkeutuminen: pito ---
+        # --- closing: hold ---
         t0 = time.time()
         error_of(a, screen("h", fade_in=100, hold=300, fade_out=100))
         e = a.expect("window_closed", 3)
         dt = time.time() - t0
-        check(e and e["window_id"] == "h" and e["reason"] == "timeout", "pidon jälkeen näkymä sulkeutuu itsestään (timeout)", e)
-        check(0.4 < dt < 2.0, "ajoitus vastaa häivytyksiä ja pitoa", round(dt, 2))
-        check("h" not in screens(a), "näkymä on poistunut")
+        check(e and e["window_id"] == "h" and e["reason"] == "timeout", "after the hold the view closes by itself (timeout)", e)
+        check(0.4 < dt < 2.0, "the timing matches the fades and the hold", round(dt, 2))
+        check("h" not in screens(a), "the view has gone away")
 
-        # --- käyttäjän klikkaus näkymän painikkeeseen ---
+        # --- the user's click on the view's button ---
         error_of(a, screen("p"))
         a.send({"action": "debug_click", "window_id": "p", "target_id": "b"})
         e = a.expect("user_action")
-        check(e and e["window_id"] == "p" and e["target_id"] == "b" and e["action_type"] == "button_click", "painike näkymässä lähettää user_actionin", e)
+        check(e and e["window_id"] == "p" and e["target_id"] == "b" and e["action_type"] == "button_click", "a button in the view sends a user_action", e)
 
-        # --- siivous yhteyden katketessa ---
+        # --- cleanup when the connection is lost ---
         b = Client(sock)
         b.hello("b")
         error_of(b, screen("bs"))
-        check("bs" in screens(a), "toisen moduulin näkymä näkyy")
+        check("bs" in screens(a), "the other module's view shows")
         b.sock.close()
-        check(wait_gone(a, "bs"), "näkymä poistuu moduulin yhteyden katketessa")
+        check(wait_gone(a, "bs"), "the view goes away when the module's connection is lost")
         a.send({"action": "close_window", "window_id": "p"})
         wait_gone(a, "p")
 
-        # --- sammutus heti ---
+        # --- shutdown at once ---
         a.send({"action": "request_shutdown", "confirm": False})
         e = a.expect("shutdown", 3)
-        check(e is not None, "request_shutdown ilman varmistusta lähettää shutdown-tapahtuman")
+        check(e is not None, "request_shutdown without confirmation sends the shutdown event")
     return R.summary()
 
 

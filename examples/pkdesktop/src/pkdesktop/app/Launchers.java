@@ -13,15 +13,15 @@ import qonduit.client.HostClient;
 import qonduit.client.Json;
 
 /**
- * Käynnistysvalikon moduulit: tiedostot {@code ~/.config/qonduit/modules/*.json}
- * ({@code {"name":"Varasto","command":["java","-jar","..."],"cwd":"..."}}). Moduuli käynnistetään erillisenä
- * prosessina, jolle annetaan isännän socket ympäristömuuttujassa {@code QONDUIT_SOCKET}.
+ * The start menu's modules: the files {@code ~/.config/qonduit/modules/*.json}
+ * ({@code {"name":"Inventory","command":["java","-jar","..."],"cwd":"..."}}). The module is started as a separate
+ * process, which is given the host's socket in the environment variable {@code QONDUIT_SOCKET}.
  *
  * @author petri
  */
 final class Launchers {
 
-    /** Yksi käynnistettävä moduuli. */
+    /** One module to start. */
     record Launcher(String name, List<String> command, String cwd) {
 
         void start() throws IOException {
@@ -60,11 +60,11 @@ final class Launchers {
                     for (Object o : c) command.add( String.valueOf( o ) );
                     list.add( new Launcher( n, command, def.get( "cwd" ) instanceof String s ? s : null ) );
                 } catch (IOException | IllegalArgumentException ex) {
-                    System.err.println( "Moduulimäärityksen luku epäonnistui (" + f + "): " + ex.getMessage() );
+                    System.err.println( "Reading the module definition failed (" + f + "): " + ex.getMessage() );
                 }
             }
         } catch (IOException ex) {
-            System.err.println( "Moduulikansion luku epäonnistui: " + ex.getMessage() );
+            System.err.println( "Reading the module folder failed: " + ex.getMessage() );
         }
         return list;
     }

@@ -1,13 +1,15 @@
 # PKDesktop
 
-Käynnistys: `pkdesktop` (kokoruutu) tai `pkdesktop --windowed` (ikkuna). Ensimmäisellä käynnistyksellä luodaan
-ensimmäinen käyttäjä. Sulkeminen: Käynnistä → Sammuta.
+Start: `pkdesktop` (full screen) or `pkdesktop --windowed` (in a window). The first start creates the first user.
+Quit: Start → Shut down.
 
-Vaatimukset: Java 21 tai uudempi sekä Qt 6 -ajonaikaiset kirjastot (Widgets, Network, Sql ja SQLite-ajuri).
+Requirements: Java 21 or newer and the Qt 6 run-time libraries (Widgets, Network, Sql and the SQLite driver).
 Debian/Ubuntu: `sudo apt install default-jre-headless libqt6widgets6 libqt6network6 libqt6sql6 libqt6sql6-sqlite`
-(`.deb`-paketti asentaa ne automaattisesti).
+(the `.deb` package installs them automatically).
 
-Omana työpöytäympäristönä: valitse kirjautumisnäkymässä istunnoksi "PKDesktop" (`pkdesktop-session`, ei ikkunointiohjelmaa).
+As a desktop environment of its own: choose "PKDesktop" as the session in the login screen (`pkdesktop-session`, no
+window manager).
 
-Tyypit, kentät ja säännöt: `share/pkdesktop/spec/types.xml` (ohje: `share/pkdesktop/spec/SPEC.md`).
-Käyttäjien työpöydät tallentuvat kansioon `~/.pkdesktop/users/<tunnus>/`.
+Types, fields and rules: `share/pkdesktop/spec/types.xml` (guide: `share/pkdesktop/spec/SPEC.md`).
+The users' desktops are saved in the folder `~/.pkdesktop/users/<user>/`.
+The user interface is in Finnish.

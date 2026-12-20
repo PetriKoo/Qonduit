@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Controls
 
-// Olion nimen muokkaus ikonin kohdalla (Qonduit-isäntä, ItemPane::beginRename). Moduuli lähettää tämän `set_shell_qml`-viestillä (target rename,
-// protokolla 13.6). Isäntä asettaa näkymän ikonin nimen päälle (leveys vähintään 110 px, korkeus 26 px) ja antaa host.data: colors, text (nykyinen nimi),
-// maxLength. Tapahtumat isännälle: commit {text} (Enter) ja cancel (Esc). Kohdistuksen menetys vahvistaa nimen (isäntä lukee kentän `field`).
-// Isäntä lähettää moduulille item_rename_request vain, jos nimi muuttui; nimi vaihtuu vasta moduulin vahvistaessa.
+// Renaming an object at the icon (Qonduit host, ItemPane::beginRename). The module sends this with the `set_shell_qml` message (target rename,
+// protocol 13.6). The host places the view over the icon's name (width at least 110 px, height 26 px) and gives host.data: colors, text (the current name),
+// maxLength. Events to the host: commit {text} (Enter) and cancel (Esc). Losing the focus confirms the name (the host reads the field `field`).
+// The host sends the module item_rename_request only if the name changed; the name changes only when the module confirms.
 Rectangle {
     id: root
     readonly property var d: host.data

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Ikkunoiden sijoittelu: ohjelman pyytämä paikka (WM_NORMAL_HINTS USPosition/PPosition) kunnioitetaan porrastuksen sijaan, ja
-ilmoitusikkuna (_NET_WM_WINDOW_TYPE_NOTIFICATION) on oletuksena kehyksetön, ilman tehtäväpalkin painiketta ja kohdistusta, pyydetyssä paikassa.
+"""Window placement: the position the program asks for (WM_NORMAL_HINTS USPosition/PPosition) is respected instead of cascading, and
+a notification window (_NET_WM_WINDOW_TYPE_NOTIFICATION) is by default frameless, without a taskbar button and focus, at the requested position.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_placement.py
+Usage (from the project's root):  python3 host/tests/test_placement.py
 """
 import os
 import sys
@@ -20,22 +20,22 @@ TK = ("import tkinter as t, time\nr = t.Tk()\nr.withdraw()\nd = t.Toplevel(r)\nd
 def main():
     s = Session()
     try:
-        # tavallinen ikkuna, jolla on paikka (tk asettaa USPosition): kunnioitetaan
-        s.app("python3", "-c", TK.format(title="paikkaikkuna", extra="", geom="300x200+400+250"))
-        w = wait_for(lambda: s.win("paikkaikkuna"), 20)
-        check(w and abs(w["x"] - 400) <= 2 and abs(w["y"] - 250) <= 2, "ohjelman pyytämä paikka kunnioitetaan (ei porrastusta)", w)
-        # paikka näytön ulkopuolella rajataan työalueelle
-        s.app("python3", "-c", TK.format(title="ulkona", extra="", geom="300x200+5000+5000"))
-        o = wait_for(lambda: s.win("ulkona"), 20)
-        check(o and o["x"] < 1280 - 90 and o["y"] < 800 - 30, "näytön ulkopuolinen paikka rajataan näkyviin", o)
-        # ilmoitusikkuna
+        # an ordinary window with a position (tk sets USPosition): respected
+        s.app("python3", "-c", TK.format(title="placed", extra="", geom="300x200+400+250"))
+        w = wait_for(lambda: s.win("placed"), 20)
+        check(w and abs(w["x"] - 400) <= 2 and abs(w["y"] - 250) <= 2, "the position the program asks for is respected (no cascading)", w)
+        # a position outside the screen is limited to the work area
+        s.app("python3", "-c", TK.format(title="outside", extra="", geom="300x200+5000+5000"))
+        o = wait_for(lambda: s.win("outside"), 20)
+        check(o and o["x"] < 1280 - 90 and o["y"] < 800 - 30, "a position outside the screen is limited to be visible", o)
+        # a notification window
         before = next((x for x in s.windows() if x.get("active")), None)
-        s.app("python3", "-c", TK.format(title="ilmoitus", extra="d.attributes('-type', 'notification')\n", geom="200x80+1000+20"))
-        n = wait_for(lambda: s.win("ilmoitus"), 20)
-        check(n and n["type"] == "notification", "ilmoitus tunnistetaan", n)
-        check(n and n["decorated"] is False and n["taskbar"] is False, "ilmoituksella ei ole kehystä eikä tehtäväpalkin painiketta", n)
-        check(n and abs(n["x"] - 1000) <= 2 and abs(n["y"] - 20) <= 2, "ilmoitus on pyydetyssä paikassa", n)
-        check(n and n["active"] is False, "ilmoitus ei ota kohdistusta", n)
+        s.app("python3", "-c", TK.format(title="notice", extra="d.attributes('-type', 'notification')\n", geom="200x80+1000+20"))
+        n = wait_for(lambda: s.win("notice"), 20)
+        check(n and n["type"] == "notification", "the notification is recognized", n)
+        check(n and n["decorated"] is False and n["taskbar"] is False, "the notification has no frame and no taskbar button", n)
+        check(n and abs(n["x"] - 1000) <= 2 and abs(n["y"] - 20) <= 2, "the notification is at the requested position", n)
+        check(n and n["active"] is False, "the notification does not take the focus", n)
     finally:
         s.close()
     return R.summary()

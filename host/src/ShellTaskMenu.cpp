@@ -1,5 +1,5 @@
-// Tehtäväpalkin ikkunavalikko (protokolla 14): oikea painike ikkunapainikkeessa. Isäntä ei päätä valikon sisältöä: moduuli, joka on tilannut
-// task_menu_request-tapahtumat, määrittelee sen (popup_menu) ja käskee ikkunaa (task_command). Ilman tilaajaa näytetään vähimmäisvalikko.
+// The taskbar's window menu (protocol 14): a right click on a window button. The host does not decide the menu's contents: the module that has subscribed to
+// task_menu_request events defines it (popup_menu) and commands the window (task_command). Without a subscriber a minimal menu is shown.
 #include "ShellInternal.h"
 
 namespace {
@@ -39,7 +39,7 @@ void Shell::onTaskMenuRequested(FrameWindow* sub, const QPoint& globalPos) {
     showDefaultTaskMenu(sub, globalPos);
 }
 
-// Vähimmäisvalikko ilman moduulia: palauta/pienennä, suurenna, sulje (tekstit kielipaketista)
+// The minimal menu without a module: restore/minimize, maximize, close (the texts from the string pack)
 void Shell::showDefaultTaskMenu(FrameWindow* sub, const QPoint& globalPos) {
     auto item = [](const char* id, const QString& label) { MenuEntry e; e.id = id; e.label = label; return e; };
     QList<MenuEntry> entries;
@@ -63,7 +63,7 @@ void Shell::showDefaultTaskMenu(FrameWindow* sub, const QPoint& globalPos) {
 bool Shell::popupTaskMenu(ClientConnection* client, int taskId, const QList<MenuEntry>& items, const QPoint* pos, QString* code, QString* error) {
     if (!taskById(taskId)) {
         *code = "not_found";
-        *error = "ikkunaa ei löydy";
+        *error = "window not found";
         return false;
     }
     const QPoint at = pos ? *pos : lastTaskMenuPos_;
@@ -88,10 +88,10 @@ bool Shell::runTaskCommand(int taskId, const QString& cmd, const QJsonObject& ar
     FrameWindow* sub = taskById(taskId);
     if (!sub) {
         *code = "not_found";
-        *error = "ikkunaa ei löydy";
+        *error = "window not found";
         return false;
     }
-    auto bring = [&] {   // pienennetty palautetaan ja ikkuna aktivoidaan
+    auto bring = [&] {   // a minimized one is restored and the window activated
         if (isMinimizedTask(sub)) { sub->showNormal(); sub->show(); }
         frames_->activate(sub);
     };
@@ -99,7 +99,7 @@ bool Shell::runTaskCommand(int taskId, const QString& cmd, const QJsonObject& ar
         sub->close();
     } else if (cmd == "minimize") {
         sub->showMinimized();
-    } else if (cmd == "restore") {   // pienennys tai suurennus pois
+    } else if (cmd == "restore") {   // minimizing or maximizing undone
         if (isMinimizedTask(sub)) bring();
         else if (isZoomed(sub)) { zoomSub(sub, false, desktop_); frames_->activate(sub); }
         else frames_->activate(sub);
@@ -111,40 +111,40 @@ bool Shell::runTaskCommand(int taskId, const QString& cmd, const QJsonObject& ar
     } else if (cmd == "snap_left" || cmd == "snap_right") {
         snapSub(sub, cmd == "snap_left", desktop_);
         frames_->activate(sub);
-    } else if (cmd == "to_workspace" || cmd == "sticky" || cmd == "kill") {   // vain muiden ohjelmien (X11) ikkunoille
+    } else if (cmd == "to_workspace" || cmd == "sticky" || cmd == "kill") {   // only for other programs' (X11) windows
         const quint32 xid = wm_ ? wm_->xidOf(sub) : 0;
         if (!xid) {
             *code = "bad_command";
-            *error = cmd + ": vain muiden ohjelmien ikkunoille";
+            *error = cmd + ": only for other programs' windows";
             return false;
         }
         QString e;
         bool ok = true;
         if (cmd == "kill") {
             ok = wm_->killWindow(xid, &e);
-        } else if (cmd == "sticky") {   // kaikissa työtiloissa (-1) tai vain nykyisessä
+        } else if (cmd == "sticky") {   // on all workspaces (-1) or only the current one
             const bool on = args.contains("on") ? args.value("on").toBool() : wm_->workspaceOf(xid) != -1;
             ok = wm_->moveToWorkspace(xid, on ? -1 : wm_->currentWorkspace(), &e);
         } else {
             ok = wm_->moveToWorkspace(xid, args.value("workspace").toInt(), &e);
         }
         if (!ok) {
-            *code = e == "ikkunaa ei löydy" ? "not_found" : "bad_command";
+            *code = e == "window not found" ? "not_found" : "bad_command";
             *error = e;
             return false;
         }
-    } else if (cmd == "above") {   // aina päällimmäisenä: `on` puuttuessaan vaihtaa tilaa
+    } else if (cmd == "above") {   // always on top: without `on` toggles the state
         setWindowAbove(sub, args.contains("on") ? args.value("on").toBool() : !sub->property("pk_above").toBool());
     } else if (cmd == "move_by" || cmd == "resize_by") {
         if (isZoomed(sub) || isMinimizedTask(sub)) {
             *code = "bad_command";
-            *error = cmd + ": suurennettua tai pienennettyä ikkunaa ei voi siirtää eikä sen kokoa muuttaa";
+            *error = cmd + ": a maximized or minimized window cannot be moved or resized";
             return false;
         }
         if (cmd == "move_by") {
             QWidget* vp = frames_->viewport();
             QPoint p = sub->pos() + QPoint(args.value("dx").toInt(), args.value("dy").toInt());
-            if (vp) {   // otsikkopalkki jää aina tavoitettavaan paikkaan: ikkunaa ei voi siirtää kokonaan pois työpöydältä
+            if (vp) {   // the title bar always stays reachable: the window cannot be moved completely off the desktop
                 p.setX(qBound(-(sub->width() - 60), p.x(), vp->width() - 60));
                 p.setY(qBound(0, p.y(), vp->height() - 30));
             }
@@ -156,7 +156,7 @@ bool Shell::runTaskCommand(int taskId, const QString& cmd, const QJsonObject& ar
         }
     } else {
         *code = "bad_command";
-        *error = "tuntematon komento: " + cmd;
+        *error = "unknown command: " + cmd;
         return false;
     }
     taskBar_->scheduleRebuild();

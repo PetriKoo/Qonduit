@@ -1,8 +1,8 @@
 #include "WindowManagerInternal.h"
 
-// --- Ilmoitusalue (XEmbed, system tray -määritys) ------------------------------------------------
+// --- The notification area (XEmbed, the system tray specification) ------------------------------------------------
 
-// --- Composite/Damage (ARGB-kuvakkeet): laajennusten otsikkotiedostoja ei välttämättä ole asennettuna, joten funktiot haetaan ajonaikaisesti kirjastoista ---
+// --- Composite/Damage (ARGB icons): the extensions' header files are not necessarily installed, so the functions are looked up from the libraries at run time ---
 
 
 void WindowManager::setupComposite() {
@@ -31,7 +31,7 @@ void WindowManager::setupComposite() {
     free(cr);
     free(dr);
     damageBase_ = de->first_event;
-    // 32-bittinen ARGB-visuaali: ilmoitetaan ohjelmille (_NET_SYSTEM_TRAY_VISUAL), jotta ne voivat luoda läpinäkyviä kuvakkeita
+    // A 32-bit ARGB visual: announced to programs (_NET_SYSTEM_TRAY_VISUAL), so they can create transparent icons
     const xcb_screen_t* screen = xcb_setup_roots_iterator(xcb_get_setup(conn_)).data;
     for (xcb_depth_iterator_t di = xcb_screen_allowed_depths_iterator(screen); di.rem; xcb_depth_next(&di)) {
         if (di.data->depth != 32) continue;
@@ -46,7 +46,7 @@ void WindowManager::setupComposite() {
     compositeOk_ = argbVisual_ != 0;
 }
 
-// ARGB-kuvakkeen sisältö: ikkunan pikselit (redirected, joten ne eivät piirry ruudulle itse) kuvaksi, jonka isäntä piirtää alfa huomioiden
+// An ARGB icon's content: the window's pixels (redirected, so they are not drawn on the screen by themselves) into an image the host draws respecting the alpha
 void WindowManager::grabIconImage(xcb_window_t icon) {
     xcb_get_geometry_reply_t* g = xcb_get_geometry_reply(conn_, xcb_get_geometry(conn_, icon), nullptr);
     if (!g) return;
@@ -69,7 +69,7 @@ bool WindowManager::startTray() {
     xcb_get_selection_owner_reply_t* owner = xcb_get_selection_owner_reply(conn_, xcb_get_selection_owner(conn_, a_.traySel), nullptr);
     const bool taken = owner && owner->owner != XCB_NONE;
     freeReply(owner);
-    if (taken) return false;   // toinen tray on jo olemassa
+    if (taken) return false;   // another tray already exists
     trayMgr_ = xcb_generate_id(conn_);
     const uint32_t ovr = 1;
     xcb_create_window(conn_, XCB_COPY_FROM_PARENT, trayMgr_, screen->root, -10, -10, 1, 1, 0, XCB_WINDOW_CLASS_INPUT_ONLY, XCB_COPY_FROM_PARENT,
@@ -77,12 +77,12 @@ bool WindowManager::startTray() {
     const uint32_t horizontal = 0;
     xcb_change_property(conn_, XCB_PROP_MODE_REPLACE, trayMgr_, a_.trayOrientation, kAtomCardinal, 32, 1, &horizontal);
     setupComposite();
-    if (compositeOk_) {   // ohjelmat voivat luoda 32-bittisiä (ARGB) kuvakkeita; isäntä piirtää niiden alfan itse
+    if (compositeOk_) {   // programs can create 32-bit (ARGB) icons; the host draws their alpha itself
         const xcb_atom_t visualAtom = atom("_NET_SYSTEM_TRAY_VISUAL");
         xcb_change_property(conn_, XCB_PROP_MODE_REPLACE, trayMgr_, visualAtom, XCB_ATOM_VISUALID, 32, 1, &argbVisual_);
     }
     xcb_set_selection_owner(conn_, trayMgr_, a_.traySel, XCB_CURRENT_TIME);
-    // MANAGER-ilmoitus juureen: odottavat ohjelmat voivat telakoitua
+    // The MANAGER notice to the root: waiting programs can dock
     xcb_client_message_event_t ev{};
     ev.response_type = XCB_CLIENT_MESSAGE;
     ev.format = 32;
@@ -102,7 +102,7 @@ void WindowManager::embedTrayIcon(quint32 icon, quint32 parentWinId, int size) {
     xcb_reparent_window(conn_, icon, parentWinId, 0, 0);
     const uint32_t dims[] = {uint32_t(size), uint32_t(size)};
     xcb_configure_window(conn_, icon, XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, dims);
-    // _XEMBED_INFO: versio ja liput (bitti 0 = pitää kartoittaa)
+    // _XEMBED_INFO: version and flags (bit 0 = must be mapped)
     const QByteArray info = property(icon, a_.xembedInfo, a_.xembedInfo, 2);
     uint32_t version = 0, flags = 1;
     if (info.size() >= 8) {
@@ -121,13 +121,13 @@ void WindowManager::embedTrayIcon(quint32 icon, quint32 parentWinId, int size) {
     ev.data.data32[4] = qMin<uint32_t>(version, 0);
     xcb_send_event(conn_, 0, icon, XCB_EVENT_MASK_NO_EVENT, reinterpret_cast<const char*>(&ev));
     if (flags & 1) xcb_map_window(conn_, icon);
-    if (argbIcons_.contains(icon) && compositeOk_) {   // ruudulle ei piirry ikkunan omia pikseleitä (manuaalinen uudelleenohjaus); Damage kertoo muutoksista
+    if (argbIcons_.contains(icon) && compositeOk_) {   // the window's own pixels are not drawn on the screen (manual redirection); Damage tells about changes
         g_ext.redirect(conn_, icon, 1 /* Manual */);
         const uint32_t dmg = xcb_generate_id(conn_);
         g_ext.damageCreate(conn_, dmg, icon, 2 /* BoundingBox */);
         damages_.insert(icon, dmg);
         xcb_flush(conn_);
-        QTimer::singleShot(100, this, [this, icon] { if (argbIcons_.contains(icon)) grabIconImage(icon); });   // ensimmäinen sisältö, jos Damage-tapahtuma ehti ennen
+        QTimer::singleShot(100, this, [this, icon] { if (argbIcons_.contains(icon)) grabIconImage(icon); });   // the first content, if the Damage event came before
     }
     xcb_flush(conn_);
 }

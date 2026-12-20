@@ -26,35 +26,35 @@ import qonduit.client.HostClient;
 import qonduit.client.Menu;
 
 /**
- * Tavallinen työpöytä: työpöytäkansion ({@code XDG_DESKTOP_DIR}, esim. ~/Työpöytä) tiedostot, kansiot ja {@code .desktop}-ohjelmat ovat työpöydän ikoneita, ja ne toimivat:
- * kaksoisklikkaus avaa oletusohjelmalla, kansio avautuu ikkunaksi (sisältö luetaan vasta avattaessa), nimeäminen, poisto roskakoriin, raahaus siirtää
- * (Ctrl kopioi), tiedostonhallinnasta pudotetut tiedostot kopioituvat ja "Uusi ..." luo tiedoston tai kansion. Levyn muutokset näkyvät heti (inotify).
- * Ikonien paikat tallentuvat tiedostoon {@code positions.properties}.
+ * An ordinary desktop: the files, folders and {@code .desktop} programs of the desktop folder ({@code XDG_DESKTOP_DIR}, e.g. ~/Työpöytä) are desktop icons, and they work:
+ * a double click opens with the default program, a folder opens as a window (the contents are read only when opened), renaming, deletion to the trash, dragging moves
+ * (Ctrl copies), files dropped from a file manager are copied and "New ..." creates a file or a folder. Disk changes show at once (inotify).
+ * The icons' positions are saved in the file {@code positions.properties}.
  *
- * <p>Kaikki julkiset käsittelijät ovat synkronoituja: isännän tapahtumat ja levyn seuranta tulevat eri säikeistä.
+ * <p>All public handlers are synchronized: the host's events and the disk watching come from different threads.
  *
  * @author petri
  */
 final class FolderDesktop {
 
-    static final String T_FILE = "tiedosto";
-    static final String T_FOLDER = "kansio";
-    static final String T_APP = "sovellus";
-    static final String T_IMAGE = "kuva";
-    static final String T_TRASH = "roskakori";
-    static final String T_TRASHED = "roskattu";
-    static final String T_VOLUME = "levy";
-    static final String T_MONITOR = "naytto";   // piilotettu säiliö, jonka sisältö on muun kuin päänäytön oma työpöytä
+    static final String T_FILE = "file";
+    static final String T_FOLDER = "folder";
+    static final String T_APP = "app";
+    static final String T_IMAGE = "image";
+    static final String T_TRASH = "trash";
+    static final String T_TRASHED = "trashed";
+    static final String T_VOLUME = "volume";
+    static final String T_MONITOR = "monitor";   // a hidden container whose contents are a non-primary display's own desktop
     private static final java.util.Set<String> IMAGE_EXT = java.util.Set.of( "png", "jpg", "jpeg", "gif", "bmp", "webp" );
 
-    /** Yksi levyn tiedosto tai kansio työpöydällä; {@code app} on null, ellei se ole {@code .desktop}-ohjelma. */
+    /** One file or folder of the disk on the desktop; {@code app} is null unless it is a {@code .desktop} program. */
     private static final class Node {
         final String id;
         Path path;
         final boolean dir;
         final AppEntries.Entry app;
-        final String special;   // null, "trash" (roskakori) tai "volume" (liitetty levy)
-        String device = "";     // levyn laitetiedosto (irrotusta varten)
+        final String special;   // null, "trash" or "volume" (a mounted drive)
+        String device = "";     // the drive's device file (for unmounting)
 
         Node(String id, Path path, boolean dir, AppEntries.Entry app, String special) {
             this.id = id;
@@ -79,12 +79,12 @@ final class FolderDesktop {
 
     private boolean inTrash(Path p) { return trashFiles.equals( p.getParent() ); }
 
-    /** SessionModulen tarjoamat palvelut työpöydälle. */
+    /** The services SessionModule offers to the desktop. */
     interface Services {
-        /** Asennetut ohjelmat ("Avaa ohjelmalla"). */
+        /** The installed programs ("Open with"). */
         List<AppEntries.Entry> apps();
 
-        /** Vaihtaa taustakuvan. */
+        /** Changes the wallpaper. */
         void setWallpaper(Path image);
     }
 
@@ -116,9 +116,9 @@ final class FolderDesktop {
 
     private final Map<String, Node> byId = new HashMap<>();
     private final Map<Path, Node> byPath = new HashMap<>();
-    private final Set<Path> filled = new HashSet<>();   // kansiot, joiden sisältö on isännällä (työpöytä aina)
-    private final Map<Path, String> volumes = new LinkedHashMap<>();   // liitetyt levyt: liitoskohta -> laite
-    private final Map<String, Node> monitorRoots = new HashMap<>();   // näytön nimi -> sen työpöytäsäiliö (muut kuin päänäyttö)
+    private final Set<Path> filled = new HashSet<>();   // the folders whose contents the host has (the desktop always)
+    private final Map<Path, String> volumes = new LinkedHashMap<>();   // mounted drives: mount point -> device
+    private final Map<String, Node> monitorRoots = new HashMap<>();   // display name -> its desktop container (non-primary displays)
     private boolean primaryRestored;
     private Node trashNode;
     private boolean trashFull;
@@ -145,9 +145,9 @@ final class FolderDesktop {
         this.watcher = new DirWatcher( this::onDiskChange, 300 );
     }
 
-    // --- työpöytäkansion löytäminen ---
+    // --- finding the desktop folder ---
 
-    /** Työpöytäkansio: {@code XDG_DESKTOP_DIR} tiedostosta {@code $XDG_CONFIG_HOME/user-dirs.dirs}, muuten {@code ~/Desktop}. */
+    /** The desktop folder: {@code XDG_DESKTOP_DIR} from the file {@code $XDG_CONFIG_HOME/user-dirs.dirs}, otherwise {@code ~/Desktop}. */
     static Path desktopDirOf(Map<String, String> env, Path home) {
         String cfg = env.get( "XDG_CONFIG_HOME" );
         Path config = cfg != null && !cfg.isBlank() ? Path.of( cfg ) : home.resolve( ".config" );
@@ -164,20 +164,20 @@ final class FolderDesktop {
                     if (v.startsWith( "/" )) return Path.of( v );
                 }
             } catch (IOException ex) {
-                System.err.println( "user-dirs.dirs ei luettavissa: " + ex.getMessage() );
+                System.err.println( "user-dirs.dirs not readable: " + ex.getMessage() );
             }
         }
         return home.resolve( "Desktop" );
     }
 
-    // --- käynnistys ---
+    // --- startup ---
 
     synchronized void start() {
         for (Path p : List.of( desktopDir, trashFiles, trashInfo )) {
             try {
                 Files.createDirectories( p );
             } catch (IOException ex) {
-                System.err.println( "Kansiota ei voitu luoda (" + p + "): " + ex.getMessage() );
+                System.err.println( "The folder could not be created (" + p + "): " + ex.getMessage() );
             }
         }
         defineTypes();
@@ -208,7 +208,7 @@ final class FolderDesktop {
         ops.shutdownNow();
     }
 
-    // --- tyypit ja valikot ---
+    // --- types and menus ---
 
     private void defineTypes() {
         for (String t : List.of( T_FILE, T_IMAGE, T_APP, T_FOLDER, T_TRASH, T_TRASHED, T_VOLUME, T_MONITOR )) define( t );
@@ -275,7 +275,7 @@ final class FolderDesktop {
         b.define();
     }
 
-    /** Säiliön tyhjän kohdan valikko (ilman luontikohtia, jotka isäntä lisää tyypeistä). */
+    /** The container's empty-spot menu (without the creation entries, which the host adds from the types). */
     private List<Map<String, Object>> backgroundMenu(String type) {
         List<Map<String, Object>> m = new ArrayList<>();
         if (T_TRASH.equals( type )) {
@@ -294,7 +294,7 @@ final class FolderDesktop {
         m.add( Menu.separator() );
         m.add( Menu.item( "terminal", texts.text( "session.terminal" ) ) );
         DesktopApi.Monitors ms = desk.monitors();
-        if (ms.list().size() > 1) {   // usealla näytöllä päänäytön valinta
+        if (ms.list().size() > 1) {   // on several displays, choosing the primary display
             m.add( Menu.separator() );
             for (DesktopApi.Monitor mo : ms.list()) {
                 if (!mo.primary()) m.add( Menu.item( "primary:" + mo.name(), texts.text( "session.make_primary", "name", mo.name() ) ) );
@@ -314,7 +314,7 @@ final class FolderDesktop {
         desk.setDesktopMenu( menu );
     }
 
-    // --- levyn ja isännän tilan täsmäytys ---
+    // --- reconciling the disk and the host's state ---
 
     private String containerId(Path dir) {
         if (dir.equals( desktopDir )) return DesktopApi.DESKTOP;
@@ -328,13 +328,13 @@ final class FolderDesktop {
         }
     }
 
-    /** Täsmäyttää kansion ja päivittää roskakorin ikonin, jos kyse on roskakorista. */
+    /** Reconciles the folder and updates the trash icon if it is the trash. */
     private void refreshDir(Path dir) {
         sync( dir );
         if (dir.equals( trashFiles )) updateTrash();
     }
 
-    /** Täsmäyttää isännän kansion sisällön levyn kanssa: poistuneet pois, uudet mukaan. Avaamaton kansio ohitetaan. */
+    /** Reconciles the host's folder contents with the disk: removed ones out, new ones in. An unopened folder is skipped. */
     private void sync(Path dir) {
         if (!filled.contains( dir )) return;
         String parentId = containerId( dir );
@@ -344,7 +344,7 @@ final class FolderDesktop {
         try (DirectoryStream<Path> ds = Files.newDirectoryStream( dir )) {
             for (Path p : ds) if (showHidden || !p.getFileName().toString().startsWith( "." )) listed.add( p );
         } catch (IOException ex) {
-            // kansio poistui tai ei ole luettavissa: sisältö on tyhjä
+            // the folder went away or is not readable: the contents are empty
         }
         listed.sort( Comparator.comparing( p -> p.getFileName().toString(), collator ) );
         for (Path p : listed) now.put( p, Files.isDirectory( p ) );
@@ -369,7 +369,7 @@ final class FolderDesktop {
     }
 
     private void removeNode(Node n) {
-        desk.remove( n.id );   // isäntä poistaa alipuun
+        desk.remove( n.id );   // the host removes the subtree
         for (Node x : new ArrayList<>( byPath.values() )) {
             if (x.path.startsWith( n.path )) {
                 byId.remove( x.id );
@@ -394,25 +394,25 @@ final class FolderDesktop {
         }
         if (n.dir) return n.path.toString();
         try {
-            String when = LocalDateTime.ofInstant( Files.getLastModifiedTime( n.path ).toInstant(), ZoneId.systemDefault() ).format( DateTimeFormatter.ofPattern( "d.M.yyyy HH:mm" ) );
+            String when = LocalDateTime.ofInstant( Files.getLastModifiedTime( n.path ).toInstant(), ZoneId.systemDefault() ).format( DateTimeFormatter.ofPattern( "yyyy-MM-dd HH:mm" ) );
             return n.path.getFileName() + "\n" + texts.text( "session.size" ) + " " + FileOps.sizeText( Files.size( n.path ) ) + "\n" + texts.text( "session.modified" ) + " " + when;
         } catch (IOException ex) {
             return n.path.getFileName().toString();
         }
     }
 
-    // --- usean näytön työpöydät ---
+    // --- desktops on several displays ---
 
     /**
-     * Näytöt muuttuivat: jokaisella muulla kuin päänäytöllä on oma työpöytänsä (piilotettu säiliö, jonka sisältö on kansio
-     * {@code <työpöytäkansio>/.PKDesktop/monitor-<nimi>}); päänäytöllä on juurityöpöytä. Päänäyttö muistetaan asetuksissa.
+     * The displays changed: each non-primary display has its own desktop (a hidden container whose contents are the folder
+     * {@code <desktop folder>/.PKDesktop/monitor-<name>}); the primary display has the root desktop. The primary display is remembered in the settings.
      */
     private synchronized void monitors(DesktopApi.Monitors ms) {
         String saved = settings.get( "primary.monitor" );
         if (!primaryRestored) {
             primaryRestored = true;
             if (saved != null && !saved.equals( ms.primary() ) && ms.list().stream().anyMatch( m -> m.name().equals( saved ) )) {
-                desk.setPrimaryMonitor( saved );   // tallennettu päänäyttö: isäntä ilmoittaa muutoksen, ja työpöydät rakennetaan silloin
+                desk.setPrimaryMonitor( saved );   // the saved primary display: the host reports the change, and the desktops are built then
                 return;
             }
         }
@@ -420,7 +420,7 @@ final class FolderDesktop {
         if (ms.list().size() > 1) for (DesktopApi.Monitor m : ms.list()) if (!m.primary()) want.add( m.name() );
         for (String name : new ArrayList<>( monitorRoots.keySet() )) if (!want.contains( name )) dropMonitorRoot( name );
         for (String name : want) if (!monitorRoots.containsKey( name )) addMonitorRoot( name );
-        for (String t : List.of( T_FOLDER, T_VOLUME, T_MONITOR )) define( t );   // päänäytön valintakohdat valikoihin
+        for (String t : List.of( T_FOLDER, T_VOLUME, T_MONITOR )) define( t );   // the primary display choices into the menus
         sendDesktopMenu();
     }
 
@@ -429,7 +429,7 @@ final class FolderDesktop {
         try {
             Files.createDirectories( dir );
         } catch (IOException ex) {
-            System.err.println( "Näytön työpöytäkansiota ei voitu luoda (" + dir + "): " + ex.getMessage() );
+            System.err.println( "The display's desktop folder could not be created (" + dir + "): " + ex.getMessage() );
             return;
         }
         Node n = new Node( "n" + counter++, dir, true, null, "monitor" );
@@ -447,10 +447,10 @@ final class FolderDesktop {
         Node n = monitorRoots.remove( name );
         if (n == null) return;
         desk.setMonitorDesktop( name, "" );
-        removeNode( n );   // isäntä poistaa säiliön ja sen sisällön; kansio levyllä säilyy
+        removeNode( n );   // the host removes the container and its contents; the folder on the disk stays
     }
 
-    // --- roskakori ---
+    // --- trash ---
 
     private void addTrash() {
         trashNode = new Node( "n" + counter++, trashFiles, true, null, "trash" );
@@ -486,7 +486,7 @@ final class FolderDesktop {
         desk.setTooltip( trashNode.id, trashTooltip() );
     }
 
-    /** Alkuperäinen sijainti roskakorin {@code .trashinfo}-tiedostosta (null, jos ei saatavilla). */
+    /** The original location from the trash's {@code .trashinfo} file (null if not available). */
     private Path originalPath(Path trashed) {
         try {
             for (String line : Files.readAllLines( trashInfo.resolve( trashed.getFileName() + ".trashinfo" ), StandardCharsets.UTF_8 )) {
@@ -496,7 +496,7 @@ final class FolderDesktop {
                 }
             }
         } catch (IOException | RuntimeException ex) {
-            // ei tietoja
+            // no info
         }
         return null;
     }
@@ -546,14 +546,14 @@ final class FolderDesktop {
                 try (DirectoryStream<Path> ds = Files.newDirectoryStream( trashFiles )) {
                     for (Path p : ds) all.add( p );
                 } catch (IOException ex) {
-                    // ei sisältöä
+                    // no contents
                 }
                 purge( all );
             }
         } );
     }
 
-    // --- liitetyt levyt ---
+    // --- mounted drives ---
 
     private void pollVolumes() {
         Map<Path, String> now = readMounts();
@@ -578,12 +578,12 @@ final class FolderDesktop {
         }
     }
 
-    /** Käyttäjän liitetyt levyt ({@code /media/<käyttäjä>/*} ja {@code /run/media/<käyttäjä>/*}) tiedostosta {@code /proc/self/mountinfo}: liitoskohta -> laite. */
+    /** The user's mounted drives ({@code /media/<user>/*} and {@code /run/media/<user>/*}) from the file {@code /proc/self/mountinfo}: mount point -> device. */
     private Map<Path, String> readMounts() {
         Map<Path, String> out = new LinkedHashMap<>();
         String user = env.getOrDefault( "USER", System.getProperty( "user.name", "" ) );
         List<String> prefixes = new ArrayList<>();
-        String override = env.get( "PKSESSION_MEDIA_PREFIXES" );   // testit
+        String override = env.get( "PKSESSION_MEDIA_PREFIXES" );   // tests
         if (override != null) prefixes.addAll( List.of( override.split( ":" ) ) );
         else prefixes.addAll( List.of( "/media/" + user + "/", "/run/media/" + user + "/" ) );
         String file = env.getOrDefault( "PKSESSION_MOUNTINFO", "/proc/self/mountinfo" );
@@ -599,7 +599,7 @@ final class FolderDesktop {
                 out.put( Path.of( mp ), dash >= 0 && dash + 2 < f.length ? octal( f[dash + 2] ) : "" );
             }
         } catch (IOException | RuntimeException ex) {
-            // mountinfoa ei saatu luettua: ei levyjä
+            // mountinfo could not be read: no drives
         }
         return out;
     }
@@ -636,15 +636,15 @@ final class FolderDesktop {
         try {
             Process p = new ProcessBuilder( cmd ).redirectErrorStream( true ).start();
             String out = new String( p.getInputStream().readAllBytes(), StandardCharsets.UTF_8 ).strip();
-            return p.waitFor() == 0 ? null : out.isEmpty() ? cmd.get( 0 ) + " epäonnistui" : out;
+            return p.waitFor() == 0 ? null : out.isEmpty() ? cmd.get( 0 ) + " failed" : out;
         } catch (IOException | InterruptedException ex) {
             return String.valueOf( ex.getMessage() );
         }
     }
 
-    // --- taustatyöt ---
+    // --- background jobs ---
 
-    /** Suorittaa tiedostotyön taustalla (iso kopiointi ei jäädytä työpöytää); työ palauttaa täsmäytettävät kansiot ja lisää virheet listaan. */
+    /** Runs a file job in the background (a big copy does not freeze the desktop); the job returns the folders to reconcile and adds errors to the list. */
     private void async(java.util.function.Function<List<String>, Set<Path>> job) {
         try {
             ops.submit( () -> {
@@ -662,11 +662,11 @@ final class FolderDesktop {
                 }
             } );
         } catch (java.util.concurrent.RejectedExecutionException ex) {
-            // suljettu
+            // closed
         }
     }
 
-    // --- isännän tapahtumat ---
+    // --- the host's events ---
 
     private synchronized void containerOpen(String id) {
         Node n = byId.get( id );
@@ -727,7 +727,7 @@ final class FolderDesktop {
             return;
         }
         if (target.equals( old )) return;
-        for (Node x : new ArrayList<>( byPath.values() )) {   // koko alipuun polut vaihtuvat
+        for (Node x : new ArrayList<>( byPath.values() )) {   // the paths of the whole subtree change
             if (!x.path.startsWith( old )) continue;
             byPath.remove( x.path );
             if (filled.remove( x.path )) filled.add( target.resolve( old.relativize( x.path ).toString() ) );
@@ -748,7 +748,7 @@ final class FolderDesktop {
         Node target = d.targetId().equals( DesktopApi.DESKTOP ) ? null : byId.get( d.targetId() );
         if (target == null && !d.targetId().equals( DesktopApi.DESKTOP )) { d.reject(); return; }
         if (target != null && !target.dir) {
-            if (target.app == null) { d.reject(); return; }   // tiedosto ohjelman päälle: avaa ohjelmalla
+            if (target.app == null) { d.reject(); return; }   // a file onto a program: open with the program
             List<String> files = new ArrayList<>();
             for (DesktopApi.DropItem it : d.items()) {
                 Node n = byId.get( it.itemId() );
@@ -766,7 +766,7 @@ final class FolderDesktop {
         Set<Path> touched = new HashSet<>();
         touched.add( targetDir );
         List<Path> trashing = new ArrayList<>();
-        List<Object[]> copies = new ArrayList<>();   // {lähde, kohdekansio, x, y}
+        List<Object[]> copies = new ArrayList<>();   // {source, target folder, x, y}
         for (DesktopApi.DropItem it : d.items()) {
             Node n = byId.get( it.itemId() );
             if (n == null || n.special != null || target == n) continue;
@@ -776,7 +776,7 @@ final class FolderDesktop {
                 continue;
             }
             if (targetDir.equals( trashFiles )) continue;
-            if (targetDir.equals( src.getParent() ) && !d.copy()) {   // sama säiliö: vain uusi paikka
+            if (targetDir.equals( src.getParent() ) && !d.copy()) {   // the same container: only a new position
                 desk.move( n.id, null, it.x(), it.y() );
                 if (!inTrash( src )) positions.put( src, it.x(), it.y() );
                 any = true;
@@ -809,7 +809,7 @@ final class FolderDesktop {
         if (!copies.isEmpty()) copyJob( copies );
     }
 
-    /** Kopioi taustalla: jokainen {lähde, kohdekansio, x, y}; sijainti (x, y) tallennetaan, jos annettu (x &gt;= 0). */
+    /** Copies in the background: each {source, target folder, x, y}; the position (x, y) is saved if given (x &gt;= 0). */
     private void copyJob(List<Object[]> copies) {
         async( failures -> {
             Set<Path> touched = new HashSet<>();
@@ -854,7 +854,7 @@ final class FolderDesktop {
         return out;
     }
 
-    /** Kopioi ulkoa pudotetut tiedostot kansioon taustalla (jo samassa kansiossa olevaa ei kopioida). */
+    /** Copies files dropped from outside into the folder in the background (one already in the same folder is not copied). */
     private void copyInto(Path dir, List<String> files) {
         List<Object[]> copies = new ArrayList<>();
         for (Path src : absoluteExisting( files, dir )) copies.add( new Object[] { src, dir, -1, -1 } );
@@ -877,7 +877,7 @@ final class FolderDesktop {
         }
     }
 
-    // --- leikepöytä ---
+    // --- clipboard ---
 
     private synchronized void clipboard(DesktopApi.ClipboardRequest r) {
         if (r.op().equals( "paste" )) {
@@ -919,7 +919,7 @@ final class FolderDesktop {
         } );
     }
 
-    // --- valikkokohdat ---
+    // --- menu entries ---
 
     private synchronized void itemMenu(String itemId, String id) {
         Node n = byId.get( itemId );
@@ -962,7 +962,7 @@ final class FolderDesktop {
         Path p = n.path;
         lines.add( texts.text( "session.prop.name" ) + " " + ( n.app != null ? n.app.name() : p.getFileName().toString() ) );
         lines.add( texts.text( "session.prop.location" ) + " " + ( inTrash( p ) ? String.valueOf( originalPath( p ) ) : String.valueOf( p.getParent() ) ) );
-        String type = n.special != null ? texts.text( "session.type." + typeOf( n ) ) : n.dir ? texts.text( "session.type.kansio" ) : n.app != null ? texts.text( "session.type.sovellus" ) : null;
+        String type = n.special != null ? texts.text( "session.type." + typeOf( n ) ) : n.dir ? texts.text( "session.type.folder" ) : n.app != null ? texts.text( "session.type.app" ) : null;
         if (type == null) {
             try {
                 type = Files.probeContentType( p );
@@ -970,7 +970,7 @@ final class FolderDesktop {
                 type = null;
             }
         }
-        lines.add( texts.text( "session.prop.type" ) + " " + ( type == null ? texts.text( "session.type.tiedosto" ) : type ) );
+        lines.add( texts.text( "session.prop.type" ) + " " + ( type == null ? texts.text( "session.type.file" ) : type ) );
         try {
             if (n.dir) {
                 try (DirectoryStream<Path> ds = Files.newDirectoryStream( p )) {
@@ -981,12 +981,12 @@ final class FolderDesktop {
             } else {
                 lines.add( texts.text( "session.size" ) + " " + FileOps.sizeText( Files.size( p ) ) );
             }
-            lines.add( texts.text( "session.modified" ) + " " + LocalDateTime.ofInstant( Files.getLastModifiedTime( p ).toInstant(), ZoneId.systemDefault() ).format( DateTimeFormatter.ofPattern( "d.M.yyyy HH:mm" ) ) );
+            lines.add( texts.text( "session.modified" ) + " " + LocalDateTime.ofInstant( Files.getLastModifiedTime( p ).toInstant(), ZoneId.systemDefault() ).format( DateTimeFormatter.ofPattern( "yyyy-MM-dd HH:mm" ) ) );
             try {
                 lines.add( texts.text( "session.prop.permissions" ) + " " + java.nio.file.attribute.PosixFilePermissions.toString( Files.getPosixFilePermissions( p ) ) );
                 lines.add( texts.text( "session.prop.owner" ) + " " + Files.getOwner( p ).getName() );
             } catch (UnsupportedOperationException ex) {
-                // ei POSIX-oikeuksia
+                // no POSIX permissions
             }
         } catch (IOException ex) {
             lines.add( String.valueOf( ex.getMessage() ) );
@@ -994,7 +994,7 @@ final class FolderDesktop {
         dialogs.message( texts.text( "session.props" ).replace( "…", "" ), String.join( "\n", lines ), "info", List.of( "ok" ), r -> { } );
     }
 
-    /** "Avaa ohjelmalla…": kysyy ohjelman nimen (asennetuista) tai komennon ja avaa tiedoston sillä. */
+    /** "Open with…": asks for the program's name (of the installed ones) or a command and opens the file with it. */
     private void openWith(Node n) {
         dialogs.prompt( texts.text( "session.open_with" ).replace( "…", "" ), texts.text( "session.open_with_prompt" ), "", answer -> {
             if (answer == null || answer.isBlank()) return;
@@ -1021,7 +1021,7 @@ final class FolderDesktop {
         } );
     }
 
-    /** Tyhjän kohdan valikon kohdat, jotka kuuluvat tälle luokalle (järjestys, päivitys, liittäminen, piilotetut, pääte, roskakori). */
+    /** The empty-spot menu's entries that belong to this class (arranging, refresh, paste, hidden, terminal, trash). */
     synchronized void background(DesktopApi.BackgroundAction a) {
         Path dir = pathOfContainer( a.containerId() );
         if (dir == null) return;
@@ -1039,7 +1039,7 @@ final class FolderDesktop {
                 for (Path f : new ArrayList<>( filled )) refreshDir( f );
             }
             default -> {
-                if (id.startsWith( "primary:" )) {   // päänäytön valinta: muistetaan ja pyydetään isännältä
+                if (id.startsWith( "primary:" )) {   // choosing the primary display: remembered and requested from the host
                     String name = id.substring( 8 );
                     settings.set( "primary.monitor", name );
                     desk.setPrimaryMonitor( name );
@@ -1071,9 +1071,9 @@ final class FolderDesktop {
         dialogs.message( texts.text( "session.error_title" ), text, "error", List.of( "ok" ), r -> { } );
     }
 
-    // --- ikonien paikat ---
+    // --- the icons' positions ---
 
-    /** Ikonien paikat tiedostossa: avain on polku, arvo {@code x,y}. */
+    /** The icons' positions in a file: the key is the path, the value {@code x,y}. */
     static final class Positions {
         private final Path file;
         private final Properties props = new Properties();
@@ -1084,7 +1084,7 @@ final class FolderDesktop {
                 try (Reader r = Files.newBufferedReader( file, StandardCharsets.UTF_8 )) {
                     props.load( r );
                 } catch (IOException | IllegalArgumentException ex) {
-                    System.err.println( "Ikonien paikkoja ei voitu lukea: " + ex.getMessage() );
+                    System.err.println( "The icons' positions could not be read: " + ex.getMessage() );
                 }
             }
         }
@@ -1126,10 +1126,10 @@ final class FolderDesktop {
             try {
                 if (file.getParent() != null) Files.createDirectories( file.getParent() );
                 try (Writer w = Files.newBufferedWriter( file, StandardCharsets.UTF_8 )) {
-                    props.store( w, "PKDesktop: ikonien paikat" );
+                    props.store( w, "PKDesktop: icon positions" );
                 }
             } catch (IOException ex) {
-                System.err.println( "Ikonien paikkoja ei voitu tallentaa: " + ex.getMessage() );
+                System.err.println( "The icons' positions could not be saved: " + ex.getMessage() );
             }
         }
     }

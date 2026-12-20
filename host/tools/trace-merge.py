@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Yhdistää ikkunanhallinnan (wm-trace.log) ja koeohjelman (client-trace.log) lokit aikajärjestykseen vertailua varten.
-Käyttö:  python3 host/tools/trace-merge.py [wm-trace.log client-trace.log ...]   (oletus: ~/.cache/pkdesktop/*.log)
-Rivit alkavat aikaleimalla HH:MM:SS.mmm; vain viimeisimmän istunnon/ajon rivit (alkavat "===" -rivin jälkeen) otetaan mukaan, ellei --all."""
+"""Merges the logs of the window management (wm-trace.log) and the test program (client-trace.log) in time order for comparison.
+Usage:  python3 host/tools/trace-merge.py [wm-trace.log client-trace.log ...]   (default: ~/.cache/pkdesktop/*.log)
+The lines start with a timestamp HH:MM:SS.mmm; only the lines of the latest session/run (after the "===" line) are taken, unless --all."""
 import glob
 import os
 import re
@@ -14,7 +14,7 @@ rows = []
 for path in args:
     lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
     if "--all" not in sys.argv:
-        starts = [i for i, l in enumerate(lines) if "===" in l and ("alkaa" in l)]
+        starts = [i for i, l in enumerate(lines) if "===" in l and ("begins" in l or "alkaa" in l)]
         if starts:
             lines = lines[starts[-1]:]
     for n, l in enumerate(lines):

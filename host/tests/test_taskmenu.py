@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Tehtäväpalkin ikkunavalikko (protokolla 14): oikea painike ikkunapainikkeessa. Isännän vähimmäisvalikko ilman tilaajaa, task_menu_subscribe ->
-task_menu_request, popup_menu -> menu_action, task_command (minimize, restore, maximize, snap, close), virheet sekä QML-palkin oikea painike.
-Ajaa isännän ilman näyttöä.
+"""The taskbar's window menu (protocol 14): a right click on a window button. The host's minimal menu without a subscriber, task_menu_subscribe ->
+task_menu_request, popup_menu -> menu_action, task_command (minimize, restore, maximize, snap, close), errors and the QML bar's right click.
+Runs the host without a display.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_taskmenu.py
+Usage (from the project's root):  python3 host/tests/test_taskmenu.py
 """
 import os
 import sys
@@ -33,7 +33,7 @@ def wait(fn, timeout=4):
 def main():
     with running_host() as (sock, cache, run):
         c = Client(sock)
-        c.hello("tehtavat")
+        c.hello("tasks")
 
         def popup(close=False):
             c.send({"action": "debug_popup", "close": close})
@@ -54,42 +54,42 @@ def main():
             return c.expect("error", 1)
 
         c.send({"action": "set_shell_qml", "target": "contextmenu", "source": src("contextmenu.qml")})
-        check(c.expect("error", 0.5) is None, "contextmenu.qml hyväksytään")
-        c.send({"action": "create_window", "window_id": "w1", "title": "Testi", "width": 300, "height": 200, "layout": "vbox",
+        check(c.expect("error", 0.5) is None, "contextmenu.qml is accepted")
+        c.send({"action": "create_window", "window_id": "w1", "title": "Test", "width": 300, "height": 200, "layout": "vbox",
                 "components": [{"type": "label", "id": "l", "text": "x"}]})
         time.sleep(0.5)
 
-        # --- ilman tilaajaa: isännän vähimmäisvalikko ---
+        # --- without a subscriber: the host's minimal menu ---
         right()
-        check(wait(lambda: popup()["open"]), "oikea painike avaa valikon (varapalkki)")
-        check(popup()["items"] == ["Pienennä", "Suurenna", "Pidä päällimmäisenä", "Sulje"], "vähimmäisvalikon rivit", popup())
-        pick(1)   # Suurenna
-        check(wait(lambda: popup()["open"] is False), "valinta sulkee valikon")
-        check(err({"action": "debug_task_menu", "row": 5})["code"] == "not_found", "riviä ei ole -> not_found")
+        check(wait(lambda: popup()["open"]), "a right click opens the menu (fallback bar)")
+        check(popup()["items"] == ["Minimize", "Maximize", "Always on top", "Close"], "the minimal menu's rows", popup())
+        pick(1)   # Maximize
+        check(wait(lambda: popup()["open"] is False), "choosing closes the menu")
+        check(err({"action": "debug_task_menu", "row": 5})["code"] == "not_found", "no such row -> not_found")
 
-        # --- tilaus: moduuli saa pyynnön ---
+        # --- subscription: the module gets the request ---
         c.send({"action": "task_menu_subscribe"})
         e = request()
-        check(e is not None, "task_menu_request saapuu tilaajalle")
+        check(e is not None, "task_menu_request arrives at the subscriber")
         if e is None:
             return R.summary()
-        check(e["title"] == "Testi" and e["owner"] == "module" and e["maximized"] is True and e["minimized"] is False,
-              "pyynnön tiedot (suurennettu moduulin ikkuna)", e)
-        check("xid" not in e and isinstance(e["task_id"], int) and "x" in e and "y" in e, "moduulin ikkunalla ei ole xid:tä", e)
+        check(e["title"] == "Test" and e["owner"] == "module" and e["maximized"] is True and e["minimized"] is False,
+              "the request's data (the module's maximized window)", e)
+        check("xid" not in e and isinstance(e["task_id"], int) and "x" in e and "y" in e, "the module's window has no xid", e)
         tid = e["task_id"]
-        check(popup()["open"] is False, "tilaajan ollessa isäntä ei avaa omaa valikkoa")
+        check(popup()["open"] is False, "while there is a subscriber the host does not open its own menu")
 
-        # --- popup_menu ja menu_action ---
-        items = [{"type": "item", "id": "a", "label": "Alfa"}, {"type": "separator"},
-                 {"type": "submenu", "label": "Siirrä", "items": [{"type": "item", "id": "snap_left", "label": "Vasen"}]},
-                 {"type": "item", "id": "g", "label": "Harmaa", "enabled": False}]
-        check(err({"action": "popup_menu", "menu": "task", "ref": tid, "items": items}) is None, "popup_menu hyväksytään")
-        check(wait(lambda: popup()["open"]), "valikko avautuu")
-        check(popup()["items"] == ["Alfa", "Siirrä", "Harmaa"], "moduulin rivit", popup())
+        # --- popup_menu and menu_action ---
+        items = [{"type": "item", "id": "a", "label": "Alpha"}, {"type": "separator"},
+                 {"type": "submenu", "label": "Move", "items": [{"type": "item", "id": "snap_left", "label": "Left"}]},
+                 {"type": "item", "id": "g", "label": "Grey", "enabled": False}]
+        check(err({"action": "popup_menu", "menu": "task", "ref": tid, "items": items}) is None, "popup_menu is accepted")
+        check(wait(lambda: popup()["open"]), "the menu opens")
+        check(popup()["items"] == ["Alpha", "Move", "Grey"], "the module's rows", popup())
         pick(0)
         a = c.expect("menu_action", 2)
-        check(a and a["menu"] == "task" and a["ref"] == tid and a["id"] == "a", "valinta tulee moduulille", a)
-        check(wait(lambda: popup()["open"] is False), "valinta sulkee valikon")
+        check(a and a["menu"] == "task" and a["ref"] == tid and a["id"] == "a", "the choice comes to the module", a)
+        check(wait(lambda: popup()["open"] is False), "choosing closes the menu")
 
         # --- task_command ---
         def state(key):
@@ -97,94 +97,94 @@ def main():
             return e[key] if e else None
 
         c.send({"action": "task_command", "task_id": tid, "command": "minimize"})
-        check(wait(lambda: state("minimized") is True), "minimize pienentää")
+        check(wait(lambda: state("minimized") is True), "minimize minimizes")
         c.send({"action": "task_command", "task_id": tid, "command": "restore"})
-        check(wait(lambda: state("minimized") is False), "restore palauttaa")
+        check(wait(lambda: state("minimized") is False), "restore restores")
         c.send({"action": "task_command", "task_id": tid, "command": "restore"})
-        check(wait(lambda: state("maximized") is False), "restore purkaa suurennuksen")
+        check(wait(lambda: state("maximized") is False), "restore undoes maximizing")
         c.send({"action": "task_command", "task_id": tid, "command": "maximize"})
-        check(wait(lambda: state("maximized") is True), "maximize suurentaa")
+        check(wait(lambda: state("maximized") is True), "maximize maximizes")
         c.send({"action": "task_command", "task_id": tid, "command": "snap_left"})
-        check(wait(lambda: state("maximized") is False), "snap_left purkaa suurennuksen")
+        check(wait(lambda: state("maximized") is False), "snap_left undoes maximizing")
         c.send({"action": "task_command", "task_id": tid, "command": "activate"})
-        check(wait(lambda: state("active") is True), "activate aktivoi")
+        check(wait(lambda: state("active") is True), "activate activates")
 
-        # --- aina päällimmäisenä, siirto ja koonmuutos ---
+        # --- always on top, moving and resizing ---
         c.send({"action": "task_command", "task_id": tid, "command": "above"})
-        check(wait(lambda: state("above") is True), "above vaihtaa tilan päälle (ilman on-kenttää)")
+        check(wait(lambda: state("above") is True), "above turns the state on (without the on field)")
         c.send({"action": "task_command", "task_id": tid, "command": "above", "on": False})
-        check(wait(lambda: state("above") is False), "above on=false poistaa tilan")
+        check(wait(lambda: state("above") is False), "above on=false removes the state")
         c.send({"action": "task_command", "task_id": tid, "command": "above", "on": True})
-        check(wait(lambda: state("above") is True), "above on=true asettaa tilan")
+        check(wait(lambda: state("above") is True), "above on=true sets the state")
 
         def geom():
             c.send({"action": "debug_state"})
-            w = next(x for x in c.expect("debug_state")["windows"] if x["title"] == "Testi")
+            w = next(x for x in c.expect("debug_state")["windows"] if x["title"] == "Test")
             return w["x"], w["y"], w["width"], w["height"]
 
         x0, y0, w0, h0 = geom()
         c.send({"action": "task_command", "task_id": tid, "command": "move_by", "dx": 40, "dy": 25})
-        check(wait(lambda: geom()[:2] == (x0 + 40, y0 + 25)), "move_by siirtää ikkunaa", (geom(), (x0, y0)))
+        check(wait(lambda: geom()[:2] == (x0 + 40, y0 + 25)), "move_by moves the window", (geom(), (x0, y0)))
         c.send({"action": "task_command", "task_id": tid, "command": "resize_by", "dw": 60, "dh": 30})
-        check(wait(lambda: geom()[2:] == (w0 + 60, h0 + 30)), "resize_by muuttaa kokoa", (geom(), (w0, h0)))
+        check(wait(lambda: geom()[2:] == (w0 + 60, h0 + 30)), "resize_by resizes", (geom(), (w0, h0)))
         c.send({"action": "task_command", "task_id": tid, "command": "move_by", "dx": -100000, "dy": 100000})
         x1, y1, w1, h1 = geom()
-        check(wait(lambda: geom()[0] <= -(w1 - 60) + 1 and geom()[1] > 0), "move_by ei vie ikkunaa kokonaan pois työpöydältä", geom())
+        check(wait(lambda: geom()[0] <= -(w1 - 60) + 1 and geom()[1] > 0), "move_by does not take the window completely off the desktop", geom())
         c.send({"action": "task_command", "task_id": tid, "command": "resize_by", "dw": -100000, "dh": -100000})
-        check(wait(lambda: geom()[2] >= 140 and geom()[3] >= 80 and geom()[2] < w1), "resize_by ei pienennä alle vähimmäiskoon", geom())
+        check(wait(lambda: geom()[2] >= 140 and geom()[3] >= 80 and geom()[2] < w1), "resize_by does not shrink below the minimum size", geom())
         c.send({"action": "task_command", "task_id": tid, "command": "maximize"})
         wait(lambda: state("maximized") is True)
-        check(err({"action": "task_command", "task_id": tid, "command": "move_by", "dx": 5, "dy": 5})["code"] == "bad_command", "suurennettua ikkunaa ei voi siirtää")
+        check(err({"action": "task_command", "task_id": tid, "command": "move_by", "dx": 5, "dy": 5})["code"] == "bad_command", "a maximized window cannot be moved")
         c.send({"action": "task_command", "task_id": tid, "command": "restore"})
-        check(wait(lambda: state("maximized") is False), "restore purkaa suurennuksen")
+        check(wait(lambda: state("maximized") is False), "restore undoes maximizing")
 
-        # --- virheet ---
-        check(err({"action": "task_command", "task_id": 9999, "command": "close"})["code"] == "not_found", "tuntematon ikkuna -> not_found")
-        check(err({"action": "task_command", "task_id": tid, "command": "tanssi"})["code"] == "bad_command", "tuntematon komento -> bad_command")
+        # --- errors ---
+        check(err({"action": "task_command", "task_id": 9999, "command": "close"})["code"] == "not_found", "an unknown window -> not_found")
+        check(err({"action": "task_command", "task_id": tid, "command": "dance"})["code"] == "bad_command", "an unknown command -> bad_command")
         check(err({"action": "task_command", "task_id": tid, "command": "to_workspace", "workspace": 1})["code"] == "bad_command",
-              "to_workspace vaatii muun ohjelman ikkunan")
-        check(err({"action": "task_command", "task_id": tid, "command": "kill"})["code"] == "bad_command", "kill vaatii muun ohjelman ikkunan")
-        check(err({"action": "task_command", "task_id": tid, "command": "sticky"})["code"] == "bad_command", "sticky vaatii muun ohjelman ikkunan")
-        check(err({"action": "task_command", "command": "close"})["code"] == "bad_request", "task_id puuttuu -> bad_request")
-        check(err({"action": "popup_menu", "menu": "task", "ref": 9999, "items": items})["code"] == "not_found", "popup_menu: tuntematon ikkuna")
-        check(err({"action": "popup_menu", "menu": "muu", "ref": tid, "items": items})["code"] == "bad_request", "popup_menu: tuntematon valikko")
-        check(err({"action": "popup_menu", "menu": "task", "ref": tid, "items": [{"type": "item", "label": "ilman id:tä"}]})["code"] == "bad_menu",
-              "popup_menu: virheellinen valikko")
+              "to_workspace requires another program's window")
+        check(err({"action": "task_command", "task_id": tid, "command": "kill"})["code"] == "bad_command", "kill requires another program's window")
+        check(err({"action": "task_command", "task_id": tid, "command": "sticky"})["code"] == "bad_command", "sticky requires another program's window")
+        check(err({"action": "task_command", "command": "close"})["code"] == "bad_request", "task_id missing -> bad_request")
+        check(err({"action": "popup_menu", "menu": "task", "ref": 9999, "items": items})["code"] == "not_found", "popup_menu: unknown window")
+        check(err({"action": "popup_menu", "menu": "other", "ref": tid, "items": items})["code"] == "bad_request", "popup_menu: unknown menu")
+        check(err({"action": "popup_menu", "menu": "task", "ref": tid, "items": [{"type": "item", "label": "without an id"}]})["code"] == "bad_menu",
+              "popup_menu: invalid menu")
 
-        # --- QML-palkin oikea painike ---
-        data = {"locale": "fi", "timeFormat": "HH:mm", "dateFormat": "d.M.yyyy"}
+        # --- the QML bar's right click ---
+        data = {"locale": "en", "timeFormat": "HH:mm", "dateFormat": "yyyy-MM-dd"}
         c.send({"action": "set_shell_qml", "target": "taskbar", "source": src("taskbar.qml"), "data": data})
-        check(c.expect("error", 0.5) is None, "taskbar.qml hyväksytään")
+        check(c.expect("error", 0.5) is None, "taskbar.qml is accepted")
         time.sleep(0.5)
         c.send({"action": "debug_qml_invoke", "window_id": "@taskbar", "object": "task:0", "method": "rightClick"})
         e = c.expect("task_menu_request", 3)
-        check(e is not None and e["task_id"] == tid and e["title"] == "Testi", "QML-painikkeen oikea painike lähettää pyynnön", e)
+        check(e is not None and e["task_id"] == tid and e["title"] == "Test", "the QML button's right click sends the request", e)
 
-        # --- otsikkopalkin oikea painike ---
+        # --- the title bar's right click ---
         c.send({"action": "set_shell_qml", "target": "windowframe", "source": src("windowframe.qml")})
-        check(c.expect("error", 0.5) is None, "windowframe.qml hyväksytään")
-        c.send({"action": "create_window", "window_id": "w2", "title": "Kehys", "width": 300, "height": 200, "layout": "vbox",
+        check(c.expect("error", 0.5) is None, "windowframe.qml is accepted")
+        c.send({"action": "create_window", "window_id": "w2", "title": "Frame", "width": 300, "height": 200, "layout": "vbox",
                 "components": [{"type": "label", "id": "l", "text": "x"}]})
         time.sleep(0.6)
-        c.send({"action": "debug_qml_invoke", "window_id": "@frame:Kehys", "object": "titlebar-menu", "method": "rightClick"})
+        c.send({"action": "debug_qml_invoke", "window_id": "@frame:Frame", "object": "titlebar-menu", "method": "rightClick"})
         e = c.expect("task_menu_request", 3)
-        check(e is not None and e["title"] == "Kehys", "otsikkopalkin oikea painike lähettää saman pyynnön", e)
+        check(e is not None and e["title"] == "Frame", "the title bar's right click sends the same request", e)
 
-        # --- tehtäväpalkin QML:n omat tapahtumat kulkevat moduulille ---
+        # --- the taskbar QML's own events go to the module ---
         c.send({"action": "set_shell_qml", "target": "taskbar", "source": "import QtQuick\nItem { objectName: 'probe'\n  function fire() { host.send('launch', { id: 'xterm' }) }\n  function fireStart() { host.send('start', { x: 0 }) } }"})
-        check(c.expect("error", 0.5) is None, "oma tehtäväpalkki-QML hyväksytään")
+        check(c.expect("error", 0.5) is None, "our own taskbar QML is accepted")
         time.sleep(0.3)
         c.send({"action": "debug_qml_invoke", "window_id": "@taskbar", "object": "probe", "method": "fire"})
         e = c.expect("shell_qml_event", 3)
-        check(e is not None and e["target"] == "taskbar" and e["name"] == "launch" and e["value"] == {"id": "xterm"}, "tuntematon QML-tapahtuma välitetään moduulille", e)
+        check(e is not None and e["target"] == "taskbar" and e["name"] == "launch" and e["value"] == {"id": "xterm"}, "an unknown QML event is passed to the module", e)
 
-        # --- tilauksen peruutus: takaisin vähimmäisvalikkoon ---
+        # --- cancelling the subscription: back to the minimal menu ---
         c.send({"action": "task_menu_unsubscribe"})
         right()
-        check(wait(lambda: popup()["open"]), "tilauksen jälkeen isäntä näyttää oman valikon")
-        check(popup()["items"] == ["Pienennä", "Suurenna", "Pidä päällimmäisenä", "Sulje"], "vähimmäisvalikko palaa", popup())
-        pick(3)   # Sulje
-        check(wait(lambda: (lambda x: x and x["code"] == "not_found")(err({"action": "debug_task_menu", "row": 1}))), "sulje-valinta sulki ikkunan (tehtäväpalkissa on enää yksi rivi)")
+        check(wait(lambda: popup()["open"]), "after the subscription the host shows its own menu")
+        check(popup()["items"] == ["Minimize", "Maximize", "Always on top", "Close"], "the minimal menu comes back", popup())
+        pick(3)   # Close
+        check(wait(lambda: (lambda x: x and x["code"] == "not_found")(err({"action": "debug_task_menu", "row": 1}))), "the close choice closed the window (the taskbar has only one row left)")
 
     return R.summary()
 

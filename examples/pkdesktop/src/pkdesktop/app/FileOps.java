@@ -19,8 +19,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Tiedostotoiminnot tavallista työpöytää varten: avaaminen oletusohjelmalla, uudelleennimeäminen, kopiointi, siirto, uusien tiedostojen ja kansioiden luonti sekä
- * roskakori freedesktop.org-määrityksen mukaan ({@code $XDG_DATA_HOME/Trash}). Lisäksi tiedostotyyppiä vastaavan kuvakkeen valinta.
+ * File operations for an ordinary desktop: opening with the default program, renaming, copying, moving, creating new files and folders and
+ * the trash according to the freedesktop.org specification ({@code $XDG_DATA_HOME/Trash}). Also choosing the icon matching the file type.
  *
  * @author petri
  */
@@ -28,14 +28,14 @@ final class FileOps {
 
     private FileOps() { }
 
-    // --- avaaminen ---
+    // --- opening ---
 
-    /** Avaa tiedoston oletusohjelmalla ({@code xdg-open}, muuten {@code gio open}); {@code PKSESSION_OPENER} korvaa avaajan (testit). Palauttaa virheen tai null. */
+    /** Opens the file with the default program ({@code xdg-open}, otherwise {@code gio open}); {@code PKSESSION_OPENER} replaces the opener (tests). Returns an error or null. */
     static String open(Path file, Map<String, String> env) {
         if (Files.isDirectory( file ) && ( System.getenv( "PKSESSION_OPENER" ) == null || System.getenv( "PKSESSION_OPENER" ).isBlank() )) return openFolder( file, env );
         String opener = System.getenv( "PKSESSION_OPENER" );
         if (opener == null || opener.isBlank()) opener = AppEntries.executableExists( "xdg-open" ) ? "xdg-open" : AppEntries.executableExists( "gio" ) ? "gio" : null;
-        if (opener == null) return "Avaajaa (xdg-open) ei löytynyt";
+        if (opener == null) return "No opener (xdg-open) found";
         List<String> cmd = opener.equals( "gio" ) ? List.of( "gio", "open", file.toString() ) : List.of( opener, file.toString() );
         return AppEntries.run( cmd, file.getParent() == null ? null : file.getParent().toString(), env );
     }
@@ -43,8 +43,8 @@ final class FileOps {
     private static final List<String> FILE_MANAGERS = List.of( "thunar", "nautilus", "dolphin", "pcmanfm", "pcmanfm-qt", "nemo", "caja", "spacefm", "doublecmd", "krusader" );
 
     /**
-     * Avaa kansion tiedostonhallinnassa. Oletussovellus ({@code xdg-open}) voi olla jokin muu kansioita käsittelevä ohjelma (esim. levynkäyttöanalysaattori),
-     * joten käytetään ensin asennettua tunnettua tiedostonhallintaa ({@code PKSESSION_FILEMANAGER} korvaa valinnan) ja vasta sitten oletusta.
+     * Opens a folder in the file manager. The default application ({@code xdg-open}) may be some other program handling folders (e.g. a disk usage analyzer),
+     * so an installed known file manager is used first ({@code PKSESSION_FILEMANAGER} replaces the choice) and only then the default.
      */
     static String openFolder(Path dir, Map<String, String> env) {
         String chosen = System.getenv( "PKSESSION_FILEMANAGER" );
@@ -53,24 +53,24 @@ final class FileOps {
             if (AppEntries.executableExists( fm )) return AppEntries.run( List.of( fm, dir.toString() ), dir.toString(), env );
         }
         String opener = AppEntries.executableExists( "xdg-open" ) ? "xdg-open" : AppEntries.executableExists( "gio" ) ? "gio" : null;
-        if (opener == null) return "Tiedostonhallintaa ei löytynyt";
+        if (opener == null) return "No file manager found";
         return AppEntries.run( opener.equals( "gio" ) ? List.of( "gio", "open", dir.toString() ) : List.of( opener, dir.toString() ), dir.toString(), env );
     }
 
-    // --- nimet ---
+    // --- names ---
 
     static final int MAX_NAME = 255;
 
-    /** Tarkistaa tiedostonimen: ei tyhjä, ei polkuerottimia, ei . tai .., enintään 255 tavua. Palauttaa virheen tai null. */
+    /** Checks a file name: not empty, no path separators, not . or .., at most 255 bytes. Returns an error or null. */
     static String checkName(String name) {
-        if (name == null || name.isBlank()) return "Nimi ei saa olla tyhjä";
-        if (name.equals( "." ) || name.equals( ".." )) return "Nimi ei kelpaa";
-        if (name.indexOf( '/' ) >= 0 || name.indexOf( '\0' ) >= 0) return "Nimessä ei saa olla merkkiä /";
-        if (name.getBytes( StandardCharsets.UTF_8 ).length > MAX_NAME) return "Nimi on liian pitkä";
+        if (name == null || name.isBlank()) return "The name must not be empty";
+        if (name.equals( "." ) || name.equals( ".." )) return "Invalid name";
+        if (name.indexOf( '/' ) >= 0 || name.indexOf( '\0' ) >= 0) return "The name must not contain the character /";
+        if (name.getBytes( StandardCharsets.UTF_8 ).length > MAX_NAME) return "The name is too long";
         return null;
     }
 
-    /** Vapaa kohdenimi kansiossa: nimi, muuten "nimi (2).pääte", "nimi (3).pääte"… */
+    /** A free target name in the folder: the name, otherwise "name (2).ext", "name (3).ext"… */
     static Path uniqueTarget(Path dir, String name) {
         Path p = dir.resolve( name );
         if (!Files.exists( p, java.nio.file.LinkOption.NOFOLLOW_LINKS )) return p;
@@ -80,29 +80,29 @@ final class FileOps {
             p = dir.resolve( base + " (" + i + ")" + ext );
             if (!Files.exists( p, java.nio.file.LinkOption.NOFOLLOW_LINKS )) return p;
         }
-        throw new IllegalStateException( "Vapaata nimeä ei löytynyt" );
+        throw new IllegalStateException( "No free name found" );
     }
 
-    /** Nimeää tiedoston tai kansion uudelleen samassa kansiossa; olemassa olevan päälle ei kirjoiteta. */
+    /** Renames a file or a folder in the same folder; an existing one is not overwritten. */
     static Path rename(Path src, String newName) throws IOException {
         String err = checkName( newName );
         if (err != null) throw new IOException( err );
         Path target = src.resolveSibling( newName );
         if (target.equals( src )) return src;
-        if (Files.exists( target, java.nio.file.LinkOption.NOFOLLOW_LINKS )) throw new IOException( "Kohde \"" + newName + "\" on jo olemassa" );
+        if (Files.exists( target, java.nio.file.LinkOption.NOFOLLOW_LINKS )) throw new IOException( "The target \"" + newName + "\" already exists" );
         Files.move( src, target );
         return target;
     }
 
-    // --- kopiointi ja siirto ---
+    // --- copying and moving ---
 
-    /** Siirtää kansioon ({@code unique}: vapaa nimi, jos kohde on jo olemassa). Kansiota ei voi siirtää omaan sisäänsä. */
+    /** Moves into a folder ({@code unique}: a free name if the target already exists). A folder cannot be moved into itself. */
     static Path move(Path src, Path dir) throws IOException {
-        if (Files.isDirectory( src ) && ( dir.toAbsolutePath().normalize().startsWith( src.toAbsolutePath().normalize() ) )) throw new IOException( "Kansiota ei voi siirtää itsensä sisään" );
+        if (Files.isDirectory( src ) && ( dir.toAbsolutePath().normalize().startsWith( src.toAbsolutePath().normalize() ) )) throw new IOException( "A folder cannot be moved into itself" );
         Path target = uniqueTarget( dir, src.getFileName().toString() );
         try {
             Files.move( src, target, StandardCopyOption.ATOMIC_MOVE );
-        } catch (IOException ex) {   // toinen levy: kopioi ja poista
+        } catch (IOException ex) {   // another disk: copy and delete
             copyTree( src, target );
             deleteTree( src );
         }
@@ -110,7 +110,7 @@ final class FileOps {
     }
 
     static Path copy(Path src, Path dir) throws IOException {
-        if (Files.isDirectory( src ) && dir.toAbsolutePath().normalize().startsWith( src.toAbsolutePath().normalize() )) throw new IOException( "Kansiota ei voi kopioida itsensä sisään" );
+        if (Files.isDirectory( src ) && dir.toAbsolutePath().normalize().startsWith( src.toAbsolutePath().normalize() )) throw new IOException( "A folder cannot be copied into itself" );
         Path target = uniqueTarget( dir, src.getFileName().toString() );
         copyTree( src, target );
         return target;
@@ -158,7 +158,7 @@ final class FileOps {
         try {
             return Files.createDirectory( p );
         } catch (FileAlreadyExistsException ex) {
-            throw new IOException( "\"" + name + "\" on jo olemassa" );
+            throw new IOException( "\"" + name + "\" already exists" );
         }
     }
 
@@ -168,13 +168,13 @@ final class FileOps {
         try {
             return Files.createFile( dir.resolve( name ) );
         } catch (FileAlreadyExistsException ex) {
-            throw new IOException( "\"" + name + "\" on jo olemassa" );
+            throw new IOException( "\"" + name + "\" already exists" );
         }
     }
 
-    // --- roskakori ---
+    // --- trash ---
 
-    /** Siirtää roskakoriin ({@code Trash/files} ja {@code Trash/info}); palauttaa roskakoriin joutuneen tiedoston polun. */
+    /** Moves to the trash ({@code Trash/files} and {@code Trash/info}); returns the path of the file that went to the trash. */
     static Path trash(Path file, Path dataHome) throws IOException {
         Path trash = dataHome.resolve( "Trash" );
         Path files = trash.resolve( "files" ), info = trash.resolve( "info" );
@@ -204,11 +204,11 @@ final class FileOps {
         return sb.length() == 0 ? "/" : sb.toString();
     }
 
-    // --- kuvakkeet ja tekstit ---
+    // --- icons and texts ---
 
     private static final Set<String> IMAGES = Set.of( "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "tif", "tiff", "ico" );
 
-    /** Tiedoston kuvake: kuvatiedosto näytetään pienoiskuvana ({@code path:}), muut tyyppiä vastaavana teeman kuvakkeena ({@code theme:}). */
+    /** The file's icon: an image file is shown as a thumbnail ({@code path:}), others as the theme icon matching the type ({@code theme:}). */
     static String iconFor(Path file, boolean directory) {
         if (directory) return "theme:folder";
         String name = file.getFileName().toString().toLowerCase( Locale.ROOT );
@@ -236,13 +236,13 @@ final class FileOps {
         };
     }
 
-    /** Koko luettavassa muodossa (esim. 12 kt, 3,4 Mt). */
+    /** The size in a readable form (e.g. 12 kB, 3.4 MB). */
     static String sizeText(long bytes) {
-        if (bytes < 1024) return bytes + " t";
+        if (bytes < 1024) return bytes + " B";
         double v = bytes / 1024.0;
-        String[] units = { "kt", "Mt", "Gt", "Tt" };
+        String[] units = { "kB", "MB", "GB", "TB" };
         int i = 0;
         while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-        return String.format( Locale.forLanguageTag( "fi" ), v < 10 ? "%.1f %s" : "%.0f %s", v, units[i] );
+        return String.format( Locale.ROOT, v < 10 ? "%.1f %s" : "%.0f %s", v, units[i] );
     }
 }

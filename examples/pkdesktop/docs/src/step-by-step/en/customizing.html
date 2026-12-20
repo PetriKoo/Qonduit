@@ -13,7 +13,7 @@ markup: fences
 <li>the <code>spec/</code> folder <strong>inside the jar</strong></li>
 <li>a <code>spec/</code> folder in the current directory (when you run from a checkout without the jar)</li>
 </ol>
-<p>So a single file in your folder replaces the built-in one; every other file keeps coming from the jar. When your file is used, the session log says so (<code>Käytetään käyttäjän omaa tiedostoa: …</code>).</p>
+<p>So a single file in your folder replaces the built-in one; every other file keeps coming from the jar. (One exception: in <code>screens.xml</code> a key missing from your file still gets the built-in text, so an older translation keeps working when new texts are added.) When your file is used, the session log says so (<code>Using the user's own file: …</code>).</p>
 ::: why
 This is the same idea as <code>/etc</code> versus <code>~/.config</code> everywhere in Linux: the project ships defaults, you ship differences. It also means your customizations survive updates of the project, and one broken file of yours is easy to find – delete it and the default returns.
 :::
@@ -47,13 +47,12 @@ PKDESKTOP_USER_SPEC=$HOME/.config/pkdesktop/spec PKD_DIR=$PWD nested-desktop
 ```
 <p>The nested desktop has a temporary home folder, so it would not see your files; the environment variable points it at the real ones. Edit, close the nested window with Ctrl+C, run again.</p>
 
-<h2>Step 2 – Switch the interface to English</h2>
-<p>PKDesktop was written in Finnish, so its texts are Finnish by default: the Start button says <em>Käynnistä</em>, the session entry <em>Lopeta istunto</em>. All texts are data, so a translation is a file copy. The guide ships complete English files with exactly the keys of the originals:</p>
+<h2>Step 2 – Translate the interface</h2>
+<p>PKDesktop's texts are data: the Start button, the session entry <em>End session</em> and every other word come from two files in the jar's <code>spec/</code> folder. To use another language, put copies of them in your folder (the jar's files are in <code>spec/strings.xml</code> and <code>spec/screens.xml</code> of the project) and translate the values:</p>
 ```bash
-cp docs/src/step-by-step/code/spec/strings.en.xml ~/.config/pkdesktop/spec/strings.xml
-cp docs/src/step-by-step/code/spec/screens.en.xml ~/.config/pkdesktop/spec/screens.xml
+cp spec/strings.xml spec/screens.xml ~/.config/pkdesktop/spec/
 ```
-<p>Run the nested desktop again: the Start button, the menu categories, the trash, the dialogs and the clock (now <code>Fri 4 Dec 2026</code>) are English.</p>
+<p>Run the nested desktop again: the texts you changed show at once.</p>
 <table>
 <tr><th>File</th><th>What it translates</th></tr>
 <tr><td><code>strings.xml</code></td><td>texts the <em>host</em> draws: Start button, window button tooltips, the shutdown question, the clock format of the host (<code>locale</code>, <code>clock.*</code> keys)</td></tr>

@@ -18,45 +18,45 @@
 class QDBusServiceWatcher;
 class WatcherAdaptor;
 
-/// Ilmoitusalue (system tray) D-Bus:in StatusNotifierItem-protokollalla: isäntä on StatusNotifierWatcher (jos kukaan muu ei ole) ja StatusNotifierHost.
-/// Ohjelmat rekisteröivät kuvakkeensa, isäntä hakee niiden tiedot ja antaa listan tehtäväpalkin QML:lle (`model()`); klikkaukset ja valikot
-/// välitetään takaisin ohjelmille. Valikko haetaan com.canonical.dbusmenu-rajapinnalla ja näytetään isännän kontekstivalikkona.
+/// The notification area (system tray) with D-Bus's StatusNotifierItem protocol: the host is the StatusNotifierWatcher (if no one else is) and a StatusNotifierHost.
+/// Programs register their icons, the host fetches their data and gives the list to the taskbar's QML (`model()`); clicks and menus
+/// are passed back to the programs. The menu is fetched with the com.canonical.dbusmenu interface and shown as the host's context menu.
 class TrayHost : public QObject, protected QDBusContext {
     Q_OBJECT
 public:
     explicit TrayHost(QObject* parent = nullptr);
     ~TrayHost() override;
 
-    /// Rekisteröityy istuntobussiin; false, jos väylää ei ole.
+    /// Registers on the session bus; false if there is no bus.
     bool start();
     bool running() const { return running_; }
-    /// "watcher" (isäntä omistaa StatusNotifierWatcherin) tai "client" (toinen watcher oli jo olemassa); tyhjä, jos ei käynnissä.
+    /// "watcher" (the host owns the StatusNotifierWatcher) or "client" (another watcher already existed); empty if not running.
     QString mode() const { return mode_; }
 
-    /// Näkyvät kuvakkeet QML:lle: id, title, tip, icon (data-URL), status, hasMenu.
+    /// The visible icons for the QML: id, title, tip, icon (data URL), status, hasMenu.
     QVariantList model() const;
 
-    /// Toiminnot kuvakkeelle (id kuten mallissa); koordinaatit ruudulla.
+    /// Actions for an icon (id as in the model); coordinates on the screen.
     void activate(int id, const QPoint& pos);
     void secondaryActivate(int id, const QPoint& pos);
     void scroll(int id, int delta, bool horizontal);
-    /// Kontekstivalikko: dbusmenu-valikko palautetaan `menuReady`-signaalilla, muuten kutsutaan ohjelman ContextMenu.
+    /// Context menu: a dbusmenu menu is returned with the `menuReady` signal, otherwise the program's ContextMenu is called.
     void contextMenu(int id, const QPoint& pos);
-    /// Valittu dbusmenu-kohta (MenuEntry::id on dbusmenun kohdan numero).
+    /// A chosen dbusmenu entry (MenuEntry::id is the dbusmenu entry's number).
     void menuClick(int id, int menuItem);
-    /// Valikko suljettiin (päivityksiä ei enää seurata).
+    /// The menu was closed (updates are no longer followed).
     void menuClosed();
 
-    /// Watcher-adapterin kutsuma: rekisteröinti (`service` on ohjelman antama merkkijono, `sender` lähettäjän väylänimi).
+    /// Called by the watcher adapter: registration (`service` is the string given by the program, `sender` the sender's bus name).
     void registerItem(const QString& service, const QString& sender);
     void registerHost(const QString& service);
     QStringList registeredItems() const;
-    /// Käsiteltävän D-Bus-kutsun lähettäjä (vain kutsun aikana).
+    /// The sender of the D-Bus call being handled (only during the call).
     QString callerService() const { return QDBusContext::message().service(); }
 
 signals:
     void changed();
-    /// Avoimen dbusmenu-valikon asettelu muuttui (LayoutUpdated): valikko haetaan uudelleen samaan kohtaan.
+    /// The layout of the open dbusmenu menu changed (LayoutUpdated): the menu is fetched again at the same place.
     void menuChanged(int id, const QPoint& pos);
     void menuReady(int id, const QList<MenuEntry>& entries, const QPoint& pos);
 

@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Muiden ohjelmien (X11) ikkunoiden säännöt. PKDesktop-moduuli lähettää nämä isännälle käynnistyessään (wm_set_rules,
-  ../../protocol.md luku 12.3); isäntä soveltaa niitä heti, kun ikkuna avautuu. Säännöt luetaan ylhäältä alas, ja
-  jokaisen ominaisuuden (place, x/y, width/height, state, decorated, taskbar) määrää ensimmäinen sitä asettava osuva sääntö.
+  Rules for other programs' (X11) windows. The PKDesktop module sends these to the host when it starts (wm_set_rules,
+  ../../protocol.md chapter 12.3); the host applies them as soon as a window opens. The rules are read from top to bottom, and
+  each property (place, x/y, width/height, state, decorated, taskbar) is decided by the first matching rule that sets it.
 
-  Ehdot: class (WM_CLASS, esim. XTerm tai firefox), title_contains (otsikko sisältää), type (normal | dialog | splash | notification).
-  Toimet: place = cascade | center | client | top_left | top_right | bottom_left | bottom_right;
-          x + y (kiinteä paikka), width + height (koko, vähintään 50), state = normal | maximized | minimized | fullscreen,
-          decorated (kehys), taskbar (painike tehtäväpalkissa).
+  Conditions: class (WM_CLASS, e.g. XTerm or firefox), title_contains (the title contains), type (normal | dialog | splash | notification).
+  Actions: place = cascade | center | client | top_left | top_right | bottom_left | bottom_right;
+          x + y (a fixed position), width + height (size, at least 50), state = normal | maximized | minimized | fullscreen,
+          decorated (frame), taskbar (a button in the taskbar).
 
-  Esimerkkejä (poista kommentit käyttääksesi):
+  Examples (remove the comments to use them):
     <rule class="xterm" place="top_left" width="800" height="500"/>
     <rule class="firefox" state="maximized"/>
-    <rule title_contains="Vahvista" place="center" taskbar="false"/>
+    <rule title_contains="Confirm" place="center" taskbar="false"/>
 -->
 <pkdesktop-windows version="1">
-  <!-- ohjelmien oma valintaikkuna (transient) keskelle -->
+  <!-- programs' own dialogs (transient) centered -->
   <rule type="dialog" place="center"/>
-  <!-- aloituskuvat (splash): keskelle, ilman kehystä ja tehtäväpalkin painiketta -->
+  <!-- splash screens: centered, without a frame and a taskbar button -->
   <rule type="splash" place="center" decorated="false" taskbar="false"/>
 </pkdesktop-windows>

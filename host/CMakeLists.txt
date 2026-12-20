@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-# Versio luetaan Qonduitin VERSION-tiedostosta (VERSION)
+# The version is read from Qonduit's VERSION file
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" QONDUIT_VERSION)
 string(STRIP "${QONDUIT_VERSION}" QONDUIT_VERSION)
 project(qonduit VERSION ${QONDUIT_VERSION} LANGUAGES CXX)
@@ -80,6 +80,6 @@ target_link_libraries(qonduit-host PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::
 target_compile_options(qonduit-host PRIVATE -Wall -Wextra)
 target_compile_definitions(qonduit-host PRIVATE QONDUIT_VERSION="${PROJECT_VERSION}")
 
-# pkprobe: X11-koeohjelma ikkunanhallinnan vianetsintään (kirjaa ohjelman puolen keskustelun; ks. host/tools/pkprobe.cpp)
+# pkprobe: an X11 test program for debugging the window management (logs the program's side of the conversation; see host/tools/pkprobe.cpp)
 add_executable(pkprobe tools/pkprobe.cpp)
 target_link_libraries(pkprobe PRIVATE PkgConfig::XCB)

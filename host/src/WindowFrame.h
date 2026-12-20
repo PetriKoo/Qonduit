@@ -12,56 +12,56 @@ class FrameWindow;
 class FrameRegistry;
 class QmlView;
 
-/// Isännän näytöt (työpöydän globaalit koordinaatit): `--monitors`-valinta tai Qt:n näytöt. Yhdellä näytöllä lista on yksi suorakulmio tai tyhjä.
+/// The host's displays (the desktop's global coordinates): the `--monitors` option or Qt's displays. With one display the list is one rectangle or empty.
 QList<QRect> hostMonitors();
 void setHostMonitors(const QList<QRect>& monitors);
 
-/// Näyttö nimineen (usean näytön työpöydät): `primary` on päänäyttö (tehtäväpalkki ja pääikonipaneeli).
+/// A display with its name (desktops on several displays): `primary` is the primary display (taskbar and main icon pane).
 struct MonitorInfo {
     QString name;
-    QRect rect;   // globaalit koordinaatit
+    QRect rect;   // global coordinates
     bool primary = false;
 };
-/// Näytöt nimineen; `--monitors`-valinnalla nimet ovat M1, M2…; päänäyttö on {@link setPrimaryMonitor}in valinta, muuten Qt:n päänäyttö (tai ensimmäinen).
+/// The displays with their names; with the `--monitors` option the names are M1, M2…; the primary display is the choice of {@link setPrimaryMonitor}, otherwise Qt's primary display (or the first).
 QList<MonitorInfo> hostMonitorInfos();
-/// Valitsee päänäytön nimellä (tyhjä tai tuntematon = oletus).
+/// Chooses the primary display by name (empty or unknown = the default).
 void setPrimaryMonitor(const QString& name);
 QString primaryMonitorName();
-/// Ikkuna on suurennettu (Qt:n suurennus tai usean näytön tilassa "näytön täyttö").
+/// The window is maximized (Qt's maximize or, with several displays, "filling the display").
 bool isZoomed(FrameWindow* sub);
-/// Suurentaa ikkunan tai palauttaa sen: yhdellä näytöllä Qt:n suurennus, usealla ikkuna täyttää näytön, jolla se on (palautus muistaa edellisen koon ja paikan).
+/// Maximizes or restores the window: with one display Qt's maximize, with several the window fills the display it is on (restoring remembers the previous size and position).
 void zoomSub(FrameWindow* sub, bool on, QMdiArea* desktop, bool full = false);
-/// Kiinnittää ikkunan sen näytön vasempaan tai oikeaan puolikkaaseen, jolla se on (pienennetty palautetaan ja suurennus puretaan ensin).
+/// Snaps the window to the left or right half of the display it is on (a minimized one is restored and maximizing undone first).
 void snapSub(FrameWindow* sub, bool left, QMdiArea* desktop);
-/// Näyttö (työpöydän viewportin koordinaateissa), jolla annettu piste (viewportin koordinaatit) on; yhdellä näytöllä koko viewport.
+/// The display (in the desktop viewport's coordinates) the given point (viewport coordinates) is on; with one display the whole viewport.
 QRect monitorAt(QMdiArea* desktop, const QPoint& viewportPoint);
 
-/// Ikkunan (FrameWindow) kehys: otsikkopalkki on moduulin lähettämä QML (set_shell_qml, target windowframe; protokolla 13.6), reunus piirretään teeman värillä
-/// (frame_active / frame_inactive). Isäntä toteuttaa vain tapahtumat: siirto, koonmuutos reunoista, pienennys, suurennus, sulku ja aktivointi.
-/// Sisältö (`content`) on kehyksen sisällä; ikkuna on oma ylätason FrameWindow.
+/// A window's (FrameWindow's) frame: the title bar is QML sent by the module (set_shell_qml, target windowframe; protocol 13.6), the border is drawn in the theme's color
+/// (frame_active / frame_inactive). The host implements only the events: moving, resizing from the edges, minimizing, maximizing, closing and activation.
+/// The content (`content`) is inside the frame; the window is a top-level FrameWindow of its own.
 class WindowFrame : public QWidget {
     Q_OBJECT
 public:
-    /// Luo kehyksen sisällölle; palauttaa nullin, jos QML ei lataudu (silloin käytetään Qt:n omaa kehystä).
+    /// Creates a frame for the content; returns null if the QML does not load (then Qt's own frame is used).
     static WindowFrame* create(FrameRegistry* registry, QWidget* content, const QString& qml, const QVariantMap& extra);
 
-    /// Liittää kehyksen ikkunaan (sub on kehyksen vanhempi addSubWindow'n jälkeen).
+    /// Attaches the frame to the window (sub is the frame's parent after addSubWindow).
     void attach(FrameWindow* sub);
     QmlView* titleView() const { return title_; }
 
-    /// Koonmuutoksen lisärajoitin (WM_NORMAL_HINTS: askeleet, kuvasuhde): ulkomitta sisään, sallittu ulkomitta ulos. Tyhjä = ei lisärajoja.
+    /// An extra limiter for resizing (WM_NORMAL_HINTS: increments, aspect ratio): the outer size in, the allowed outer size out. Empty = no extra limits.
     void setConstrain(std::function<QSize(const QSize&)> fn) { constrain_ = std::move(fn); }
 
-    /// Muuttaa ikkunan kokoa `dw`×`dh` (kehyksen oma ja ohjelman WM_NORMAL_HINTS-rajat huomioiden); false, jos ikkuna on suurennettu.
+    /// Resizes the window by `dw`×`dh` (respecting the frame's own and the program's WM_NORMAL_HINTS limits); false if the window is maximized.
     bool resizeBy(int dw, int dh);
 
-    /// Koko ruudun tila: otsikkopalkki ja reunus piiloon (false) tai takaisin (true).
+    /// Full-screen mode: the title bar and border hidden (false) or back (true).
     void setChrome(bool on);
 
-    /// Moduulin QML vaihtui: otsikkopalkki ladataan uudelleen (myös jo auki oleville ikkunoille).
+    /// The module's QML changed: the title bar is reloaded (also for windows already open).
     void reload(const QString& qml, const QVariantMap& extra);
 
-    /// Teema tai otsikko muuttui: päivittää QML:n tiedot.
+    /// The theme or the title changed: updates the QML's data.
     void refresh();
 
 protected:
@@ -84,7 +84,7 @@ private:
     QPointer<FrameWindow> sub_;
     int border_;
     int titleHeight_;
-    int edges_ = 0;           // käynnissä oleva koonmuutos (Qt::Edges-bitit), 0 = ei
+    int edges_ = 0;           // the resize in progress (Qt::Edges bits), 0 = none
     QPoint pressGlobal_;
     QRect pressGeometry_;
 };

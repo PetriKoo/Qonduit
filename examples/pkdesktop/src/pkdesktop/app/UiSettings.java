@@ -14,8 +14,8 @@ import pkdesktop.SpecFiles;
 import qonduit.client.HostClient;
 
 /**
- * Lukee isännän teeman ja tekstit määrittelykansiosta (spec/theme.xml, spec/strings.xml) ja lähettää ne isännälle
- * (protokolla luku 9). Ulkoasun ja tekstien muuttaminen vaatii vain näiden tiedostojen muokkaamisen.
+ * Reads the host's theme and texts from the definition folder (spec/theme.xml, spec/strings.xml) and sends them to the host
+ * (protocol chapter 9). Changing the look and the texts needs only editing these files.
  *
  * @author petri
  */
@@ -23,19 +23,19 @@ final class UiSettings {
 
     private UiSettings() { }
 
-    /** Lähettää teeman ja kielipaketin, jos tiedostot löytyvät. Virhe tiedostossa ei estä käynnistystä. */
+    /** Sends the theme and the language pack if the files are found. An error in a file does not prevent starting. */
     static void apply(HostClient host) {
         try {
             Map<String, Object> theme = theme();
             if (theme != null) host.ui().setTheme( theme );
         } catch (Exception ex) {
-            System.err.println( "Teeman luku epäonnistui (spec/theme.xml): " + ex );
+            System.err.println( "Reading the theme failed (spec/theme.xml): " + ex );
         }
         try {
             Map<String, String> strings = strings();
             if (strings != null) host.ui().setStrings( strings );
         } catch (Exception ex) {
-            System.err.println( "Tekstien luku epäonnistui (spec/strings.xml): " + ex );
+            System.err.println( "Reading the texts failed (spec/strings.xml): " + ex );
         }
     }
 
@@ -58,7 +58,7 @@ final class UiSettings {
                 case "wallpaper" -> {
                     Map<String, Object> wp = new LinkedHashMap<>();
                     for (Map.Entry<String, String> e : strings( section ).entrySet()) {
-                        if (!e.getValue().isEmpty()) wp.put( e.getKey(), e.getValue() );   // tyhjä file ei ole kelvollinen nimi
+                        if (!e.getValue().isEmpty()) wp.put( e.getKey(), e.getValue() );   // an empty file is not a valid name
                     }
                     List<Map<String, Object>> glows = new ArrayList<>();
                     for (Element g : children( section )) {
@@ -73,7 +73,7 @@ final class UiSettings {
                     wp.put( "glows", glows );
                     theme.put( "wallpaper", wp );
                 }
-                default -> throw new IllegalArgumentException( "Tuntematon teeman osa: " + section.getTagName() );
+                default -> throw new IllegalArgumentException( "Unknown theme part: " + section.getTagName() );
             }
         }
         return theme;

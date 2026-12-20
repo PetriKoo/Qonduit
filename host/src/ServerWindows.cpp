@@ -2,8 +2,8 @@
 
 void ClientConnection::createWindow(const QJsonObject& m) {
     const QString id = m.value("window_id").toString();
-    if (id.isEmpty() || id.size() > 128) { sendError("bad_window", "window_id puuttuu tai on liian pitkä", m); return; }
-    if (windows_.contains(id)) { sendError("duplicate_window", "ikkuna on jo olemassa: " + id, m); return; }
+    if (id.isEmpty() || id.size() > 128) { sendError("bad_window", "window_id is missing or too long", m); return; }
+    if (windows_.contains(id)) { sendError("duplicate_window", "the window already exists: " + id, m); return; }
 
     auto* mw = new ManagedWindow(this, id);
     QString code, err;
@@ -16,7 +16,7 @@ void ClientConnection::createWindow(const QJsonObject& m) {
     const int w = qBound(100, m.value("width").toInt(640), 16384);
     const int h = qBound(100, m.value("height").toInt(480), 16384);
     FrameWindow* sub = server_->shell()->addWindow(content, m.value("title").toString(id), QSize(w, h));
-    if (m.value("center").toBool()) {   // keskitys työpöytäalueelle (esim. valintaikkunat)
+    if (m.value("center").toBool()) {   // centered on the desktop area (e.g. dialogs)
         const QSize area = server_->shell()->desktop()->viewport()->size();
         sub->move(qMax(0, (area.width() - sub->width()) / 2), qMax(0, (area.height() - sub->height()) / 2));
     }
@@ -24,17 +24,17 @@ void ClientConnection::createWindow(const QJsonObject& m) {
     windows_.insert(id, mw);
 
     connect(sub, &QObject::destroyed, this, [this, id, mw] {
-        if (windows_.value(id) == mw) windows_.remove(id);   // ei poista samalla tunnuksella luotua uudempaa ikkunaa
+        if (windows_.value(id) == mw) windows_.remove(id);   // does not remove a newer window created with the same id
         if (!mw->closedByModule) send({{"event", "window_closed"}, {"window_id", id}, {"reason", "user"}});
-        mw->deleteLater();   // vasta kun lapsikomponentit (mallit) on tuhottu
+        mw->deleteLater();   // only when the child components (models) have been destroyed
     });
 }
 
-// Täysruudun näkymä (protokolla luku 8): sama sisältömalli kuin ikkunalla, mutta peittää koko kuoren
+// A full-screen view (protocol chapter 8): the same content model as a window, but covers the whole shell
 void ClientConnection::createScreen(const QJsonObject& m) {
     const QString id = m.value("screen_id").toString();
-    if (id.isEmpty() || id.size() > 128) { sendError("bad_window", "screen_id puuttuu tai on liian pitkä", m); return; }
-    if (windows_.contains(id)) { sendError("duplicate_window", "näkymä tai ikkuna on jo olemassa: " + id, m); return; }
+    if (id.isEmpty() || id.size() > 128) { sendError("bad_window", "screen_id is missing or too long", m); return; }
+    if (windows_.contains(id)) { sendError("duplicate_window", "a view or window already exists: " + id, m); return; }
 
     ScreenWidget::Options opt;
     auto bad = [&](const QString& msg) { sendError("bad_window", msg, m); };
@@ -42,21 +42,21 @@ void ClientConnection::createScreen(const QJsonObject& m) {
         if (!m.contains(key)) return true;
         const QJsonValue v = m.value(key);
         if (!v.isDouble() || v.toDouble() != int(v.toDouble()) || v.toInt() < min || v.toInt() > max) {
-            bad(QString("%1: pitää olla kokonaisluku %2–%3").arg(key).arg(min).arg(max));
+            bad(QString("%1: must be an integer %2–%3").arg(key).arg(min).arg(max));
             return false;
         }
         *out = v.toInt();
         return true;
     };
     opt.background = m.value("background").toString("wallpaper");
-    if (opt.background != "wallpaper" && !QColor::isValidColorName(opt.background)) { bad("background: wallpaper tai väri"); return; }
+    if (opt.background != "wallpaper" && !QColor::isValidColorName(opt.background)) { bad("background: wallpaper or a color"); return; }
     if (!num("fade_in", 0, 10000, &opt.fadeIn) || !num("hold", 0, 3600000, &opt.hold) || !num("fade_out", 0, 10000, &opt.fadeOut)
         || !num("spacing", 0, 200, &opt.spacing)) return;
     opt.dismiss = m.value("dismiss").toString("none");
-    if (opt.dismiss != "none" && opt.dismiss != "click" && opt.dismiss != "key" && opt.dismiss != "any") { bad("dismiss: none, click, key tai any"); return; }
+    if (opt.dismiss != "none" && opt.dismiss != "click" && opt.dismiss != "key" && opt.dismiss != "any") { bad("dismiss: none, click, key or any"); return; }
     if (m.contains("margins")) {
         const QJsonArray mg = m.value("margins").toArray();
-        if (mg.size() != 4) { bad("margins: neljän kokonaisluvun lista [vasen, ylä, oikea, ala]"); return; }
+        if (mg.size() != 4) { bad("margins: a list of four integers [left, top, right, bottom]"); return; }
         opt.margins = QMargins(qBound(0, mg[0].toInt(), 500), qBound(0, mg[1].toInt(), 500), qBound(0, mg[2].toInt(), 500), qBound(0, mg[3].toInt(), 500));
     }
 
@@ -84,10 +84,10 @@ void ClientConnection::createScreen(const QJsonObject& m) {
     }
 }
 
-// Ikkunanhallinnan komennot ja tilaus (protokolla luku 12)
+// Window management commands and subscription (protocol chapter 12)
 void ClientConnection::wmAction(const QString& action, const QJsonObject& m) {
     WindowManager* wm = server_->shell()->windowManager();
-    if (!wm) { sendError("no_wm", "ikkunanhallinta ei ole käytössä (ei X11 tai toinen ikkunanhallitsija käynnissä)", m); return; }
+    if (!wm) { sendError("no_wm", "window management is not in use (not X11 or another window manager is running)", m); return; }
     if (action == "wm_subscribe") {
         if (!wmConn_) wmConn_ = connect(wm, &WindowManager::wmEvent, this, [this](const QJsonObject& e) { send(e); });
         send(wm->area());
@@ -100,7 +100,7 @@ void ClientConnection::wmAction(const QString& action, const QJsonObject& m) {
     } else if (action == "wm_list") {
         send({{"event", "wm_windows"}, {"windows", wm->windows()}, {"area", wm->area()}});
     } else if (action == "wm_set_keys") {
-        if (!m.value("keys").isArray()) { sendError("bad_keys", "keys: pitää olla lista", m); return; }
+        if (!m.value("keys").isArray()) { sendError("bad_keys", "keys: must be a list", m); return; }
         QString err;
         QStringList failed;
         if (!wm->setKeys(this, m.value("keys").toArray(), &err, &failed)) { sendError("bad_keys", err, m); return; }
@@ -114,27 +114,27 @@ void ClientConnection::wmAction(const QString& action, const QJsonObject& m) {
         const QJsonValue c = m.value("count");
         QStringList names;
         if (m.contains("names")) {
-            if (!m.value("names").isArray()) { sendError("bad_wm_command", "names: pitää olla lista", m); return; }
+            if (!m.value("names").isArray()) { sendError("bad_wm_command", "names: must be a list", m); return; }
             for (const QJsonValue& n : m.value("names").toArray()) names << n.toString();
         }
         QString err;
-        if (!c.isDouble() || c.toDouble() != int(c.toDouble())) { sendError("bad_wm_command", "count: kokonaisluku 1–16", m); return; }
+        if (!c.isDouble() || c.toDouble() != int(c.toDouble())) { sendError("bad_wm_command", "count: an integer 1–16", m); return; }
         if (!wm->setWorkspaces(c.toInt(), names, &err)) sendError("bad_wm_command", err, m);
     } else if (action == "wm_workspace") {
         const QJsonValue i = m.value("index");
-        if (!i.isDouble() || !wm->switchWorkspace(i.toInt(-1))) sendError("bad_wm_command", "index: työtilan numero (0 alkaen)", m);
+        if (!i.isDouble() || !wm->switchWorkspace(i.toInt(-1))) sendError("bad_wm_command", "index: the workspace's number (from 0)", m);
     } else if (action == "wm_move_to_workspace") {
         const QJsonValue x = m.value("xid"), w = m.value("workspace");
-        if (!x.isDouble() || x.toDouble() < 1 || !w.isDouble()) { sendError("bad_wm_command", "xid ja workspace vaaditaan", m); return; }
+        if (!x.isDouble() || x.toDouble() < 1 || !w.isDouble()) { sendError("bad_wm_command", "xid and workspace are required", m); return; }
         QString err;
-        if (!wm->moveToWorkspace(quint32(x.toDouble()), w.toInt(), &err)) sendError(err == "ikkunaa ei löydy" ? "not_found" : "bad_wm_command", err, m);
+        if (!wm->moveToWorkspace(quint32(x.toDouble()), w.toInt(), &err)) sendError(err == "window not found" ? "not_found" : "bad_wm_command", err, m);
     } else if (action == "wm_set_rules") {
-        if (!m.value("rules").isArray()) { sendError("bad_rules", "rules: pitää olla lista", m); return; }
+        if (!m.value("rules").isArray()) { sendError("bad_rules", "rules: must be a list", m); return; }
         QString err;
         if (!wm->setRules(this, m.value("rules").toArray(), &err)) sendError("bad_rules", err, m);
     } else {
         const QJsonValue x = m.value("xid");
-        if (!x.isDouble() || x.toDouble() < 1) { sendError("bad_wm_command", "xid puuttuu", m); return; }
+        if (!x.isDouble() || x.toDouble() < 1) { sendError("bad_wm_command", "xid is missing", m); return; }
         const quint32 xid = quint32(x.toDouble());
         QString err;
         bool ok = false;
@@ -142,20 +142,20 @@ void ClientConnection::wmAction(const QString& action, const QJsonObject& m) {
         else if (action == "wm_state") ok = wm->setState(xid, m.value("state").toString(), &err);
         else if (action == "wm_activate") ok = wm->activateWindow(xid);
         else ok = wm->closeWindow(xid);
-        if (!ok) sendError(err.isEmpty() || err == "ikkunaa ei löydy" ? "not_found" : "bad_wm_command", err.isEmpty() ? "ikkunaa ei löydy" : err, m);
+        if (!ok) sendError(err.isEmpty() || err == "window not found" ? "not_found" : "bad_wm_command", err.isEmpty() ? "window not found" : err, m);
     }
 }
 
 void ClientConnection::closeWindow(const QJsonObject& m) {
     if (ManagedWindow* w = windowFor(m)) {
         w->closedByModule = true;
-        windows_.remove(w->windowId());   // heti pois luettelosta; Qt tuhoaa ikkunan hieman myöhemmin
+        windows_.remove(w->windowId());   // out of the list at once; Qt destroys the window a little later
         if (w->sub) w->sub->close();
         else if (auto* screen = qobject_cast<ScreenWidget*>(w->screen.data())) screen->closeScreen("module", false);
     }
 }
 
-// Viesti- ja kysymysikkuna moduulin QML:nä (target dialog); palauttaa false, jos QML:ää ei ole (silloin Qt:n omat ikkunat)
+// A message and question window as the module's QML (target dialog); returns false if there is no QML (then Qt's own windows)
 bool ClientConnection::showQmlDialog(const QString& title, const QString& text, const QString& kind, const QStringList& buttons, bool input, const QString& initial,
                                      std::function<void(const QString&, const QString&)> done) {
     if (!ShellQml::instance().has("dialog")) return false;
@@ -181,13 +181,13 @@ bool ClientConnection::showQmlDialog(const QString& title, const QString& text, 
     if (!dlg) return false;
     qmlDialogs_ << dlg;
     connect(dlg, &QmlDialog::answered, this, [done](const QString& button, const QString& value) { done(button, value); });
-    connect(dlg, &QDialog::finished, this, [dlg, cancelId, done] { if (!dlg->answeredAlready()) done(cancelId, QString()); });   // suljettu vastaamatta = peruutus
+    connect(dlg, &QDialog::finished, this, [dlg, cancelId, done] { if (!dlg->answeredAlready()) done(cancelId, QString()); });   // closed without answering = cancel
     dlg->open();
     return true;
 }
 
 void ClientConnection::showMessageBox(const QJsonObject& m) {
-    {   // moduulin QML
+    {   // the module's QML
         QStringList names;
         for (const QJsonValue& v : m.value("buttons").toArray()) names << v.toString();
         const QString messageId = m.value("message_id").toString();
@@ -216,7 +216,7 @@ void ClientConnection::showMessageBox(const QJsonObject& m) {
         const auto& def = known.value(n.toString());
         byButton.insert(box->addButton(def.first, def.second), n.toString());
     }
-    // Sulkeminen ilman valintaa: cancel, no tai ok sen mukaan mitä on tarjolla
+    // Closing without a choice: cancel, no or ok depending on what is offered
     QString fallback = "ok";
     for (const char* name : {"no", "cancel"}) {
         for (const QString& v : std::as_const(byButton)) if (v == name) fallback = name;
@@ -229,7 +229,7 @@ void ClientConnection::showMessageBox(const QJsonObject& m) {
     box->open();
 }
 
-// Oliotyöpöydän komennot (protokolla luku 7)
+// Object desktop commands (protocol chapter 7)
 void ClientConnection::objectAction(const QString& action, const QJsonObject& m) {
     ObjectDesktop* od = server_->shell()->objects();
     QString code, err;
@@ -267,4 +267,4 @@ void ClientConnection::showPrompt(const QJsonObject& m) {
     dlg->open();
 }
 
-// Testikomennot (vain --allow-debug). Valinnainen client_id kohdistaa komennon toisen moduulin ikkunaan/olioon.
+// Test commands (only --allow-debug). An optional client_id aims the command at another module's window/object.

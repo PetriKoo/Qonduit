@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Valinta- ja kysymysikkuna (PKDesktop-moduuli, Dialogs.java): ilmoitus tai kysymys (d.input) ja painikkeet. Tiedot tulevat moduulilta
-// (host.data: colors, kind, text, input, initial, buttons, defaultId, cancelId ja valinnaisesti title), vastaus menee moduulille tapahtumana answer {button, value}. Enter = oletuspainike, Esc = peruutuspainike.
+// Dialog and prompt window (the PKDesktop module, Dialogs.java): a notice or a question (d.input) and buttons. The data comes from the module
+// (host.data: colors, kind, text, input, initial, buttons, defaultId, cancelId and optionally title), the answer goes to the module as the event answer {button, value}. Enter = the default button, Esc = the cancel button.
 Rectangle {
     id: root
     readonly property var d: host.data
@@ -49,7 +49,7 @@ Rectangle {
                 Layout.fillHeight: true
                 spacing: 10
 
-                Text {   // otsikko (isännän omissa viesti- ja kysymysikkunoissa; moduulin ikkunoissa otsikko on ikkunakehyksessä)
+                Text {   // title (in the host's own message and prompt windows; in the module's windows the title is in the window frame)
                     objectName: "title"
                     visible: d.title !== undefined && d.title !== ""
                     text: d.title !== undefined ? d.title : ""

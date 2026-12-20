@@ -6,10 +6,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Komponenttien rakennuspalikat ikkunan sisällölle (protocol.md luku 3.2).
+ * Building blocks for the components of a window's contents (protocol.md chapter 3.2).
  *
  * <pre>{@code
- * window.add(Ui.label("Hae:")).add(Ui.textInput("q").placeholder("nimi")).add(Ui.button("go", "Hae"));
+ * window.add(Ui.label("Search:")).add(Ui.textInput("q").placeholder("name")).add(Ui.button("go", "Search"));
  * }</pre>
  *
  * @author petri
@@ -18,7 +18,7 @@ public final class Ui {
 
     private Ui() { }
 
-    /** Yksi komponentti; asetukset ketjutetaan. */
+    /** One component; the settings are chained. */
     public static final class Component {
         private final Map<String, Object> map = new LinkedHashMap<>();
 
@@ -39,14 +39,14 @@ public final class Ui {
 
         public Component visible(boolean visible) { return set( "visible", visible ); }
 
-        /** Kuinka suuren osan ylimääräisestä tilasta komponentti saa (0 = ei yhtään). */
+        /** How large a share of the extra space the component gets (0 = none). */
         public Component stretch(int stretch) { return set( "stretch", stretch ); }
 
         public Component readOnly(boolean readOnly) { return set( "read_only", readOnly ); }
 
         public Component password(boolean password) { return set( "password", password ); }
 
-        /** Lähettää tapahtuman jokaisesta tekstin muutoksesta (muuten vain Enteristä). */
+        /** Sends an event on every change of the text (otherwise only on Enter). */
         public Component notifyChanges(boolean notify) { return set( "notify_changes", notify ); }
 
         public Component checked(boolean checked) { return set( "checked", checked ); }
@@ -55,51 +55,51 @@ public final class Ui {
 
         public Component spacing(int spacing) { return set( "spacing", spacing ); }
 
-        /** Nimetty tyyli (ulkoasu tulee teemasta): clock_big, clock_small, title, subtitle, muted, text, error, welcome, card, field, primary, link, bottom_button. */
+        /** A named style (the look comes from the theme): clock_big, clock_small, title, subtitle, muted, text, error, welcome, card, field, primary, link, bottom_button. */
         public Component style(String style) { return set( "style", style ); }
 
-        /** Tasaus säiliössä: {@code left}, {@code center} tai {@code right}. */
+        /** Alignment in the container: {@code left}, {@code center} or {@code right}. */
         public Component align(String align) { return set( "align", align ); }
 
-        /** Tekstin tasaus komponentin sisällä (label, clock): {@code left}, {@code center} tai {@code right}. */
+        /** Alignment of the text inside the component (label, clock): {@code left}, {@code center} or {@code right}. */
         public Component textAlign(String align) { return set( "text_align", align ); }
 
-        /** Kiinteä leveys pikseleinä. */
+        /** A fixed width in pixels. */
         public Component width(int px) { return set( "width", px ); }
 
-        /** Kuvan leveys tekstinä, esim. {@code "20%"} (prosenttia ruudun leveydestä). */
+        /** An image's width as text, e.g. {@code "20%"} (percent of the screen width). */
         public Component width(String size) { return set( "width", size ); }
 
         public Component height(int px) { return set( "height", px ); }
 
-        /** Kuvan korkeus tekstinä, esim. {@code "30%"} (prosenttia ruudun korkeudesta). */
+        /** An image's height as text, e.g. {@code "30%"} (percent of the screen height). */
         public Component height(String size) { return set( "height", size ); }
 
         public Component minHeight(int px) { return set( "min_height", px ); }
 
-        /** Kohdistus tähän komponenttiin, kun näkymä avautuu. */
+        /** Focus this component when the view opens. */
         public Component autofocus(boolean autofocus) { return set( "autofocus", autofocus ); }
 
-        /** Säiliön reunukset: vasen, ylä, oikea, ala (px). */
+        /** The container's margins: left, top, right, bottom (px). */
         public Component margins(int left, int top, int right, int bottom) { return set( "margins", List.of( left, top, right, bottom ) ); }
 
-        /** Kellon tai päivämäärän muoto (Qt:n muotoilumerkkijono, esim. {@code HH:mm}). */
+        /** The format of a clock or a date (a Qt format string, e.g. {@code HH:mm}). */
         public Component format(String format) { return set( "format", format ); }
 
-        /** QML-komponentin alkuarvot ({@code host.data}). */
+        /** The initial values of a QML component ({@code host.data}). */
         public Component data(Map<String, Object> data) { return set( "data", data ); }
 
-        /** QML-komponentin taustaväri (esim. {@code #223344}); oletus ikkunan väri. */
+        /** The background color of a QML component (e.g. {@code #223344}); default the window's color. */
         public Component background(String color) { return set( "background", color ); }
 
         public Component isDefault(boolean isDefault) { return set( "default", isDefault ); }
 
-        /** Pieni taulukko suoraan viestissä. */
+        /** A small table directly in the message. */
         public Component inline(List<String> columns, List<? extends List<?>> rows) {
             return set( "data_source", inlineSource( columns, rows ) );
         }
 
-        /** Suuri taulukko: SQLite-tiedosto isännän välimuistikansiossa ja SELECT-kysely. */
+        /** A large table: an SQLite file in the host's cache directory and a SELECT query. */
         public Component sqlite(String file, String query) {
             return set( "data_source", sqliteSource( file, query ) );
         }
@@ -125,18 +125,18 @@ public final class Ui {
 
     public static Component spacer() { return new Component( "spacer", null ); }
 
-    /** Kiinteän kokoinen väli (px) asettelussa. */
+    /** A fixed-size gap (px) in the layout. */
     public static Component gap(int px) { return new Component( "spacer", null ).set( "size", px ); }
 
-    /** Kello tai päivämäärä, joka päivittyy itse; muoto on Qt:n muotoilumerkkijono. */
+    /** A clock or a date that updates itself; the format is a Qt format string. */
     public static Component clock(String format) { return new Component( "clock", null ).format( format ); }
 
-    /** Kuva nimellä (spec-kansio tai välimuistikansion images/); koko pikseleinä tai prosentteina (ks. width/height). */
+    /** An image by name (the spec directory or the cache directory's images/); size in pixels or percent (see width/height). */
     /**
-     * QML-komponentti (protokolla luku 13): {@code source} on QML-teksti, jota isäntä ajaa rajatussa moottorissa (sallitut importit:
-     * QtQuick, QtQuick.Controls, QtQuick.Layouts, QtQuick.Shapes, QtQml, QtQml.Models; ei verkkoa eikä tiedostoja). QML näkee oliot
-     * {@code host.data} (moduulin asettamat arvot, sitovat) ja {@code host.send(nimi, arvo)} (tapahtuma moduulille:
-     * {@link HostWindow#onQmlEvent}). Alkuarvot: {@link Component#data}.
+     * A QML component (protocol chapter 13): {@code source} is QML text that the host runs in a restricted engine (allowed imports:
+     * QtQuick, QtQuick.Controls, QtQuick.Layouts, QtQuick.Shapes, QtQml, QtQml.Models; no network and no files). The QML sees the objects
+     * {@code host.data} (values set by the module, bindable) and {@code host.send(name, value)} (an event for the module:
+     * {@link HostWindow#onQmlEvent}). Initial values: {@link Component#data}.
      */
     public static Component qml(String id, String source) { return new Component( "qml", id ).set( "source", source ); }
 

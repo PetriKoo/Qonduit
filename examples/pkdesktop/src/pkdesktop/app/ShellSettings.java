@@ -10,13 +10,13 @@ import java.util.List;
 import java.util.Properties;
 
 /**
- * Työpöydän omat asetukset tiedostossa {@code settings.properties} (käyttäjätietojen {@code host}-kansiossa tai {@code --file}-tiedoston vieressä):
+ * The desktop's own settings in the file {@code settings.properties} (in the user data's {@code host} folder or next to the {@code --file} file):
  * <ul>
- *   <li>{@code zoom} – ikonikoon taso 0–4 (75–200 %, oletus 1 = 100 %); tallentuu, kun ikonikokoa muutetaan</li>
- *   <li>{@code tray.hidden} – ilmoitusalueelta piilotettavat ohjelmat (StatusNotifierItemin {@code Id}, pilkuilla erotettuna)</li>
- *   <li>{@code tray.order} – ilmoitusalueen kuvakkeiden järjestys ({@code Id}-tunnukset; mainitut ensin, loput perään)</li>
+ *   <li>{@code zoom} – the icon size level 0–4 (75–200 %, default 1 = 100 %); saved when the icon size is changed</li>
+ *   <li>{@code tray.hidden} – the programs hidden from the notification area (the StatusNotifierItem's {@code Id}, comma-separated)</li>
+ *   <li>{@code tray.order} – the order of the notification area's icons ({@code Id}s; the mentioned ones first, the rest after)</li>
  * </ul>
- * Puuttuva tai virheellinen tiedosto tarkoittaa oletuksia.
+ * A missing or invalid file means the defaults.
  *
  * @author petri
  */
@@ -31,7 +31,7 @@ final class ShellSettings {
             try (InputStream in = Files.newInputStream( file )) {
                 props.load( new java.io.InputStreamReader( in, java.nio.charset.StandardCharsets.UTF_8 ) );
             } catch (IOException | IllegalArgumentException ex) {
-                System.err.println( "Asetuksia ei voitu lukea (" + file + "): " + ex.getMessage() );
+                System.err.println( "The settings could not be read (" + file + "): " + ex.getMessage() );
             }
         }
     }
@@ -49,10 +49,10 @@ final class ShellSettings {
         save();
     }
 
-    /** Yleinen tekstiasetus ({@code null}, jos puuttuu). */
+    /** A general text setting ({@code null} if missing). */
     String get(String key) { return props.getProperty( key ); }
 
-    /** Asettaa tekstiasetuksen ({@code null} poistaa) ja tallentaa. */
+    /** Sets a text setting ({@code null} removes) and saves. */
     void set(String key, String value) {
         if (value == null) props.remove( key ); else props.setProperty( key, value );
         save();
@@ -77,10 +77,10 @@ final class ShellSettings {
         try {
             if (file.getParent() != null) Files.createDirectories( file.getParent() );
             try (OutputStream out = Files.newOutputStream( file )) {
-                props.store( new java.io.OutputStreamWriter( out, java.nio.charset.StandardCharsets.UTF_8 ), "PKDesktop – työpöydän asetukset" );
+                props.store( new java.io.OutputStreamWriter( out, java.nio.charset.StandardCharsets.UTF_8 ), "PKDesktop – desktop settings" );
             }
         } catch (IOException ex) {
-            System.err.println( "Asetuksia ei voitu tallentaa (" + file + "): " + ex.getMessage() );
+            System.err.println( "The settings could not be saved (" + file + "): " + ex.getMessage() );
         }
     }
 }

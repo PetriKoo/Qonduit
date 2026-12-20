@@ -18,9 +18,9 @@ import pkdesktop.SpecFiles;
 import qonduit.client.DesktopApi;
 
 /**
- * Olion oma kuvake (types.xml {@code <icon-field>}, SPEC.md 4.6): lukee kuvakekentän osoittaman kuvan ja lähettää sen isännälle
- * ({@link DesktopApi#defineIcon}). Pelkkä nimi haetaan ensin spec/icons-kansiosta, muuten arvo on polku (suhteellinen polku
- * työpöytätiedoston kansiosta). Virheellinen tai puuttuva kuva ei keskeytä mitään: olio näyttää tyypin kuvakkeen (tyhjä nimi).
+ * An object's own icon (types.xml {@code <icon-field>}, SPEC.md 4.6): reads the image the icon field points to and sends it to the host
+ * ({@link DesktopApi#defineIcon}). A bare name is looked up first from the spec/icons folder, otherwise the value is a path (a relative path
+ * from the desktop file's folder). An invalid or missing image does not interrupt anything: the object shows the type's icon (empty name).
  *
  * @author petri
  */
@@ -32,7 +32,7 @@ final class ItemIcons {
 
     private final DesktopApi desk;
     private Path baseDir = Path.of( "" ).toAbsolutePath();
-    private final Map<String, String> known = new HashMap<>();   // lähde+versio -> isännän kuvakkeen nimi ("" = ei kelvannut)
+    private final Map<String, String> known = new HashMap<>();   // source+version -> the host's icon name ("" = was not acceptable)
     private final Set<String> sent = new HashSet<>();
     private final Set<String> warned = new HashSet<>();
 
@@ -40,12 +40,12 @@ final class ItemIcons {
         this.desk = desk;
     }
 
-    /** Suhteellisten polkujen lähtökansio (nykyisen työpöytätiedoston kansio). */
+    /** The base folder of relative paths (the current desktop file's folder). */
     void setBase(Path dir) {
         if (dir != null) baseDir = dir.toAbsolutePath();
     }
 
-    /** Isännän kuvakkeen nimi oliolle tai tyhjä merkkijono (= tyypin kuvake). Lähettää kuvan isännälle tarvittaessa. */
+    /** The host's icon name for the object, or an empty string (= the type's icon). Sends the image to the host when needed. */
     String nameFor(DesktopItem item) {
         String v = item.getIconName();
         if (v.isEmpty()) return "";
@@ -59,7 +59,7 @@ final class ItemIcons {
                 return v;
             }
             Path p = baseDir.resolve( v ).normalize();
-            if (!Files.isRegularFile( p )) return fail( v, "tiedostoa ei löydy" );
+            if (!Files.isRegularFile( p )) return fail( v, "file not found" );
             long size = Files.size( p );
             String key = p + "|" + size + "|" + Files.getLastModifiedTime( p ).toMillis();
             String known = this.known.get( key );
@@ -75,14 +75,14 @@ final class ItemIcons {
         }
     }
 
-    /** Kelpaako tiedosto olion kuvaksi? Palauttaa null, jos kelpaa, muuten syyn (SPEC.md 4.6: PNG/JPEG/GIF/BMP, enintään 512 kt ja 1024 × 1024 px). */
+    /** Is the file acceptable as an object's image? Returns null if it is, otherwise the reason (SPEC.md 4.6: PNG/JPEG/GIF/BMP, at most 512 kB and 1024 × 1024 px). */
     static String validate(Path p) {
         try {
-            if (!Files.isRegularFile( p )) return "tiedostoa ei löydy";
-            if (Files.size( p ) > MAX_BYTES) return "kuva on yli 512 kt";
+            if (!Files.isRegularFile( p )) return "file not found";
+            if (Files.size( p ) > MAX_BYTES) return "the image is over 512 kB";
             BufferedImage img = ImageIO.read( p.toFile() );
-            if (img == null) return "ei ole tuettu kuva (PNG, JPEG, GIF tai BMP)";
-            if (img.getWidth() > MAX_PIXELS || img.getHeight() > MAX_PIXELS) return "kuva on yli 1024 × 1024 px";
+            if (img == null) return "not a supported image (PNG, JPEG, GIF or BMP)";
+            if (img.getWidth() > MAX_PIXELS || img.getHeight() > MAX_PIXELS) return "the image is over 1024 × 1024 px";
             return null;
         } catch (IOException | RuntimeException ex) {
             return String.valueOf( ex.getMessage() );
@@ -90,9 +90,9 @@ final class ItemIcons {
     }
 
     /**
-     * Kopioi pudotetun kuvan työpöydän kansion alikansioon {@code images} (pysyy mukana, vaikka alkuperäinen siirtyisi) ja palauttaa
-     * suhteellisen polun, jonka voi tallentaa kuvakekenttään. Samanniminen samansisältöinen tiedosto käytetään uudelleen; erisisältöinen
-     * saa nimeen -2, -3... Palauttaa null, jos kopiointi epäonnistuu.
+     * Copies a dropped image to the subfolder {@code images} of the desktop's folder (it stays along, even if the original moves) and returns
+     * a relative path that can be saved in the icon field. A same-named file with the same content is reused; one with different content
+     * gets -2, -3... in the name. Returns null if copying fails.
      */
     String importImage(Path source) {
         try {
@@ -112,14 +112,14 @@ final class ItemIcons {
             }
             return null;
         } catch (IOException ex) {
-            System.err.println( "Kuvan kopiointi epäonnistui (" + source + "): " + ex.getMessage() );
+            System.err.println( "Copying the image failed (" + source + "): " + ex.getMessage() );
             return null;
         }
     }
 
     /**
-     * Esikatselukuva kuvakekentän arvolle (enintään 64 × 64 px PNG data-osoitteena) tai tyhjä, jos arvo ei osoita kelvolliseen kuvaan.
-     * Arvon tulkinta on sama kuin kuvakkeella: pelkkä nimi haetaan ensin spec/icons-kansiosta, muuten polku (suhteellinen työpöytätiedoston kansiosta).
+     * A preview image for the icon field's value (at most 64 × 64 px PNG as a data address), or empty if the value does not point to a valid image.
+     * The value is interpreted as for the icon: a bare name is looked up first from the spec/icons folder, otherwise a path (relative to the desktop file's folder).
      */
     String thumbnail(String value) {
         String v = value == null ? "" : value.trim();
@@ -158,7 +158,7 @@ final class ItemIcons {
     }
 
     private String fail(String value, String reason) {
-        if (warned.add( value + reason )) System.err.println( "Olion kuvaketta ei voitu käyttää (" + value + "): " + reason );
+        if (warned.add( value + reason )) System.err.println( "The object's icon could not be used (" + value + "): " + reason );
         return "";
     }
 }

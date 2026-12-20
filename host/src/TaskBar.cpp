@@ -33,7 +33,7 @@ TaskBar::TaskBar(Desktop* desktop, FrameRegistry* frames, const QString& socketP
     connect(start_, &QPushButton::clicked, this, &TaskBar::showStartMenu);
     lay->addWidget(start_);
 
-    ws_ = new QWidget;   // työtilapainikkeet
+    ws_ = new QWidget;   // workspace buttons
     wsLayout_ = new QHBoxLayout(ws_);
     wsLayout_->setContentsMargins(0, 0, 0, 0);
     wsLayout_->setSpacing(2);
@@ -65,7 +65,7 @@ TaskBar::TaskBar(Desktop* desktop, FrameRegistry* frames, const QString& socketP
     connect(clockTimer, &QTimer::timeout, this, &TaskBar::updateClock);
     clockTimer->start(1000);
 
-    // QML-palkki korvaa widgetit, jos spec/qml/taskbar.qml latautuu; muuten widgetit jäävät käyttöön
+    // The QML bar replaces the widgets if spec/qml/taskbar.qml loads; otherwise the widgets stay in use
     if (!mark.isNull()) {
         QByteArray png;
         QBuffer buf(&png);
@@ -75,7 +75,7 @@ TaskBar::TaskBar(Desktop* desktop, FrameRegistry* frames, const QString& socketP
     }
     connect(&ShellQml::instance(), &ShellQml::changed, this, [this](const QString& target) { if (target == "taskbar") syncQml(); });
 
-    // Ikkunapainikkeiden päivitykset yhdistetään, ettei jokainen tilamuutos rakenna palkkia uudelleen
+    // Updates of the window buttons are merged, so not every state change rebuilds the bar
     rebuildTimer_ = new QTimer(this);
     rebuildTimer_->setSingleShot(true);
     rebuildTimer_->setInterval(0);
@@ -90,7 +90,7 @@ TaskBar::TaskBar(Desktop* desktop, FrameRegistry* frames, const QString& socketP
         if (qml_) { noticeText_.clear(); qml_->mergeData({{"notice", QString()}}); }
     });
 
-    // Ulkoasu ja tekstit päivittyvät, kun moduuli vaihtaa teemaa tai kielipakettia
+    // The look and the texts update when a module changes the theme or the string pack
     connect(&Theme::instance(), &Theme::changed, this, &TaskBar::applyTheme);
     connect(&Strings::instance(), &Strings::changed, this, &TaskBar::applyTheme);
     applyTheme();
@@ -101,7 +101,7 @@ void TaskBar::applyTheme() {
     setStyleSheet(t.style(kTaskBarStyle));
     setFixedHeight(t.metric("taskbar_height"));
     start_->setText("  " + uiText("taskbar.start"));
-    // Tehtäväpalkin osat voi piilottaa teeman lipuilla (flags)
+    // Parts of the taskbar can be hidden with the theme's flags
     setVisible(t.flag("taskbar_visible") && !fsHidden_);
     start_->setVisible(t.flag("taskbar_start"));
     tasks_->setVisible(t.flag("taskbar_windows"));
@@ -109,7 +109,7 @@ void TaskBar::applyTheme() {
     clock_->setVisible(t.flag("taskbar_clock"));
     trayBox_->setVisible(!qml_ && !trayModel_.isEmpty());
     if (qml_) {
-        start_->hide(); tasks_->hide(); ws_->hide(); clock_->hide(); trayBox_->hide();   // QML piirtää nämä
+        start_->hide(); tasks_->hide(); ws_->hide(); clock_->hide(); trayBox_->hide();   // the QML draws these
         qml_->setBackground(t.color("taskbar_bg"));
         pushData();
     }
@@ -136,7 +136,7 @@ void TaskBar::setWorkspaces(int count, int current, const QStringList& names) {
 }
 
 void TaskBar::updateClock() {
-    if (qml_) return;   // QML-palkin kellon tekstit tulevat moduulilta
+    if (qml_) return;   // the QML bar's clock texts come from the module
     const QLocale locale(uiText("locale"));
     const QDateTime now = QDateTime::currentDateTime();
     const QString text = QString("<b>%1</b><br><span style='font-size:11px;color:%3'>%2</span>")
@@ -160,12 +160,12 @@ QJsonObject TaskBar::debugInfo() const {
             {"tray_buttons", trayBox_->isHidden() ? 0 : trayBox_->layout()->count()}};
 }
 
-// QML-palkki tulee moduulilta (`set_shell_qml`, ShellQml): isäntä ei sisällä omaa ulkoasua. Ilman moduulin QML:ää käytetään widgettejä.
+// The QML bar comes from the module (`set_shell_qml`, ShellQml): the host contains no look of its own. Without the module's QML the widgets are used.
 void TaskBar::syncQml() {
     ShellQml& store = ShellQml::instance();
     const QString src = store.source("taskbar");
     auto* lay = static_cast<QHBoxLayout*>(layout());
-    if (src.isEmpty()) {   // moduuli katosi: takaisin widgetteihin
+    if (src.isEmpty()) {   // the module went away: back to the widgets
         if (!qml_) return;
         delete qml_;
         qml_ = nullptr;
@@ -181,7 +181,7 @@ void TaskBar::syncQml() {
         auto* view = new QmlView(nullptr, "taskbar", {});
         store.watch(view, "taskbar");
         qml_ = view;
-        applyTheme();   // tila (värit, liput, tehtävät) valmiiksi ennen kuin QML luodaan
+        applyTheme();   // the state (colors, flags, tasks) ready before the QML is created
         if (!view->load(src, &err)) {
             store.reportError("taskbar", err);
             qml_ = nullptr;
@@ -198,12 +198,12 @@ void TaskBar::syncQml() {
             else if (name == "task") {
                 const int id = o.value("id").toInt(-1);
                 if (id >= 0 && id < taskSubs_.size() && taskSubs_[id]) toggle(taskSubs_[id]);
-            } else if (name == "taskMenu") {   // oikea painike ikkunapainikkeessa (protokolla 14)
+            } else if (name == "taskMenu") {   // a right click on a window button (protocol 14)
                 const int id = o.value("id").toInt(-1);
                 if (id >= 0 && id < taskSubs_.size() && taskSubs_[id])
                     emit taskMenuRequested(taskSubs_[id], qml_->mapToGlobal(QPoint(o.value("x").toInt(), o.value("y").toInt())));
             } else if (name == "workspace") emit workspaceRequested(o.value("index").toInt());
-            else if (name != "trayGeometry" && name != "tray") emit qmlEventForwarded(name, value);   // moduulin omat paneelin osat (käynnistimet, mittarit…)
+            else if (name != "trayGeometry" && name != "tray") emit qmlEventForwarded(name, value);   // the module's own parts of the panel (launchers, meters…)
             else if (name == "trayGeometry") {
                 setEmbedGeometry(quint32(o.value("id").toDouble()), QRect(o.value("x").toInt(), o.value("y").toInt(), o.value("w").toInt(), o.value("h").toInt()));
             } else if (name == "tray") {
@@ -225,7 +225,7 @@ QmlView* TaskBar::debugQml(const QString& which) const {
     return nullptr;
 }
 
-// --- QML-palkin tiedot (host.data) ---------------------------------------------------------------
+// --- The QML bar's data (host.data) ---------------------------------------------------------------
 
 void TaskBar::pushData() {
     const Theme& t = Theme::instance();
@@ -298,7 +298,7 @@ void TaskBar::rebuild() {
     tasksLayout_->addStretch(1);
 }
 
-// Pienennetty tuodaan takaisin, aktiivinen pienennetään, muu tuodaan etualalle
+// A minimized one is brought back, the active one is minimized, another one is brought to the front
 void TaskBar::toggle(FrameWindow* sub) {
     if (sub->isHidden() || sub->isMinimized()) {
         sub->showNormal();
@@ -319,7 +319,7 @@ void TaskBar::setHiddenForFullscreen(bool on) {
 
 bool TaskBar::debugTaskMenu(int row) {
     int i = 0;
-    for (FrameWindow* sub : frames_->frames()) {   // samat rivit kuin pushTasks() ja rebuild()
+    for (FrameWindow* sub : frames_->frames()) {   // the same rows as pushTasks() and rebuild()
         if (sub->property("pk_skip_taskbar").toBool() || sub->property("pk_ws_hidden").toBool()) continue;
         if (i++ != row) continue;
         emit taskMenuRequested(sub, (qml_ ? static_cast<QWidget*>(qml_) : this)->mapToGlobal(QPoint(10, 0)));

@@ -11,11 +11,11 @@ constexpr int kMaxDepth = 4;
 constexpr int kMaxEntries = 300;
 
 bool parseList(const QJsonValue& value, int depth, int* count, QList<MenuEntry>* out, QString* error) {
-    if (!value.isArray()) { *error = "valikon pitää olla lista"; return false; }
-    if (depth > kMaxDepth) { *error = "valikko on liian syvä (enintään 4 tasoa)"; return false; }
+    if (!value.isArray()) { *error = "a menu must be a list"; return false; }
+    if (depth > kMaxDepth) { *error = "the menu is too deep (at most 4 levels)"; return false; }
     for (const QJsonValue& v : value.toArray()) {
-        if (!v.isObject()) { *error = "valikon kohdan pitää olla objekti"; return false; }
-        if (++*count > kMaxEntries) { *error = "valikossa on liikaa kohtia (enintään 300)"; return false; }
+        if (!v.isObject()) { *error = "a menu entry must be an object"; return false; }
+        if (++*count > kMaxEntries) { *error = "the menu has too many entries (at most 300)"; return false; }
         const QJsonObject o = v.toObject();
         const QString type = o.value("type").toString("item");
         MenuEntry e;
@@ -24,31 +24,31 @@ bool parseList(const QJsonValue& value, int depth, int* count, QList<MenuEntry>*
         } else if (type == "item" || type == "header" || type == "submenu") {
             e.kind = type == "item" ? MenuEntry::Kind::Item : type == "header" ? MenuEntry::Kind::Header : MenuEntry::Kind::Submenu;
             if (!o.value("label").isString() || o.value("label").toString().isEmpty() || o.value("label").toString().size() > 200) {
-                *error = "kohdalta '" + type + "' puuttuu label (enintään 200 merkkiä)";
+                *error = "entry '" + type + "' has no label (at most 200 characters)";
                 return false;
             }
             e.label = o.value("label").toString();
             e.enabled = o.value("enabled").toBool(true);
-            if (o.contains("icon")) {   // valinnainen kuvake: kuvakeviite (theme:<nimi> tai path:/polku), ei oma kuvakenimi
-                if (!o.value("icon").isString() || !IconRef::valid(o.value("icon").toString())) { *error = "icon: pitää olla theme:<nimi> tai path:/polku"; return false; }
+            if (o.contains("icon")) {   // an optional icon: an icon reference (theme:<name> or path:/path), not an own icon name
+                if (!o.value("icon").isString() || !IconRef::valid(o.value("icon").toString())) { *error = "icon: must be theme:<name> or path:/path"; return false; }
                 e.icon = o.value("icon").toString();
             }
-            if (e.kind == MenuEntry::Kind::Item && o.contains("check")) {   // valintamerkki: "check" (ruksi) tai "radio"; `checked` kertoo tilan
+            if (e.kind == MenuEntry::Kind::Item && o.contains("check")) {   // a check mark: "check" (a tick) or "radio"; `checked` tells the state
                 const QString c = o.value("check").toString();
-                if (c != "check" && c != "radio") { *error = "check: pitää olla \"check\" tai \"radio\""; return false; }
+                if (c != "check" && c != "radio") { *error = "check: must be \"check\" or \"radio\""; return false; }
                 e.check = c;
                 e.checked = o.value("checked").toBool(false);
             }
             if (e.kind == MenuEntry::Kind::Item) {
                 e.id = o.value("id").toString();
                 e.action = o.value("action").toString();
-                if (e.id.size() > 128) { *error = "id on liian pitkä"; return false; }
-                if (!e.action.isEmpty() && e.action != "shutdown") { *error = "tuntematon action: " + e.action; return false; }
-                if (e.id.isEmpty() && e.action.isEmpty()) { *error = "kohdalla '" + e.label + "' pitää olla id tai action"; return false; }
+                if (e.id.size() > 128) { *error = "id is too long"; return false; }
+                if (!e.action.isEmpty() && e.action != "shutdown") { *error = "unknown action: " + e.action; return false; }
+                if (e.id.isEmpty() && e.action.isEmpty()) { *error = "entry '" + e.label + "' must have an id or an action"; return false; }
             }
             if (e.kind == MenuEntry::Kind::Submenu && !parseList(o.value("items"), depth + 1, count, &e.children, error)) return false;
         } else {
-            *error = "tuntematon valikon kohdan type: " + type;
+            *error = "unknown menu entry type: " + type;
             return false;
         }
         out->append(e);
@@ -76,7 +76,7 @@ QJsonArray Menus::toJson(const QList<MenuEntry>& entries) {
         case MenuEntry::Kind::Item: o = {{"type", "item"}, {"id", e.id}, {"label", e.label}, {"enabled", e.enabled}, {"action", e.action}}; break;
         }
         if (e.kind == MenuEntry::Kind::Item && !e.check.isEmpty()) { o.insert("check", e.check); o.insert("checked", e.checked); }
-        if (IconRef::isRef(e.icon)) o.insert("icon", e.icon);   // moduulin antama kuvakeviite (isännän omat data-URL-kuvakkeet jätetään pois)
+        if (IconRef::isRef(e.icon)) o.insert("icon", e.icon);   // an icon reference given by the module (the host's own data URL icons are left out)
         arr.append(o);
     }
     return arr;

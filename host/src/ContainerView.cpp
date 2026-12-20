@@ -1,6 +1,6 @@
 #include "ItemPaneInternal.h"
 
-// --- Säiliön ikkuna ------------------------------------------------------------------------------
+// --- The container's window ------------------------------------------------------------------------------
 
 ContainerView::ContainerView(ObjectDesktop* desktop, const QString& containerKey, QWidget* parent)
     : QWidget(parent), desktop_(desktop), key_(containerKey) {
@@ -18,7 +18,7 @@ ContainerView::ContainerView(ObjectDesktop* desktop, const QString& containerKey
     refreshStatus();
 }
 
-// Tilarivi: moduulin QML (target statusbar; data text, colors, height) tai varalla QLabel
+// Status bar: the module's QML (target statusbar; data text, colors, height) or a QLabel as a fallback
 void ContainerView::applyStatusQml() {
     ShellQml& store = ShellQml::instance();
     const QString src = store.source("statusbar");
@@ -35,7 +35,7 @@ void ContainerView::applyStatusQml() {
     }
     if (statusSource_ != src) {
         QString err;
-        refreshStatus();   // tila valmiiksi ennen latausta
+        refreshStatus();   // the state ready before loading
         if (!statusView_->load(src, &err)) {
             store.reportError("statusbar", err);
             delete statusView_;

@@ -25,12 +25,12 @@ void init() {
         QDir().mkpath(cache + "/pkdesktop");
         path = cache + "/pkdesktop/wm-trace.log";
     }
-    if (QFile::exists(path) && QFileInfo(path).size() > 30 * 1024 * 1024) QFile::rename(path, path + ".1");   // enintään noin 60 Mt yhteensä
+    if (QFile::exists(path) && QFileInfo(path).size() > 30 * 1024 * 1024) QFile::rename(path, path + ".1");   // at most about 60 MB in total
     g_file.setFileName(path);
     if (!g_file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) return;
     g_on = true;
     g_clock.start();
-    g_file.write(("=== " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss") + " ikkunanhallinnan keskustelun loki alkaa ===\n").toUtf8());
+    g_file.write(("=== " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss") + " the window management conversation log begins ===\n").toUtf8());
     g_file.flush();
 }
 }  // namespace
@@ -43,6 +43,6 @@ bool wmTraceOn() {
 void wmTrace(const QString& line) {
     if (!wmTraceOn()) return;
     QMutexLocker lock(&g_mutex);
-    g_file.write(QString("%1 [WM ikkunanhallinta] %2\n").arg(QDateTime::currentDateTime().toString("HH:mm:ss.zzz"), line).toUtf8());
+    g_file.write(QString("%1 [WM window management] %2\n").arg(QDateTime::currentDateTime().toString("HH:mm:ss.zzz"), line).toUtf8());
     g_file.flush();
 }

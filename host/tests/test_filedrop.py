@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tiedostojen pudotus tiedostonhallinnasta ikonille (protocol.md luku 7.11): accepts_files, paikalliset tiedostot,
-item_files_dropped. Pudotus simuloidaan Qt:n pudotustapahtumilla (debug_drop_files). Ajaa isännän ilman näyttöä.
+"""Dropping files from a file manager on an icon (protocol.md chapter 7.11): accepts_files, local files,
+item_files_dropped. The drop is simulated with Qt's drop events (debug_drop_files). Runs the host without a display.
 
-Käyttö (projektin juuresta):  python3 host/tests/test_filedrop.py
+Usage (from the project's root):  python3 host/tests/test_filedrop.py
 """
 import os
 import sys
@@ -15,7 +15,7 @@ R = Results()
 check = R.check
 
 
-LAST = []   # pudotuksen aikana saapuneet item_files_dropped-tapahtumat (tulevat ennen debug_file_drop-vastausta)
+LAST = []   # item_files_dropped events that arrived during the drop (they come before the debug_file_drop answer)
 
 
 def drop(c, item, files, **kw):
@@ -34,38 +34,38 @@ def drop(c, item, files, **kw):
 def main():
     with running_host() as (sock_path, cache, run):
         c = Client(sock_path)
-        c.hello("tiedostot")
-        c.send({"action": "define_type", "type": "kuvallinen", "accepts_files": True})
-        c.send({"action": "define_type", "type": "tavallinen"})
-        c.send({"action": "item_add", "item_id": "k", "type": "kuvallinen", "name": "Kuvallinen", "x": 20, "y": 20})
-        c.send({"action": "item_add", "item_id": "t", "type": "tavallinen", "name": "Tavallinen", "x": 140, "y": 20})
+        c.hello("files")
+        c.send({"action": "define_type", "type": "pictured", "accepts_files": True})
+        c.send({"action": "define_type", "type": "plain"})
+        c.send({"action": "item_add", "item_id": "k", "type": "pictured", "name": "Pictured", "x": 20, "y": 20})
+        c.send({"action": "item_add", "item_id": "t", "type": "plain", "name": "Plain", "x": 140, "y": 20})
         time.sleep(0.3)
 
-        # --- hyväksyvä tyyppi ---
-        check(drop(c, "k", ["/tmp/kuva.png", "/home/x/toinen kuva.jpg"]) is True, "accepts_files-tyypin ikoni hyväksyy tiedostot")
+        # --- an accepting type ---
+        check(drop(c, "k", ["/tmp/picture.png", "/home/x/another picture.jpg"]) is True, "an accepts_files type's icon accepts the files")
         e = LAST[0] if LAST else None
-        check(e and e["item_id"] == "k" and e["files"] == ["/tmp/kuva.png", "/home/x/toinen kuva.jpg"], "item_files_dropped: olio ja tiedostopolut järjestyksessä", e)
+        check(e and e["item_id"] == "k" and e["files"] == ["/tmp/picture.png", "/home/x/another picture.jpg"], "item_files_dropped: the object and the file paths in order", e)
 
-        # --- muut ---
-        check(drop(c, "t", ["/tmp/kuva.png"]) is False, "tyyppi ilman accepts_files ei hyväksy")
-        check(LAST == [], "eikä lähetä tapahtumaa")
-        check(drop(c, "k", [], remote=True) is False and LAST == [], "ei-paikallinen osoite hylätään")
-        check(drop(c, "k", ["/tmp/a.png"], remote=True) is True, "paikallinen + ei-paikallinen: hyväksytään")
+        # --- others ---
+        check(drop(c, "t", ["/tmp/picture.png"]) is False, "a type without accepts_files does not accept")
+        check(LAST == [], "and sends no event")
+        check(drop(c, "k", [], remote=True) is False and LAST == [], "a non-local address is rejected")
+        check(drop(c, "k", ["/tmp/a.png"], remote=True) is True, "local + non-local: accepted")
         e = LAST[0] if LAST else None
-        check(e and e["files"] == ["/tmp/a.png"], "vain paikalliset tiedostot välitetään", e)
-        check(drop(c, "k", ["/tmp/f%d.png" % i for i in range(150)]) is True, "paljon tiedostoja")
+        check(e and e["files"] == ["/tmp/a.png"], "only the local files are passed on", e)
+        check(drop(c, "k", ["/tmp/f%d.png" % i for i in range(150)]) is True, "many files")
         e = LAST[0] if LAST else None
-        check(e and len(e["files"]) == 100, "enintään 100 tiedostoa kerralla", len(e["files"]) if e else None)
-        c.send({"action": "debug_drop_files", "item_id": "ei-ole", "files": ["/tmp/a.png"]})
-        check(c.expect("error")["code"] == "not_found", "tuntematon olio: not_found")
+        check(e and len(e["files"]) == 100, "at most 100 files at a time", len(e["files"]) if e else None)
+        c.send({"action": "debug_drop_files", "item_id": "missing", "files": ["/tmp/a.png"]})
+        check(c.expect("error")["code"] == "not_found", "unknown object: not_found")
         c.send({"action": "debug_selection", "container_id": "desktop"})
-        check(c.expect("debug_selection")["selected"] == ["k"], "pudotuksen kohde tulee valituksi")
+        check(c.expect("debug_selection")["selected"] == ["k"], "the drop target becomes selected")
 
-        # --- moduulin päättyessä tapahtumia ei tule toisille ---
+        # --- when the module ends no events go to others ---
         b = Client(sock_path)
-        b.hello("toinen")
+        b.hello("second")
         drop(c, "k", ["/tmp/z.png"])
-        check(b.expect("item_files_dropped", 0.4) is None, "tapahtuma menee vain olion omistajalle")
+        check(b.expect("item_files_dropped", 0.4) is None, "the event goes only to the object's owner")
     return R.summary()
 
 

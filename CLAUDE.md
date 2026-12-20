@@ -1,97 +1,125 @@
-# Qonduit – projektin ohjeet
+# Qonduit – project instructions
 
-Käyttäjä puhuu suomea ja kirjoittaa vain Javaa (ei halua ylläpitää C++:aa). Vastaa suomeksi.
+The user speaks Finnish and writes only Java (does not want to maintain C++). **Answer in Finnish.** The repository's
+documentation, comments, messages and user interfaces (PKDesktop's too) are in English (Finnish copies: `*.fi.md`).
 
-## Arkkitehtuuri
+## Architecture
 
-**Qonduit on pääprojekti (repon juuri). PKDesktop (`examples/pkdesktop/`) on esimerkki siitä, mitä Qonduitilla voi tehdä,
-ja Java on esimerkkikieli: moduulin voi kirjoittaa millä tahansa kielellä.** Qonduit ei saa riippua PKDesktopista.
+**Qonduit is the main project (the repository root). PKDesktop (`examples/pkdesktop/`) is an example of what can be
+done with Qonduit, and Java is an example language: a module can be written in any language.** Qonduit must not depend
+on PKDesktop.
 
-Qonduit (juuri):
-- `host/` – C++/Qt 6 -isäntä `qonduit-host` (Unix-socket + NDJSON, oma X11-ikkunanhallinta, QML-käyttöliittymä, tray,
-  monitorit); testit `host/tests/` (Python, `testlib.py`, `run_all.py`).
-- `protocol.md` – *Qonduit protocol*. `java/src/qonduit/client/` – Java-asiakas; `java/src/qonduit/demo/` – pienet esimerkit.
-- `python/qonduit/` – Python-asiakas (vain standardikirjasto), `python/examples/` – esimerkit; testi `host/tests/test_python_client.py`.
-- `build.xml` (`ant` = qonduit.jar + isäntä, `ant examples` = myös PKDesktop), `VERSION`, [README](README.md).
+Qonduit (root):
+- `host/` – the C++/Qt 6 host `qonduit-host` (Unix socket + NDJSON, its own X11 window management, QML user interface,
+  tray, monitors); tests `host/tests/` (Python, `testlib.py`, `run_all.py`).
+- `protocol.md` – *Qonduit protocol* (`protocol.fi.md` is a Finnish copy that may lag behind).
+  `java/src/qonduit/client/` – the Java client; `java/src/qonduit/demo/` – small examples.
+- `python/qonduit/` – the Python client (standard library only), `python/examples/` – examples; test
+  `host/tests/test_python_client.py`.
+- `build.xml` (`ant` = qonduit.jar + host, `ant examples` = also PKDesktop and Studio), `VERSION`, [README](README.md).
 
-PKDesktop (`examples/pkdesktop/`, NetBeans-projekti; komennot ajetaan siinä kansiossa):
-- `spec/` – kieliriippumaton idea: SPEC.md, types.xml, demo.xml, conformance.xml, theme/strings/menus/screens/windows/keys*.xml,
-  `qml/`, ikonit. **PKDesktopin muutokset aloitetaan täältä.** Qonduitin testit käyttävät tätä isännän resurssikansiona
-  (`testlib.SPEC`, `QONDUIT_TEST_SPEC`).
-- `src/pkdesktop/` – UI-vapaa Java-moottori (tyypit, tietomalli, tallennus, käyttäjät) + käynnistin `PKDesktop` (etsii
-  isännän `../../host/build/qonduit-host` ja antaa sille `--spec-dir spec`).
-- `src/pkdesktop/app/` – moduulit: `PKDesktopModule` (oliotyöpöytä, kirjautuminen) ja `SessionModule` (`--session`, tavallinen
-  työpöytäistunto: .desktop-valikko, ~/Työpöytä, roskakori, levyt, leikepöytä, monitorit). `src/pkdesktop/demo/` – `ObjectDesktopDemo`.
-- `tests/` – PKDesktopin Python-testit Qonduitin päällä ja `tests/run_all.py` (myös Qonduitin testit ja Java-testit).
-- `docs/` – oppaat (ks. alla). `packaging/` – paketointi (ei koske ellei pyydetä).
+PKDesktop (`examples/pkdesktop/`, a NetBeans project; commands are run in that folder):
+- `spec/` – the language-independent idea: SPEC.md, types.xml, demo.xml, conformance.xml,
+  theme/strings/menus/screens/windows/keys*.xml, `qml/`, icons. **Changes to PKDesktop start here.** Qonduit's tests use
+  this as the host's resource folder (`testlib.SPEC`, `QONDUIT_TEST_SPEC`).
+- `src/pkdesktop/` – the UI-free Java engine (types, data model, storage, users) + the launcher `PKDesktop` (finds the
+  host `../../host/build/qonduit-host` and gives it `--spec-dir spec`).
+- `src/pkdesktop/app/` – modules: `PKDesktopModule` (object desktop, login) and `SessionModule` (`--session`, an
+  ordinary desktop session: .desktop menu, ~/Työpöytä, trash, drives, clipboard, monitors). `src/pkdesktop/demo/` –
+  `ObjectDesktopDemo`.
+- `tests/` – PKDesktop's Python tests on top of Qonduit and `tests/run_all.py` (also Qonduit's tests and the Java tests).
+- `docs/` – guides (see below). `packaging/` – packaging (do not touch unless asked).
 
-Studio (`examples/studio/`, Ant-projekti; komennot ajetaan siinä kansiossa): oppaan *Make your own desktop* valmis työpöytä
-omana esimerkkinään. `src/qonduit/studio/` (moduuli + `Launcher`, joka käynnistää isännän), `spec/` (isännän resurssit: logo ja oletuskehys; kysymykset ovat `dialog.qml`:ssä),
-`session/` (istuntoskripti ja .desktop), `tests/test_studio.py` (Xephyr :77). `ant` = Qonduit + `dist/Studio.jar`. Oppaan vaihekoodi
-(`examples/pkdesktop/docs/src/making/code/`) on erillinen: muutos toiseen ei siirry toiseen itsestään.
+Studio (`examples/studio/`, an Ant project; commands are run in that folder): the finished desktop of the guide *Make
+your own desktop* as an example of its own. `src/qonduit/studio/` (module + `Launcher`, which starts the host), `spec/`
+(the host's resources: logo and default frame; the questions are in `dialog.qml`), `session/` (session script and
+.desktop), `tests/test_studio.py` (Xephyr :77). `ant` = Qonduit + `dist/Studio.jar`. The guide's stage code
+(`examples/pkdesktop/docs/src/making/code/`) is separate: a change to one does not carry over to the other by itself.
 
-## Periaatteet
+## Principles
 
-- **Isäntä on tyhmä**: C++ näyttää vain sen, mitä socketista tulee. Logiikka, tekstit, valikot, QML-lähteet ja päätökset
-  kuuluvat Javaan. Älä lisää isäntään sisältöä tai päätöksentekoa; natiivi koodi vain pakollisena varavaihtoehtona.
-- Protokollamuutokset ensin `protocol.md`:hen (versio nousee rikkovista muutoksista), PKDesktopin speksimuutokset `examples/pkdesktop/spec/`-kansioon.
-- Java-kohde on 21 (`javac.source/target=21`, ei preview-ominaisuuksia).
-- XML-kommentit eivät saa sisältää merkkijonoa `--`.
-- Lue `$HOME` ympäristöstä (`user.home` ei seuraa sitä).
+- **The host is dumb**: C++ only shows what comes from the socket. Logic, texts, menus, QML sources and decisions
+  belong to Java. Do not add content or decision-making to the host; native code only as a necessary fallback.
+- Protocol changes first to `protocol.md` (the version rises on breaking changes), PKDesktop's spec changes to the
+  `examples/pkdesktop/spec/` folder.
+- The Java target is 21 (`javac.source/target=21`, no preview features).
+- XML comments must not contain the string `--`.
+- Read `$HOME` from the environment (`user.home` does not follow it).
 
-## Älä tee pyytämättä
+## Do not do unasked
 
-- Älä rakenna paketteja (`ant package`, .deb/tar.gz), älä nosta VERSIO-tiedostoa tai muutoslokia, älä ota lisenssiä puheeksi.
-- Älä mainitse näitä työlistoissa tai yhteenvedoissa (puutteina tai "ei tehdä" -kohtina).
+- Do not build packages (`ant package`, .deb/tar.gz), do not bump the VERSION file or the changelog, do not bring up
+  the license.
+- Do not mention these in task lists or summaries (as gaps or "not done" items).
 
-## Rakennus ja testit
+## Building and tests
 
 ```bash
-ant                                       # juuressa: qonduit.jar + isäntä
-ant examples                              # juuressa: lisäksi PKDesktop (jar ja testiluokat)
-python3 host/tests/run_all.py [-j N] [--retries 1] [testinimi ...]   # Qonduitin testit (ei saa riippua PKDesktopin Java-koodista)
-python3 host/tests/test_xxx.py            # yksittäinen Qonduit-testi
+ant                                       # at the root: qonduit.jar + host
+ant examples                              # at the root: also PKDesktop (jar and test classes) and Studio
+python3 host/tests/run_all.py [-j N] [--retries 1] [testname ...]   # Qonduit's tests (must not depend on PKDesktop's Java code)
+python3 host/tests/test_xxx.py            # a single Qonduit test
 
 cd examples/pkdesktop
-ant jar compile-test                      # Qonduit + PKDesktop + Java-testiluokat; moduuli-/käynnistintestit tarvitsevat tämän
-python3 tests/run_all.py [-j N] [--retries 1] [--build] [--no-java] [testinimi ...]   # kaikki: Qonduit + PKDesktop + Java
-python3 tests/test_xxx.py                 # yksittäinen PKDesktop-testi (käyttää ../../host/tests/testlib.py:tä)
+ant jar compile-test                      # Qonduit + PKDesktop + Java test classes; module/launcher tests need this
+python3 tests/run_all.py [-j N] [--retries 1] [--build] [--no-java] [testname ...]   # all: Qonduit + PKDesktop + Java
+python3 tests/test_xxx.py                 # a single PKDesktop test (uses ../../host/tests/testlib.py)
 ```
 
-Jos ant valittaa `platforms.JDK_23.home`-ominaisuudesta: `ant -Dplatforms.JDK_23.home=/usr/lib/jvm/java-25-openjdk-amd64 jar`.
+If ant complains about the property `platforms.JDK_23.home`:
+`ant -Dplatforms.JDK_23.home=/usr/lib/jvm/java-25-openjdk-amd64 jar`.
 
-Rakennusvaatimukset: JDK 21+, Ant, CMake, g++, Qt 6 (Core Gui Widgets Network Sql Qml Quick QuickWidgets DBus, qt6-declarative-dev), xcb.
-Testit ajetaan ilman näyttöä (`debug_*`-koukut, `--allow-debug`) tai Xephyrissä.
+Build requirements: JDK 21+, Ant, CMake, g++, Qt 6 (Core Gui Widgets Network Sql Qml Quick QuickWidgets DBus,
+qt6-declarative-dev), xcb. Tests run without a display (`debug_*` hooks, `--allow-debug`) or in Xephyr.
 
-## Testaus turvallisesti (tärkeää)
+## Testing safely (important)
 
-- Käyttäjän oikea istunto **on** PKDesktop (:0), ja Clauden shell ajaa sen sisällä.
-- **Älä koskaan tapa prosesseja nimellä** (`pkill -x qonduit-host`, `pkill -x pkhost`, `pkill -f ...`) – se on kerran tappanut käyttäjän oikean
-  istunnon. Tapa vain itse käynnistetyt PID:t (`$!`), tarkista ensin `ps`:stä ero `host/build/qonduit-host` vs asennettu `/usr/lib/pkdesktop/pkhost` (vanha nimi) tai `/usr/lib/pkdesktop/qonduit-host`.
-  Käynnistä testi-isännät `timeout -s KILL ...`-komennolla. Jos tapat PKDesktop-käynnistimen (Java) SIGKILLillä, sen
-  käynnistämä isäntä jää henkiin: tapa myös se PID:llä.
-- X11-/ikkunanhallintatestit käyttävät pysyvää Xephyr **:77** -instanssia (`PKTEST_DISPLAY`); älä sulje sitä testien välillä.
-  Jos käyttäjän istunto päättyy, Xephyr kuolee mukana – käynnistä uudelleen.
-- Älä koskaan testaa oikealla näytöllä tai oikeassa `~/.pkdesktop`:ssa: käytä väliaikaisia XDG-/HOME-kansioita ja
-  `--users-dir` / `--file`. `pkdesktop-session`-testit kirjoittavat `~/.cache/pkdesktop/session.log`, ellei
-  `XDG_CACHE_HOME`/`HOME` ylikirjoiteta.
-- Unix-socketin polku < 108 merkkiä → testien ajokansiot ovat `/tmp/pk*`; siivoa ne.
-- Kaatuneen isännän jälkeen socket-tiedosto voi jäädä: odota yhteyden onnistumista, ei tiedoston olemassaoloa.
-- Shellin ympäristössä `QONDUIT_BIN` voi osoittaa asennettuun isäntään, jolloin testit ajavat vanhaa binääriä eivätkä uusia muutoksia. Aja testit juuressa `QONDUIT_BIN=$PWD/host/build/qonduit-host python3 host/tests/…`. (Vanhaa `PKHOST_BIN`-muuttujaa ei enää lueta.)
-- Kaatumisten jälkitutkinta: `~/.cache/pkdesktop/session.log` ja `~/.xsession-errors.old`.
+- The user's real session **is** PKDesktop (:0), and Claude's shell runs inside it.
+- **Never kill processes by name** (`pkill -x qonduit-host`, `pkill -x pkhost`, `pkill -f ...`) – it has once killed
+  the user's real session. Kill only PIDs you started yourself (`$!`), and first check in `ps` the difference between
+  `host/build/qonduit-host` and the installed `/usr/lib/pkdesktop/pkhost` (old name) or
+  `/usr/lib/pkdesktop/qonduit-host`. Start test hosts with `timeout -s KILL ...`. If you kill the PKDesktop launcher
+  (Java) with SIGKILL, the host it started stays alive: kill that too by its PID.
+- X11/window management tests use the persistent Xephyr **:77** instance (`PKTEST_DISPLAY`); do not close it between
+  tests. If the user's session ends, Xephyr dies with it – start it again.
+- Never test on the real display or in the real `~/.pkdesktop`: use temporary XDG/HOME folders and `--users-dir` /
+  `--file`. The `pkdesktop-session` tests write `~/.cache/pkdesktop/session.log` unless `XDG_CACHE_HOME`/`HOME` is
+  overridden.
+- Unix socket path < 108 characters → the tests' run folders are `/tmp/pk*`; clean them up.
+- After a crashed host the socket file may remain: wait for the connection to succeed, not for the file to exist.
+- In the shell's environment `QONDUIT_BIN` may point to the installed host, and then the tests run the old binary and
+  not the new changes. Run the tests at the root with `QONDUIT_BIN=$PWD/host/build/qonduit-host python3
+  host/tests/…`. (The old `PKHOST_BIN` variable is no longer read.)
+- Post-mortem of crashes: `~/.cache/pkdesktop/session.log` and `~/.xsession-errors.old`.
 
-## C++-sudenkuopat
+## C++ pitfalls
 
-- Jaettu muuttuva tila (esim. `g_ext`) nimettyyn nimiavaruuteen + `inline`-muuttujana *Internal.h-otsikkoon, ei anonyymiin
-  nimiavaruuteen (jokainen käännösyksikkö saisi oman kopion).
-- `Qt::Popup`-QML-näkymät eivät saa avainfokusta, kun isäntä on WM → `PopupGuard` sulkee ulkoklikkauksella ja syöttää näppäimet
-  (`host.keyPressed`); popup-QML:t käyttävät `handleKey`.
-- QML-latausvirhe putoaa hiljaa varavaihtoehtoon – tarkista stderr.
-- QML-näkymän `objectName`:t Repeater-delegaateissa pitää olla yksilölliset (`findObject`).
-- ASAN-ajo: `cmake -DCMAKE_CXX_FLAGS=-fsanitize=address` omaan /tmp-kansioon.
+- Shared mutable state (e.g. `g_ext`) goes into a named namespace + an `inline` variable in a *Internal.h header, not
+  into an anonymous namespace (every translation unit would get its own copy).
+- `Qt::Popup` QML views do not get key focus when the host is the WM → `PopupGuard` closes them on an outside click and
+  feeds the keys (`host.keyPressed`); popup QMLs use `handleKey`.
+- A QML load error silently falls back to the fallback – check stderr.
+- `objectName`s in Repeater delegates of a QML view must be unique (`findObject`).
+- ASAN run: `cmake -DCMAKE_CXX_FLAGS=-fsanitize=address` in a /tmp folder of its own.
 
-## Oppaat
+## Guides
 
-Oppaat ovat PKDesktop-esimerkin kansiossa; alla polut ovat suhteessa `examples/pkdesktop/`-kansioon. `docs/opas/` (fi), `docs/guide/` (en), `docs/step-by-step/` (en) ja `docs/make-a-desktop/` (en) generoidaan: muokkaa lähteitä `docs/src/<opas>/<kieli>/<sivu>.html` (+ `<opas>/site.json`, `src/style.css`) ja aja `python3 docs/build.py`; älä muokkaa tulostekansioita käsin. `extending`-oppaassa muuta aina molempien kielten sivu (`docs/src/extending/fi/` ja `en/`). `python3 docs/build.py --check` tarkistaa ajantasaisuuden ja linkit. Step-by-step-oppaan sivut käyttävät kevyttä merkintää (`markup: fences`: koodiaidat, `{{include}}`, `{{patch nimi}}`); sen Java-/QML-muutokset ovat tiedostoina `docs/src/step-by-step/code/` (patches.py, java/, e2e_window_menu.py) ja `python3 docs/check_guide_code.py [--e2e]` tarkistaa ne – aja se, kun muutat koodia jota opas muokkaa (HostUi, WmPolicy, SessionModule, Menu, SessionTools). Make-a-desktop-oppaan (`docs/src/making/`) koodi on vaiheittain `code/stage1…7/` (täydet tiedostot, `{{stage N tiedosto}}` ja `{{diff N tiedosto}}`), isäntämuutokset `code/patches.py` ja testit `stageN/test_stage.py`; Kuvakaappaukset (`docs/src/making/img/`) ottaa `QONDUIT_BIN=$PWD/../../host/build/qonduit-host python3 docs/src/making/code/screenshots.py [vaihe…]` pysyvästä Xephyr :77 -näytöstä (ei uusia Xephyr-instansseja) ja `docs/build.py` kopioi ne tulosteisiin; `python3 docs/check_making.py [--test]` tarkistaa vaiheet (HostUi:n, PKDesktop.javan ja Qonduit-protokollan muutokset voivat rikkoa niitä).
+The guides are in the PKDesktop example's folder; the paths below are relative to `examples/pkdesktop/`. `docs/opas/`
+(fi), `docs/guide/` (en), `docs/step-by-step/` (en) and `docs/make-a-desktop/` (en) are generated: edit the sources
+`docs/src/<guide>/<language>/<page>.html` (+ `<guide>/site.json`, `src/style.css`) and run `python3 docs/build.py`; do
+not edit the output folders by hand. In the `extending` guide always change the page in both languages
+(`docs/src/extending/fi/` and `en/`). `python3 docs/build.py --check` checks that the outputs are up to date and the
+links work. The step-by-step guide's pages use light markup (`markup: fences`: code fences, `{{include}}`,
+`{{patch name}}`); its Java/QML changes are files in `docs/src/step-by-step/code/` (patches.py, java/,
+e2e_window_menu.py) and `python3 docs/check_guide_code.py [--e2e]` checks them – run it when you change code the guide
+modifies (HostUi, WmPolicy, SessionModule, Menu, SessionTools). The make-a-desktop guide's (`docs/src/making/`) code is
+in stages `code/stage1…7/` (complete files, `{{stage N file}}` and `{{diff N file}}`), the host changes in
+`code/patches.py` and the tests in `stageN/test_stage.py`; the screenshots (`docs/src/making/img/`) are taken by
+`QONDUIT_BIN=$PWD/../../host/build/qonduit-host python3 docs/src/making/code/screenshots.py [stage…]` from the
+persistent Xephyr :77 display (no new Xephyr instances), and `docs/build.py` copies them to the outputs;
+`python3 docs/check_making.py [--test]` checks the stages (changes to HostUi, PKDesktop.java and the Qonduit protocol
+can break them).
 
-Lisää: [README.md](README.md), [host/README.md](host/README.md) (lähdekoodin rakenne, testit), [examples/pkdesktop/README.md](examples/pkdesktop/README.md), [examples/pkdesktop/spec/SPEC.md](examples/pkdesktop/spec/SPEC.md).
+More: [README.md](README.md), [host/README.md](host/README.md) (source layout, tests),
+[examples/pkdesktop/README.md](examples/pkdesktop/README.md),
+[examples/pkdesktop/spec/SPEC.md](examples/pkdesktop/spec/SPEC.md).

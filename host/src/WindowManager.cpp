@@ -13,7 +13,7 @@ WindowManager::WindowManager(Shell* shell, QObject* parent) : QObject(parent), s
 
 WindowManager::~WindowManager() {
     if (!conn_) return;
-    // Siivous: palauta hallitut ikkunat juureen, jotta ne eivät tuhoudu kehystensä mukana
+    // Cleanup: return the managed windows to the root, so they are not destroyed with their frames
     for (const Managed& m : std::as_const(managed_)) xcb_reparent_window(conn_, m.win, root_, 0, 0);
     xcb_flush(conn_);
     xcb_disconnect(conn_);
@@ -28,13 +28,13 @@ xcb_atom_t WindowManager::atom(const char* name) {
 
 bool WindowManager::start(QString* reason) {
     if (QGuiApplication::platformName() != "xcb") {
-        if (reason) *reason = "ei X11-ympäristö";
+        if (reason) *reason = "not an X11 environment";
         return false;
     }
     int screenNum = 0;
     xcb_connection_t* c = xcb_connect(nullptr, &screenNum);
     if (!c || xcb_connection_has_error(c)) {
-        if (reason) *reason = "X-palvelimeen ei saatu yhteyttä";
+        if (reason) *reason = "could not connect to the X server";
         if (c) xcb_disconnect(c);
         return false;
     }
@@ -43,12 +43,12 @@ bool WindowManager::start(QString* reason) {
     for (int i = 0; i < screenNum; ++i) xcb_screen_next(&it);
     const xcb_window_t root = it.data->root;
 
-    // Vain yksi asiakas voi valita SubstructureRedirectin: virhe tarkoittaa, että ikkunanhallitsija on jo olemassa
+    // Only one client can select SubstructureRedirect: an error means a window manager already exists
     const uint32_t mask = XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY;
     xcb_void_cookie_t cookie = xcb_change_window_attributes_checked(c, root, XCB_CW_EVENT_MASK, &mask);
     if (xcb_generic_error_t* err = xcb_request_check(c, cookie)) {
         freeReply(err);
-        if (reason) *reason = "toinen ikkunanhallitsija on käynnissä";
+        if (reason) *reason = "another window manager is running";
         xcb_disconnect(c);
         return false;
     }
@@ -94,7 +94,7 @@ bool WindowManager::start(QString* reason) {
     a_.xembedInfo = atom("_XEMBED_INFO");
     a_.trayOrientation = atom("_NET_SYSTEM_TRAY_ORIENTATION");
 
-    // EWMH: tunnistuslomake, tuetut ominaisuudet ja yksi työtila
+    // EWMH: the check window, supported features and one workspace
     check_ = xcb_generate_id(conn_);
     const uint32_t ovr = 1;
     xcb_create_window(conn_, XCB_COPY_FROM_PARENT, check_, root_, -10, -10, 1, 1, 0, XCB_WINDOW_CLASS_INPUT_ONLY, XCB_COPY_FROM_PARENT,
@@ -111,8 +111,8 @@ bool WindowManager::start(QString* reason) {
 
     notifier_ = new QSocketNotifier(xcb_get_file_descriptor(conn_), QSocketNotifier::Read, this);
     connect(notifier_, &QSocketNotifier::activated, this, &WindowManager::drain);
-    // xcb puskuroi tapahtumat, jotka saapuvat synkronisen pyynnön (xcb_get_property_reply jne.) aikana: tiedostokahva ei silloin enää
-    // aktivoidu ja tapahtuma jäisi jonoon. Hidas varmistusajastin tyhjentää jonon.
+    // xcb buffers events that arrive during a synchronous request (xcb_get_property_reply etc.): the file descriptor then no longer
+    // becomes active and the event would stay in the queue. A slow safety timer empties the queue.
     auto* safety = new QTimer(this);
     safety->setInterval(40);
     connect(safety, &QTimer::timeout, this, &WindowManager::drain);
@@ -120,12 +120,12 @@ bool WindowManager::start(QString* reason) {
     connect(shell_->frames(), &FrameRegistry::activated, this, [this](FrameWindow* sub) { subActivated(sub); });
     connect(shell_, &Shell::closingDown, this, &WindowManager::releaseAll);
     connect(shell_, &Shell::workspaceRequested, this, [this](int i) { switchWorkspace(i); });
-    shell_->desktop()->viewport()->installEventFilter(this);   // työpöytäalueen koon muutos -> wm_area
+    shell_->desktop()->viewport()->installEventFilter(this);   // a change of the desktop area's size -> wm_area
     adoptExisting();
     return true;
 }
 
-// Sammutus: ohjelmien ikkunat palautetaan juureen ennen kuin kehykset suljetaan (muuten ne tuhoutuisivat kehystensä mukana)
+// Shutdown: programs' windows are returned to the root before the frames are closed (otherwise they would be destroyed with their frames)
 void WindowManager::releaseAll() {
     if (releasing_ || !conn_) return;
     releasing_ = true;
@@ -138,7 +138,7 @@ void WindowManager::drain() {
         handle(ev);
         freeReply(ev);
     }
-    if (xcb_connection_has_error(conn_)) {   // X-palvelin sulkeutui: ei enää hallintaa
+    if (xcb_connection_has_error(conn_)) {   // the X server closed: no more management
         notifier_->setEnabled(false);
         return;
     }
@@ -151,11 +151,11 @@ void WindowManager::handle(xcb_generic_event_t* ev) {
     case XCB_MAP_REQUEST: onMapRequest(reinterpret_cast<xcb_map_request_event_t*>(ev)->window); break;
     case XCB_CONFIGURE_REQUEST: onConfigureRequest(reinterpret_cast<xcb_configure_request_event_t*>(ev)); break;
     case XCB_CONFIGURE_NOTIFY: {
-        // Ohjelma muutti oman ikkunansa kokoa itse (kehykseen siirretyn ikkunan ConfigureRequest ei kulje meille): kehys seuraa sitä
+        // The program resized its own window itself (the ConfigureRequest of a window moved into a frame does not reach us): the frame follows it
         auto* c = reinterpret_cast<xcb_configure_notify_event_t*>(ev);
         if (!(ev->response_type & 0x80) && c->event == c->window && find(c->window)) {
             scheduleClientSizeCheck(c->window);
-            scheduleConfigureNotify(c->window);   // oikea ilmoitus kertoo sijainniksi (0, 0) kehyksen sisällä: perään oikea (juuren) paikka
+            scheduleConfigureNotify(c->window);   // the real notice gives the position (0, 0) inside the frame: the real (root) position follows it
         }
         break;
     }
@@ -167,8 +167,8 @@ void WindowManager::handle(xcb_generic_event_t* ev) {
         break;
     }
     case XCB_UNMAP_NOTIFY:
-        // Vain asiakkaan oma (synteettinen) UnmapNotify tarkoittaa ikkunan piilottamista (withdraw); Qt:n omat piilotukset
-        // (pienennys) tulevat oikeina tapahtumina eivätkä saa poistaa ikkunaa
+        // Only the client's own (synthetic) UnmapNotify means hiding the window (withdraw); Qt's own hidings
+        // (minimizing) come as real events and must not remove the window
         if (ev->response_type & 0x80) onSyntheticUnmap(reinterpret_cast<xcb_unmap_notify_event_t*>(ev)->window);
         break;
     case XCB_PROPERTY_NOTIFY: {
@@ -188,18 +188,18 @@ void WindowManager::handle(xcb_generic_event_t* ev) {
         break;
     }
     default:
-        if (damageBase_ && (ev->response_type & 0x7f) == damageBase_) {   // DamageNotify: ARGB-kuvakkeen sisältö muuttui
+        if (damageBase_ && (ev->response_type & 0x7f) == damageBase_) {   // DamageNotify: the content of an ARGB icon changed
             const auto* de = reinterpret_cast<const DamageNotifyEvent*>(ev);
             if (argbIcons_.contains(de->drawable)) {
                 if (damages_.contains(de->drawable)) g_ext.damageSubtract(conn_, damages_.value(de->drawable), 0, 0);
                 grabIconImage(de->drawable);
             }
         }
-        break;   // myös virheet (response_type 0): ikkuna ehti poistua, ei haittaa
+        break;   // errors too (response_type 0): the window was already gone, no harm
     }
 }
 
-// --- apufunktiot ---------------------------------------------------------------------------------
+// --- helper functions ---------------------------------------------------------------------------------
 
 QByteArray WindowManager::property(xcb_window_t win, xcb_atom_t prop, xcb_atom_t type, uint32_t longs) const {
     xcb_get_property_reply_t* r = xcb_get_property_reply(conn_, xcb_get_property(conn_, 0, win, prop, type, 0, longs), nullptr);
@@ -244,7 +244,7 @@ void WindowManager::publishClientList() {
     xcb_change_property(conn_, XCB_PROP_MODE_REPLACE, root_, a_.clientList, kAtomWindow, 32, uint32_t(list.size()), list.constData());
 }
 
-// --- hallinta ------------------------------------------------------------------------------------
+// --- management ------------------------------------------------------------------------------------
 
 void WindowManager::adoptExisting() {
     xcb_query_tree_reply_t* tree = xcb_query_tree_reply(conn_, xcb_query_tree(conn_, root_), nullptr);
@@ -259,37 +259,37 @@ void WindowManager::adoptExisting() {
     freeReply(tree);
 }
 
-// Synteettisen UnmapNotifyn lähettää sekä ohjelma, joka piilottaa ikkunansa (withdraw), että Qt, kun se itse piilottaa
-// vieraan ikkunan hetkeksi (esim. suurennus). Erottelu: aito withdraw jättää ikkunan kartoittamatta, vaikka kehys on näkyvissä.
+// A synthetic UnmapNotify is sent both by a program that hides its window (withdraw) and by Qt when it hides
+// a foreign window for a moment itself (e.g. maximizing). The difference: a real withdraw leaves the window unmapped although the frame is visible.
 void WindowManager::onSyntheticUnmap(xcb_window_t win) {
     if (!find(win)) return;
     QTimer::singleShot(300, this, [this, win] {
         Managed* m = find(win);
-        if (!m || !m->container || !m->sub || !m->sub->isVisible() || m->sub->isMinimized()) return;   // Qt piilotti sen itse
+        if (!m || !m->container || !m->sub || !m->sub->isVisible() || m->sub->isMinimized()) return;   // Qt hid it itself
         xcb_get_window_attributes_reply_t* at = xcb_get_window_attributes_reply(conn_, xcb_get_window_attributes(conn_, win), nullptr);
         const bool mapped = at && at->map_state != XCB_MAP_STATE_UNMAPPED;
         const bool gone = !at;
         freeReply(at);
-        if (gone) return;   // DestroyNotify hoitaa
+        if (gone) return;   // DestroyNotify handles it
         if (!mapped) unmanage(win, true);
     });
 }
 
 void WindowManager::onMapRequest(xcb_window_t win) {
-    if (trayIcons_.contains(win)) { xcb_map_window(conn_, win); return; }   // XEmbed-kuvake: ei hallittu ikkuna
+    if (trayIcons_.contains(win)) { xcb_map_window(conn_, win); return; }   // XEmbed icon: not a managed window
     if (find(win)) {
-        if (wmTraceOn()) wmTrace(QString("WM→X MapWindow %1 (jo hallittu)").arg(winLabel(win)));
+        if (wmTraceOn()) wmTrace(QString("WM→X MapWindow %1 (already managed)").arg(winLabel(win)));
         xcb_map_window(conn_, win);
         return;
     }
-    if (isOwn(win)) {   // Qonduitin omat ikkunat (valintaikkunat): sellaisenaan
-        if (wmTraceOn()) wmTrace(QString("WM→X MapWindow 0x%1 (Qonduitin oma ikkuna)").arg(win, 0, 16));
+    if (isOwn(win)) {   // Qonduit's own windows (dialogs): as they are
+        if (wmTraceOn()) wmTrace(QString("WM→X MapWindow 0x%1 (Qonduit's own window)").arg(win, 0, 16));
         xcb_map_window(conn_, win);
         return;
     }
     const QList<xcb_atom_t> types = atomList(win, a_.windowType);
-    if (types.contains(a_.typeDock) || types.contains(a_.typeDesktop)) {   // paneelit ja taustat eivät ole ikkunoita
-        if (types.contains(a_.typeDock) && !docks_.contains(win)) {   // telakan varaamat reunat (strut) pienentävät työpöytäaluetta
+    if (types.contains(a_.typeDock) || types.contains(a_.typeDesktop)) {   // panels and backgrounds are not windows
+        if (types.contains(a_.typeDock) && !docks_.contains(win)) {   // the edges a dock reserves (strut) shrink the desktop area
             docks_.append(win);
             const uint32_t em = XCB_EVENT_MASK_STRUCTURE_NOTIFY | XCB_EVENT_MASK_PROPERTY_CHANGE;
             xcb_change_window_attributes(conn_, win, XCB_CW_EVENT_MASK, &em);
@@ -304,12 +304,12 @@ void WindowManager::onMapRequest(xcb_window_t win) {
 void WindowManager::manage(xcb_window_t win) {
     if (find(win)) return;
     xcb_get_geometry_reply_t* g = xcb_get_geometry_reply(conn_, xcb_get_geometry(conn_, win), nullptr);
-    if (!g) return;   // ehti jo poistua
+    if (!g) return;   // already gone
     QSize size(qBound(120, int(g->width), 8192), qBound(60, int(g->height), 8192));
-    const QPoint requested(g->x, g->y);   // ohjelman pyytämä paikka (juuren koordinaatit)
+    const QPoint requested(g->x, g->y);   // the position the program asked for (root coordinates)
     freeReply(g);
 
-    SizeHints hintData;   // luetaan ennen kuin Qt ehtii kirjoittaa ikkunan vihjeet uudelleen
+    SizeHints hintData;   // read before Qt gets to rewrite the window's hints
     readHints(win, &hintData);
     if (wmTraceOn()) {
         QStringList types;
@@ -319,9 +319,9 @@ void WindowManager::manage(xcb_window_t win) {
         QStringList states;
         for (xcb_atom_t t : atomList(win, a_.netWmState)) states << atomName(t);
         const QByteArray transient = property(win, XCB_ATOM_WM_TRANSIENT_FOR, kAtomWindow, 1);
-        wmTrace(QString("WM manage ALKU 0x%1: pyydetty %2x%3 paikka %4,%5 | tyypit=[%6] protokollat=[%7] _NET_WM_STATE=[%8] transient_for=%9 | WM_NORMAL_HINTS: min=%10x%11 max=%12x%13 askel=%14x%15 pohja=%16x%17")
+        wmTrace(QString("WM manage START 0x%1: requested %2x%3 position %4,%5 | types=[%6] protocols=[%7] _NET_WM_STATE=[%8] transient_for=%9 | WM_NORMAL_HINTS: min=%10x%11 max=%12x%13 step=%14x%15 base=%16x%17")
                     .arg(win, 0, 16).arg(size.width()).arg(size.height()).arg(requested.x()).arg(requested.y()).arg(types.join(','), protos.join(','), states.join(','))
-                    .arg(transient.isEmpty() ? QString("ei") : QString("0x%1").arg(*reinterpret_cast<const uint32_t*>(transient.constData()), 0, 16))
+                    .arg(transient.isEmpty() ? QString("none") : QString("0x%1").arg(*reinterpret_cast<const uint32_t*>(transient.constData()), 0, 16))
                     .arg(hintData.minSize.width()).arg(hintData.minSize.height()).arg(hintData.maxSize.width()).arg(hintData.maxSize.height())
                     .arg(hintData.inc.width()).arg(hintData.inc.height()).arg(hintData.base.width()).arg(hintData.base.height()));
     }
@@ -330,7 +330,7 @@ void WindowManager::manage(xcb_window_t win) {
         xcb_map_window(conn_, win);
         return;
     }
-    {   // Ennen kuin ohjelma on maalannut ikkunansa, tyhjä alue näyttäisi vanhaa sisältöä (taustakuvaa tai kehyksen väriä): taustaväri neutraaliksi, kuten tavallisessa ikkunassa
+    {   // Before the program has painted its window, the empty area would show old content (wallpaper or the frame's color): a neutral background color, as in an ordinary window
         const uint32_t bg = Theme::instance().color("panel_bg").rgb() & 0xFFFFFF;
         xcb_change_window_attributes(conn_, win, XCB_CW_BACK_PIXEL, &bg);
     }
@@ -347,9 +347,9 @@ void WindowManager::manage(xcb_window_t win) {
         if (p == a_.takeFocus) m.takeFocus = true;
     }
     if (!property(win, XCB_ATOM_WM_TRANSIENT_FOR, kAtomWindow, 1).isEmpty() || atomList(win, a_.windowType).contains(a_.typeDialog)) m.type = "dialog";
-    if (atomList(win, a_.windowType).contains(a_.typeNotification)) m.type = "notification";   // ilmoitus: ilman kehystä, tehtäväpalkkia ja kohdistusta, pyydetyssä paikassa
-    if (atomList(win, a_.windowType).contains(a_.typeSplash)) m.type = "splash";   // aloituskuva: säännöt (type="splash") antavat sille paikan ja kehyksettömyyden
-    // Asiakkaan tuhoutumisen, piilotuksen ja otsikon muutokset tulevat tälle yhteydelle
+    if (atomList(win, a_.windowType).contains(a_.typeNotification)) m.type = "notification";   // notification: without a frame, taskbar button and focus, at the requested position
+    if (atomList(win, a_.windowType).contains(a_.typeSplash)) m.type = "splash";   // splash image: the rules (type="splash") give it a position and no frame
+    // The client's destruction, hiding and title changes come to this connection
     const uint32_t em = XCB_EVENT_MASK_STRUCTURE_NOTIFY | XCB_EVENT_MASK_PROPERTY_CHANGE;
     xcb_change_window_attributes(conn_, win, XCB_CW_EVENT_MASK, &em);
     const uint32_t wmState[2] = {1 /* NormalState */, 0};
@@ -357,11 +357,11 @@ void WindowManager::manage(xcb_window_t win) {
 
     m.hints = hintData;
     const bool wantFullscreen = atomList(win, a_.netWmState).contains(a_.stateFullscreen);
-    const bool wantAbove = atomList(win, a_.netWmState).contains(a_.stateAbove);   // ohjelma pyytää "aina päällimmäisenä" (esim. mediasoitin)
+    const bool wantAbove = atomList(win, a_.netWmState).contains(a_.stateAbove);   // the program asks for "always on top" (e.g. a media player)
 
-    // Säännöt (luku 12.3) ratkaisevat koon, paikan, tilan, kehyksen ja tehtäväpalkin painikkeen
+    // The rules (chapter 12.3) decide the size, position, state, frame and taskbar button
     const Effective e = effective(m);
-    if (wmTraceOn()) wmTrace(QString("WM säännöt: tyyppi=%1 kerroksia=%2 paikka=%3 kehys=%4 tehtäväpalkki=%5 sääntöjä=%6").arg(m.type).arg(layers_.size()).arg(e.place).arg(e.decorated).arg(e.taskbar).arg(layers_.isEmpty() ? 0 : layers_[0].rules.size()));
+    if (wmTraceOn()) wmTrace(QString("WM rules: type=%1 layers=%2 place=%3 frame=%4 taskbar=%5 rules=%6").arg(m.type).arg(layers_.size()).arg(e.place).arg(e.decorated).arg(e.taskbar).arg(layers_.isEmpty() ? 0 : layers_[0].rules.size()));
     m.workspace = e.workspace == -2 ? wsCurrent_ : qMin(e.workspace, wsCount_ - 1);
     const QRect area = areaRect();
     if (e.width > 0) size.setWidth(e.width);
@@ -369,7 +369,7 @@ void WindowManager::manage(xcb_window_t win) {
     const bool fullscreen = e.state == "fullscreen";
     const bool decorated = e.decorated && !fullscreen;
     size = size.boundedTo(area.size()).expandedTo(QSize(50, 50));
-    size = m.hints.clamp(size);   // ohjelman omat rajat (WM_NORMAL_HINTS)
+    size = m.hints.clamp(size);   // the program's own limits (WM_NORMAL_HINTS)
 
     auto* content = new QWidget;
     auto* lay = new QVBoxLayout(content);
@@ -378,12 +378,12 @@ void WindowManager::manage(xcb_window_t win) {
     container->setMinimumSize(1, 1);
     lay->addWidget(container);
 
-    FrameWindow* sub = shell_->addWindow(content, m.title.isEmpty() ? m.wmClass : m.title, size, decorated, e.taskbar, true, m.type != "notification");   // ilmoitus ei vie kohdistusta
-    const QSize deco = sub->size() - content->size();   // kehys ja otsikkopalkki asiakkaan lisäksi
+    FrameWindow* sub = shell_->addWindow(content, m.title.isEmpty() ? m.wmClass : m.title, size, decorated, e.taskbar, true, m.type != "notification");   // a notification does not take the focus
+    const QSize deco = sub->size() - content->size();   // the frame and the title bar in addition to the client
     sub->resize(size + deco);
     m.sub = sub;
     m.container = container;
-    publishFrameExtents(m);   // ennen kartoitusta: ohjelma lukee ne heti kun ikkuna tulee näkyviin
+    publishFrameExtents(m);   // before mapping: the program reads them as soon as the window becomes visible
     applyHints(m);
     const QPoint off = clientOffset(m);
     if (e.hasPos) {
@@ -401,21 +401,21 @@ void WindowManager::manage(xcb_window_t win) {
     } else if (e.place == "client") {
         const QPoint local = shell_->desktop()->viewport()->mapFromGlobal(requested);
         sub->move(local - off);
-    } else if (m.hints.userPos || (m.hints.progPos && !requested.isNull())) {   // pelkkä PPosition paikassa 0,0 on useimmiten "ei paikkaa" (esim. Java)
-        // Ohjelma (tai käyttäjän komentorivi) on määrännyt paikan (USPosition/PPosition): se kunnioitetaan; porrastus on vain varapaikka.
-        // Rajataan niin, että otsikkopalkki ja osa ikkunaa jää työalueelle
+    } else if (m.hints.userPos || (m.hints.progPos && !requested.isNull())) {   // PPosition alone at 0,0 usually means "no position" (e.g. Java)
+        // The program (or the user's command line) has set the position (USPosition/PPosition): it is respected; cascading is only a fallback.
+        // Clamped so that the title bar and part of the window stay in the work area
         QPoint pos = requested;
         pos.setX(qBound(area.left() - size.width() + 100, pos.x(), area.right() - 100));
         pos.setY(qBound(area.top() + off.y(), pos.y(), area.bottom() - 40));
         sub->move(shell_->desktop()->viewport()->mapFromGlobal(pos) - off);
-    }   // muuten: porrastus (Shell::addWindow)
+    }   // otherwise: cascading (Shell::addWindow)
     if (e.state == "maximized") {
         zoomSub(sub, true, shell_->desktop());
     } else if (e.state == "minimized") {
         sub->showMinimized();
     }
     sub->installEventFilter(this);
-    if (wmTraceOn()) wmTrace(QString("WM manage VALMIS 0x%1: tavoitekoko asiakasalue %2x%3, kehyksen lisäkoko (deco) %4x%5, kehys %6x%7 paikassa %8,%9, säiliö %10x%11 | reunat vasen=%12 ylä=%13")
+    if (wmTraceOn()) wmTrace(QString("WM manage DONE 0x%1: target client area %2x%3, frame extra size (deco) %4x%5, frame %6x%7 at %8,%9, container %10x%11 | edges left=%12 top=%13")
                                  .arg(win, 0, 16).arg(size.width()).arg(size.height()).arg(deco.width()).arg(deco.height()).arg(sub->width()).arg(sub->height()).arg(sub->x()).arg(sub->y())
                                  .arg(container->width()).arg(container->height()).arg(off.x()).arg(off.y()));
     managed_.insert(win, m);
@@ -423,13 +423,13 @@ void WindowManager::manage(xcb_window_t win) {
     publishClientList();
     watchState(managed_[win]);
     applyWorkspace(managed_[win]);
-    if (fullscreen || wantFullscreen) setFullscreen(managed_[win], true);   // sääntö state=fullscreen tai ohjelman oma _NET_WM_STATE
+    if (fullscreen || wantFullscreen) setFullscreen(managed_[win], true);   // the rule state=fullscreen or the program's own _NET_WM_STATE
     if (wantAbove) shell_->setWindowAbove(sub, true);
     emit wmEvent(QJsonObject{{"event", "wm_window_added"}, {"window", describe(managed_[win])}});
     subActivated(shell_->frames()->active());
-    QTimer::singleShot(0, this, [this, win] {   // Qt ei välttämättä kartoita vierasta ikkunaa itse
+    QTimer::singleShot(0, this, [this, win] {   // Qt does not necessarily map a foreign window itself
         if (Managed* mm = find(win)) {
-            if (wmTraceOn()) wmTrace(QString("WM→X MapWindow %1 (kehys näkyvissä=%2)").arg(winLabel(win)).arg(mm->sub && mm->sub->isVisible()));
+            if (wmTraceOn()) wmTrace(QString("WM→X MapWindow %1 (frame visible=%2)").arg(winLabel(win)).arg(mm->sub && mm->sub->isVisible()));
             if (mm->sub && mm->sub->isVisible()) xcb_map_window(conn_, win);
             xcb_flush(conn_);
         }
@@ -438,18 +438,18 @@ void WindowManager::manage(xcb_window_t win) {
         static const struct { int ms; const char* name; } samples[] = {{100, "+0,1s"}, {400, "+0,4s"}, {1500, "+1,5s"}, {4000, "+4s"}, {8000, "+8s"}, {15000, "+15s"}, {30000, "+30s"}};
         for (const auto& sm : samples) QTimer::singleShot(sm.ms, this, [this, win, name = sm.name] { traceState(win, name); });
     }
-    // Jotkin ohjelmat (esim. GTK-pääte) eivät maalaa ikkunaa heti kartoituksen ja uudelleenvanhemmuuden jälkeen: pyydetään uusi Expose muutamaan kertaan
+    // Some programs (e.g. a GTK terminal) do not paint the window right after mapping and reparenting: a new Expose is requested a few times
     for (int ms : {40, 150, 500}) QTimer::singleShot(ms, this, [this, win] { kickRepaint(win); });
-    // Java (NetBeans) ei reagoi synteettiseen Exposeen, jos sen ensimmäinen maalaus hukkui ennen kuin kehys oli näkyvissä: ikkuna jää mustaksi kunnes
-    // fokus vaihtuu. Jos ikkuna on yhä täysin musta, pyydetään palvelimelta oikea Expose (clear_area); maalattua ikkunaa ei kosketa
+    // Java (NetBeans) does not react to a synthetic Expose if its first paint was lost before the frame was visible: the window stays black until
+    // the focus changes. If the window is still completely black, a real Expose is requested from the server (clear_area); a painted window is not touched
     for (int ms : {300, 800, 1600, 3000, 6000}) QTimer::singleShot(ms, this, [this, win] { forceRepaintIfBlack(win); });
-    // Läpinäkyvä aloituskuva (ARGB, esim. FreeCAD): ilman koostajaa alfa näkyisi mustana. Läpinäkyvät kohdat leikataan pois (XShape) alfakanavan mukaan
+    // A transparent splash image (ARGB, e.g. FreeCAD): without a compositor the alpha would show black. Transparent parts are cut away (XShape) by the alpha channel
     if (m.type == "splash" || m.type == "notification") for (int ms : {150, 500, 1200, 2500, 5000}) QTimer::singleShot(ms, this, [this, win] { shapeFromAlpha(win); });
-    // Kehyksen koko lasketaan ennen kuin asettelu on valmis (kehyksen ja asiakasalueen erotus on silloin väärä): korjataan asiakasalue pyydetyn kokoiseksi,
-    // jotta ohjelman ikkuna täyttää kehyksen eikä sen alle jää tyhjää (sinistä) aluetta
+    // The frame's size is computed before the layout is finished (the difference between frame and client area is wrong then): the client area is corrected to the requested size,
+    // so the program's window fills the frame and no empty (blue) area is left below it
     for (int ms : {0, 30, 120}) QTimer::singleShot(ms, this, [this, win, size] { fitClient(win, size); });
-    // ICCCM: uuden ikkunan paikka ja koko kerrotaan ohjelmalle synteettisellä ConfigureNotifylla (Java-valintaikkunat eivät muuten opi kokoaan eivätkä paikkaansa,
-    // koska oikea ilmoitus ei tule, kun Qt:n säiliö on jo samankokoinen)
+    // ICCCM: the new window's position and size are told to the program with a synthetic ConfigureNotify (Java dialogs would not learn their size or position otherwise,
+    // because the real notice does not come when Qt's container is already the same size)
     for (int ms : {0, 40, 150, 500}) QTimer::singleShot(ms, this, [this, win] { scheduleConfigureNotify(win); });
 }
 
@@ -474,8 +474,8 @@ QString WindowManager::winLabel(xcb_window_t win) {
 
 void WindowManager::traceEvent(xcb_generic_event_t* ev) {
     const int type = ev->response_type & 0x7f;
-    const QString syn = (ev->response_type & 0x80) ? " (synteettinen)" : "";
-    {   // Qonduitin omien Qt-ikkunoiden tapahtumat jätetään pois (ne eivät ole ohjelmien ja ikkunanhallinnan keskustelua)
+    const QString syn = (ev->response_type & 0x80) ? " (synthetic)" : "";
+    {   // Events of Qonduit's own Qt windows are left out (they are not part of the conversation between programs and window management)
         xcb_window_t w = 0;
         switch (type) {
         case XCB_CLIENT_MESSAGE: w = reinterpret_cast<xcb_client_message_event_t*>(ev)->window; break;
@@ -496,7 +496,7 @@ void WindowManager::traceEvent(xcb_generic_event_t* ev) {
     case XCB_MAP_NOTIFY: wmTrace(QString("X→WM MapNotify %1").arg(winLabel(reinterpret_cast<xcb_map_notify_event_t*>(ev)->window))); break;
     case XCB_REPARENT_NOTIFY: {
         auto* e = reinterpret_cast<xcb_reparent_notify_event_t*>(ev);
-        wmTrace(QString("X→WM ReparentNotify %1 uusi vanhempi=0x%2").arg(winLabel(e->window)).arg(e->parent, 0, 16));
+        wmTrace(QString("X→WM ReparentNotify %1 new parent=0x%2").arg(winLabel(e->window)).arg(e->parent, 0, 16));
         break;
     }
     case XCB_MAP_REQUEST: {
@@ -512,19 +512,19 @@ void WindowManager::traceEvent(xcb_generic_event_t* ev) {
         if (e->value_mask & XCB_CONFIG_WINDOW_WIDTH) f << QString("w=%1").arg(e->width);
         if (e->value_mask & XCB_CONFIG_WINDOW_HEIGHT) f << QString("h=%1").arg(e->height);
         if (e->value_mask & XCB_CONFIG_WINDOW_STACK_MODE) f << QString("stack=%1").arg(e->stack_mode);
-        wmTrace(QString("OHJELMA→WM ConfigureRequest %1 %2 %3").arg(winLabel(e->window), f.join(' '), find(e->window) ? "(hallittu: vain synteettinen ConfigureNotify takaisin)" : "(hallitsematon: toteutetaan sellaisenaan)"));
+        wmTrace(QString("PROGRAM→WM ConfigureRequest %1 %2 %3").arg(winLabel(e->window), f.join(' '), find(e->window) ? "(managed: only a synthetic ConfigureNotify back)" : "(unmanaged: done as it is)"));
         break;
     }
     case XCB_CONFIGURE_NOTIFY: {
         auto* e = reinterpret_cast<xcb_configure_notify_event_t*>(ev);
         if (find(e->window) && e->event == e->window)
-            wmTrace(QString("X→WM ConfigureNotify %1 %2x%3%4%5 (ohjelma tai Qt asetti ikkunan koon; synteettiset ovat omiamme)")
+            wmTrace(QString("X→WM ConfigureNotify %1 %2x%3%4%5 (the program or Qt set the window's size; synthetic ones are ours)")
                         .arg(winLabel(e->window)).arg(e->width).arg(e->height).arg(QString("%1%2%3%4").arg(e->x >= 0 ? "+" : "").arg(e->x).arg(e->y >= 0 ? "+" : "").arg(e->y), syn));
         break;
     }
     case XCB_PROPERTY_NOTIFY: {
         auto* e = reinterpret_cast<xcb_property_notify_event_t*>(ev);
-        if ((find(e->window) || docks_.contains(e->window)) && atomName(e->atom) != "_NET_WM_USER_TIME")   // käyttäjäaikaleima päivittyy joka näppäilyllä: pois lokista
+        if ((find(e->window) || docks_.contains(e->window)) && atomName(e->atom) != "_NET_WM_USER_TIME")   // the user time stamp updates on every key press: left out of the log
             wmTrace(QString("OHJELMA→WM PropertyNotify %1 %2 %3").arg(winLabel(e->window), atomName(e->atom), e->state == XCB_PROPERTY_DELETE ? "(poistettu)" : "(muuttui)"));
         break;
     }
@@ -541,46 +541,46 @@ void WindowManager::traceEvent(xcb_generic_event_t* ev) {
     }
     case XCB_BUTTON_PRESS: {
         auto* e = reinterpret_cast<xcb_button_press_event_t*>(ev);
-        wmTrace(QString("X→WM ButtonPress (kaapattu klikkaus) %1 nappi=%2").arg(winLabel(e->event)).arg(e->detail));
+        wmTrace(QString("X→WM ButtonPress (grabbed click) %1 button=%2").arg(winLabel(e->event)).arg(e->detail));
         break;
     }
     case XCB_KEY_PRESS: break;
     default:
-        if (type != 0) wmTrace(QString("X→WM tapahtuma tyyppi=%1").arg(type));
+        if (type != 0) wmTrace(QString("X→WM event type=%1").arg(type));
     }
 }
 
-// Ikkunan tila hetkellä `when`: X-puolen geometria ja vanhempi, kartoitustila, ohjelman tilaamat tapahtumat, Qt-puolen koot ja kolmen pisteen väri (maalautuuko sisältö)
+// The window's state at `when`: the X-side geometry and parent, mapping state, the events the program selected, the Qt-side sizes and the color of three points (is the content painted)
 void WindowManager::traceState(xcb_window_t win, const char* when) {
     if (!wmTraceOn()) return;
     Managed* m = find(win);
-    if (!m) { wmTrace(QString("TILA %1 %2: ei enää hallittu").arg(when, winLabel(win))); return; }
+    if (!m) { wmTrace(QString("STATE %1 %2: no longer managed").arg(when, winLabel(win))); return; }
     QString out = QString("TILA %1 %2:").arg(when, winLabel(win));
     xcb_get_geometry_reply_t* g = xcb_get_geometry_reply(conn_, xcb_get_geometry(conn_, win), nullptr);
     int gw = 0, gh = 0;
-    if (g) { gw = g->width; gh = g->height; out += QString(" X-ikkuna %1x%2%3%4 syvyys=%5").arg(g->width).arg(g->height).arg(g->x >= 0 ? "+" : "").arg(QString("%1%2%3").arg(g->x).arg(g->y >= 0 ? "+" : "").arg(g->y)).arg(g->depth); freeReply(g); }
+    if (g) { gw = g->width; gh = g->height; out += QString(" X window %1x%2%3%4 depth=%5").arg(g->width).arg(g->height).arg(g->x >= 0 ? "+" : "").arg(QString("%1%2%3").arg(g->x).arg(g->y >= 0 ? "+" : "").arg(g->y)).arg(g->depth); freeReply(g); }
     if (xcb_query_tree_reply_t* t = xcb_query_tree_reply(conn_, xcb_query_tree(conn_, win), nullptr)) {
-        out += QString(" vanhempi=0x%1%2").arg(t->parent, 0, 16).arg(t->parent == root_ ? "(juuri)" : "");
+        out += QString(" parent=0x%1%2").arg(t->parent, 0, 16).arg(t->parent == root_ ? "(root)" : "");
         if (t->parent != root_) {
-            if (xcb_get_geometry_reply_t* pg = xcb_get_geometry_reply(conn_, xcb_get_geometry(conn_, t->parent), nullptr)) { out += QString(" vanhemman koko %1x%2").arg(pg->width).arg(pg->height); freeReply(pg); }
+            if (xcb_get_geometry_reply_t* pg = xcb_get_geometry_reply(conn_, xcb_get_geometry(conn_, t->parent), nullptr)) { out += QString(" parent size %1x%2").arg(pg->width).arg(pg->height); freeReply(pg); }
         }
         freeReply(t);
     }
     if (xcb_get_window_attributes_reply_t* a = xcb_get_window_attributes_reply(conn_, xcb_get_window_attributes(conn_, win), nullptr)) {
-        const char* ms = a->map_state == XCB_MAP_STATE_VIEWABLE ? "näkyvä" : a->map_state == XCB_MAP_STATE_UNVIEWABLE ? "ei-näkyvä(vanhempi piilossa)" : "kartoittamaton";
-        out += QString(" kartoitus=%1 kaikkien tapahtumamaskit=0x%2 (Expose=%3 StructureNotify=%4 PropertyChange=%5 Focus=%6)").arg(ms).arg(a->all_event_masks, 0, 16)
-                   .arg(a->all_event_masks & XCB_EVENT_MASK_EXPOSURE ? "kyllä" : "ei").arg(a->all_event_masks & XCB_EVENT_MASK_STRUCTURE_NOTIFY ? "kyllä" : "ei")
-                   .arg(a->all_event_masks & XCB_EVENT_MASK_PROPERTY_CHANGE ? "kyllä" : "ei").arg(a->all_event_masks & XCB_EVENT_MASK_FOCUS_CHANGE ? "kyllä" : "ei");
+        const char* ms = a->map_state == XCB_MAP_STATE_VIEWABLE ? "viewable" : a->map_state == XCB_MAP_STATE_UNVIEWABLE ? "unviewable(parent hidden)" : "unmapped";
+        out += QString(" map_state=%1 all_event_masks=0x%2 (Expose=%3 StructureNotify=%4 PropertyChange=%5 Focus=%6)").arg(ms).arg(a->all_event_masks, 0, 16)
+                   .arg(a->all_event_masks & XCB_EVENT_MASK_EXPOSURE ? "yes" : "no").arg(a->all_event_masks & XCB_EVENT_MASK_STRUCTURE_NOTIFY ? "yes" : "no")
+                   .arg(a->all_event_masks & XCB_EVENT_MASK_PROPERTY_CHANGE ? "yes" : "no").arg(a->all_event_masks & XCB_EVENT_MASK_FOCUS_CHANGE ? "yes" : "no");
         freeReply(a);
     }
     if (m->container && m->sub) {
         const QPoint gp = m->container->mapToGlobal(QPoint(0, 0));
-        out += QString(" | Qt: säiliö %1x%2 paikka %3,%4 kehys %5x%6 näkyvissä=%7 aktiivinen=%8 tila=%9")
+        out += QString(" | Qt: container %1x%2 position %3,%4 frame %5x%6 visible=%7 active=%8 state=%9")
                    .arg(m->container->width()).arg(m->container->height()).arg(gp.x()).arg(gp.y()).arg(m->sub->width()).arg(m->sub->height())
                    .arg(m->sub->isVisible()).arg(m->sub == shell_->frames()->active()).arg(m->lastState);
-        if (QSize(gw, gh) != m->container->size()) out += " | VAROITUS: X-ikkunan koko ei täsmää Qt-säiliöön";
+        if (QSize(gw, gh) != m->container->size()) out += " | WARNING: the X window's size does not match the Qt container";
     }
-    // Sisällön maalautuminen: kolmen pisteen väri (taustaväri = ei maalattu)
+    // Painting of the content: the color of three points (background color = not painted)
     if (gw > 20 && gh > 20) {
         const uint32_t bg = Theme::instance().color("panel_bg").rgb() & 0xFFFFFF;
         QStringList px;
@@ -590,20 +590,20 @@ void WindowManager::traceState(xcb_window_t win, const char* when) {
             if (im && xcb_get_image_data_length(im) >= 3) {
                 const uint8_t* d = xcb_get_image_data(im);
                 const uint32_t rgb = (uint32_t(d[2]) << 16) | (uint32_t(d[1]) << 8) | d[0];
-                px << QString("%1,%2=#%3%4").arg(p.x()).arg(p.y()).arg(rgb, 6, 16, QChar('0')).arg(rgb == bg ? "(taustaväri)" : "");
+                px << QString("%1,%2=#%3%4").arg(p.x()).arg(p.y()).arg(rgb, 6, 16, QChar('0')).arg(rgb == bg ? "(background)" : "");
                 if (rgb != bg && rgb != 0) allBlank = false;
             } else {
                 px << QString("%1,%2=?").arg(p.x()).arg(p.y());
             }
             if (im) freeReply(im);
         }
-        out += " | pikselit " + px.join(' ');
+        out += " | pixels " + px.join(' ');
         if (allBlank && QByteArray(when).startsWith("+") && (QByteArray(when) == "+4s" || QByteArray(when) == "+8s")) dumpBlankJava(win);
     }
     wmTrace(out);
 }
 
-// Maalaamaton Java-ikkuna: kirjataan prosessin tila ja Javan säikeet (AWT-EventQueue = tapahtumasäie, AWT-XAWT = X-ikkunointi), jotta nähdään, mitä ohjelma tekee eikä piirrä
+// An unpainted Java window: log the process state and the Java threads (AWT-EventQueue = the event thread, AWT-XAWT = X windowing), to see what the program is doing instead of painting
 void WindowManager::dumpBlankJava(xcb_window_t win) {
     static QSet<xcb_window_t> dumped;
     if (dumped.contains(win)) return;
@@ -625,14 +625,14 @@ void WindowManager::dumpBlankJava(xcb_window_t win) {
             if (inBlock && n++ < 30) keep << line;
             else if (!line.startsWith("\"") && !inBlock && (line.startsWith("  PID") || (!line.isEmpty() && line[0].isDigit() && !line.contains('"')) || line.trimmed().isEmpty() == false) && keep.isEmpty() && n == 0 && line.contains("pcpu")) keep << line;
         }
-        wmTrace(QString("MAALAAMATON JAVA-IKKUNA %1 (pid %2): prosessi ja säikeet\n%3").arg(label).arg(pid).arg((keep.isEmpty() ? all.left(3000) : keep.join('\n'))));
+        wmTrace(QString("UNPAINTED JAVA WINDOW %1 (pid %2): process and threads\n%3").arg(label).arg(pid).arg((keep.isEmpty() ? all.left(3000) : keep.join('\n'))));
         proc->deleteLater();
     });
     QTimer::singleShot(15000, proc, [proc] { if (proc->state() != QProcess::NotRunning) proc->kill(); });
     proc->start("sh", {"-c", QString("ps -o pid,pcpu,stat,etime,nlwp -p %1; jstack %1 2>&1 || jcmd %1 Thread.print 2>&1").arg(pid)});
 }
 
-// Vähän viivettä: kehyksen koon muutoksessa Qt asettaa asiakasikkunan kokoa useasti, ja vanhentuneet ilmoitukset eivät saa kutistaa kehystä takaisin
+// A small delay: when the frame is resized, Qt sets the client window's size several times, and stale notices must not shrink the frame back
 void WindowManager::scheduleClientSizeCheck(xcb_window_t win) {
     if (!pendingSizeCheck_.insert(win).second) return;
     QTimer::singleShot(90, this, [this, win] {
@@ -641,8 +641,8 @@ void WindowManager::scheduleClientSizeCheck(xcb_window_t win) {
         if (!m || !m->sub || !m->container || !m->sub->isVisible() || m->sub->isMaximized() || m->sub->isMinimized()) return;
         if (m->sub->property("pk_zoomed").toBool() || m->fullscreen) return;
         const qint64 age = QDateTime::currentMSecsSinceEpoch() - m->managedAtMs;
-        if (age < 1000) {   // asettelu on vielä kesken: Qt asettaa asiakasikkunan kokoa useaan kertaan, eikä sen välitilaa seurata;
-            QTimer::singleShot(int(1000 - age) + 30, this, [this, win] { scheduleClientSizeCheck(win); });   // ohjelman oma koko (esim. aloituskuva) tarkistetaan sen jälkeen, ettei se jää huomaamatta
+        if (age < 1000) {   // the layout is still in progress: Qt sets the client window's size several times, and its intermediate state is not followed;
+            QTimer::singleShot(int(1000 - age) + 30, this, [this, win] { scheduleClientSizeCheck(win); });   // the program's own size (e.g. a splash image) is checked after that, so it is not missed
             return;
         }
         xcb_get_geometry_reply_t* g = xcb_get_geometry_reply(conn_, xcb_get_geometry(conn_, win), nullptr);
@@ -650,15 +650,15 @@ void WindowManager::scheduleClientSizeCheck(xcb_window_t win) {
         const QSize client(g->width, g->height);
         freeReply(g);
         if (client == m->container->size() || client.width() < 20 || client.height() < 20) return;
-        if (m->sub->property("pk_resizing").toBool()) { scheduleClientSizeCheck(win); return; }   // käyttäjä raahaa reunaa: odotetaan
-        // Koon asetti äsken ikkunanhallinta (komento, raahaus, suurennus): ohjelman oma sovitus (esim. kirjainruudukkoon) ei kumoa sitä
+        if (m->sub->property("pk_resizing").toBool()) { scheduleClientSizeCheck(win); return; }   // the user is dragging an edge: wait
+        // Window management set the size just now (command, drag, maximize): the program's own adjustment (e.g. to a character grid) does not undo it
         if (QDateTime::currentMSecsSinceEpoch() - m->sub->property("pk_wm_resize").toLongLong() < 1500) return;
-        if (wmTraceOn()) wmTrace(QString("WM seuraa ohjelman omaa koonmuutosta %1: säiliö %2x%3 → ohjelman koko %4x%5").arg(winLabel(win)).arg(m->container->width()).arg(m->container->height()).arg(client.width()).arg(client.height()));
-        m->sub->resize(m->sub->size() + (client - m->container->size()));   // kehys asiakkaan kokoiseksi
+        if (wmTraceOn()) wmTrace(QString("WM follows the program's own resize %1: container %2x%3 → program's size %4x%5").arg(winLabel(win)).arg(m->container->width()).arg(m->container->height()).arg(client.width()).arg(client.height()));
+        m->sub->resize(m->sub->size() + (client - m->container->size()));   // frame to the client's size
     });
 }
 
-// Synteettinen ConfigureNotify (juuren koordinaatit) ohjelmalle: esim. Java laskee valikoidensa paikan siitä, ja oikea ilmoitus antaisi paikaksi (0, 0)
+// A synthetic ConfigureNotify (root coordinates) for the program: e.g. Java computes its menus' position from it, and the real notice would give the position (0, 0)
 void WindowManager::scheduleConfigureNotify(xcb_window_t win) {
     if (!pendingConfigure_.insert(win).second) return;
     QTimer::singleShot(0, this, [this, win] {
@@ -671,18 +671,18 @@ void WindowManager::scheduleConfigureNotify(xcb_window_t win) {
     });
 }
 
-// _NET_FRAME_EXTENTS (vasen, oikea, ylä, ala): kehyksen reunat asiakasalueen ympärillä; Java ja GTK laskevat ikkunansa paikan ja valikkonsa sen avulla
+// _NET_FRAME_EXTENTS (left, right, top, bottom): the frame's edges around the client area; Java and GTK compute their window's and menus' position with it
 void WindowManager::publishFrameExtents(const Managed& mc) {
     Managed& m = const_cast<Managed&>(mc);
     if (!m.sub || !m.container) return;
     const QPoint off = clientOffset(m);
     const uint32_t ext[4] = {uint32_t(qMax(0, off.x())), uint32_t(qMax(0, m.sub->width() - m.container->width() - off.x())),
                              uint32_t(qMax(0, off.y())), uint32_t(qMax(0, m.sub->height() - m.container->height() - off.y()))};
-    if (m.extentsSet && std::equal(ext, ext + 4, m.extents)) return;   // ei muutosta: ei turhaa PropertyNotifyta
+    if (m.extentsSet && std::equal(ext, ext + 4, m.extents)) return;   // no change: no needless PropertyNotify
     std::copy(ext, ext + 4, m.extents);
     m.extentsSet = true;
     std::copy(ext, ext + 4, lastExtents_);
-    if (wmTraceOn()) wmTrace(QString("WM→OHJELMA _NET_FRAME_EXTENTS %1 vasen=%2 oikea=%3 ylä=%4 ala=%5").arg(winLabel(m.win)).arg(ext[0]).arg(ext[1]).arg(ext[2]).arg(ext[3]));
+    if (wmTraceOn()) wmTrace(QString("WM→PROGRAM _NET_FRAME_EXTENTS %1 left=%2 right=%3 top=%4 bottom=%5").arg(winLabel(m.win)).arg(ext[0]).arg(ext[1]).arg(ext[2]).arg(ext[3]));
     xcb_change_property(conn_, XCB_PROP_MODE_REPLACE, m.win, a_.frameExtents, XCB_ATOM_CARDINAL, 32, 4, ext);
 }
 
@@ -690,31 +690,31 @@ void WindowManager::fitClient(xcb_window_t win, const QSize& want) {
     Managed* m = find(win);
     if (!m || !m->sub || !m->container || !m->sub->isVisible() || m->sub->isMaximized() || m->sub->isMinimized()) return;
     if (m->sub->property("pk_zoomed").toBool() || m->fullscreen) return;
-    if (QDateTime::currentMSecsSinceEpoch() - m->sub->property("pk_wm_resize").toLongLong() < 1500) return;   // komento, raahaus tai suurennus ehti päättää koon
+    if (QDateTime::currentMSecsSinceEpoch() - m->sub->property("pk_wm_resize").toLongLong() < 1500) return;   // a command, drag or maximize already decided the size
     if (m->container->size() == want) return;
-    if (m->hints.clamp(want) != want) return;   // ohjelman omat rajat estävät pyydetyn koon: jätetään
-    if (wmTraceOn()) wmTrace(QString("WM fitClient %1: säiliö %2x%3 → tavoite %4x%5").arg(winLabel(win)).arg(m->container->width()).arg(m->container->height()).arg(want.width()).arg(want.height()));
+    if (m->hints.clamp(want) != want) return;   // the program's own limits prevent the requested size: leave it
+    if (wmTraceOn()) wmTrace(QString("WM fitClient %1: container %2x%3 → target %4x%5").arg(winLabel(win)).arg(m->container->width()).arg(m->container->height()).arg(want.width()).arg(want.height()));
     m->sub->resize(m->sub->size() + (want - m->container->size()));
 }
 
-// Pyytää ohjelmaa maalaamaan ikkunansa: lähettää synteettisen Expose-tapahtuman koko ikkunalle (ei vaikutusta, ellei ikkuna ole näkyvissä)
+// Asks the program to paint its window: sends a synthetic Expose event for the whole window (no effect unless the window is visible)
 void WindowManager::kickRepaint(xcb_window_t win) {
     Managed* m = find(win);
     if (!m || !m->sub || !m->sub->isVisible() || m->sub->isMinimized()) return;
-    // Synteettinen Expose (ei clear_area: se tyhjentäisi jo maalatun sisällön taustavärillä)
+    // A synthetic Expose (not clear_area: it would clear content already painted with the background color)
     xcb_expose_event_t ev{};
     ev.response_type = XCB_EXPOSE;
     ev.window = win;
     ev.width = uint16_t(m->container ? m->container->width() : 0);
     ev.height = uint16_t(m->container ? m->container->height() : 0);
     if (ev.width == 0 || ev.height == 0) return;
-    if (wmTraceOn()) wmTrace(QString("WM→OHJELMA synteettinen Expose %1 %2x%3").arg(winLabel(win)).arg(ev.width).arg(ev.height));
+    if (wmTraceOn()) wmTrace(QString("WM→PROGRAM synthetic Expose %1 %2x%3").arg(winLabel(win)).arg(ev.width).arg(ev.height));
     xcb_send_event(conn_, 0, win, XCB_EVENT_MASK_EXPOSURE, reinterpret_cast<const char*>(&ev));
     xcb_flush(conn_);
 }
 
-// ARGB-ikkunan (syvyys 32) alfakanavasta muodostetaan kehyksen rajausmuoto (XShape, ShapeRectangles): alle jäävä työpöytä näkyy läpinäkyvien kohtien kohdalla.
-// Koostajaa ei ole, joten reunat ovat kovat (alfa >= 128 = näkyvä), mutta epäsäännöllinen aloituskuva näyttää oikealta
+// The frame's shape (XShape, ShapeRectangles) is made from the alpha channel of an ARGB window (depth 32): the desktop shows through the transparent parts.
+// There is no compositor, so the edges are hard (alpha >= 128 = visible), but an irregular splash image looks right
 void WindowManager::shapeFromAlpha(xcb_window_t win) {
     Managed* m = find(win);
     if (!m || !m->container || !m->sub || !m->sub->isVisible()) return;
@@ -737,7 +737,7 @@ void WindowManager::shapeFromAlpha(xcb_window_t win) {
     if (len < w * h * 4) { free(im); return; }
     struct Rect { int16_t x, y; uint16_t w, h; };
     QList<Rect> rects;
-    QList<Rect> prevRow;   // edellisen rivin ajot: samanlaiset peräkkäiset rivit yhdistetään yhdeksi kaistaksi (YXBanded)
+    QList<Rect> prevRow;   // the previous row's runs: identical consecutive rows are merged into one band (YXBanded)
     int opaque = 0, bandStart = 0;
     auto runs = [&](int y) {
         QList<Rect> out;
@@ -762,14 +762,14 @@ void WindowManager::shapeFromAlpha(xcb_window_t win) {
     }
     flush(h);
     free(im);
-    if (opaque == 0 || opaque == w * h) return;   // ei maalattu vielä tai täysin peittävä: ei rajausta
-    // ShapeRectangles: [major, minor=1, pituus(2)] [operaatio, kohde, järjestys, täyte] [ikkuna(4)] [x(2), y(2)] [suorakulmiot]; xcb täyttää pituuden itse
+    if (opaque == 0 || opaque == w * h) return;   // not painted yet or fully opaque: no shape
+    // ShapeRectangles: [major, minor=1, length(2)] [operation, kind, ordering, pad] [window(4)] [x(2), y(2)] [rectangles]; xcb fills in the length itself
     char head[16] = {};
     head[1] = 1;
     head[4] = 0;   // Set
     head[5] = 0;   // Bounding
     head[6] = 2;   // YXBanded
-    const uint32_t cw = uint32_t(m->sub->winId());   // ylätason kehys: sen rajaus näyttää työpöydän läpinäkyvien kohtien läpi
+    const uint32_t cw = uint32_t(m->sub->winId());   // the top-level frame: its shape shows the desktop through the transparent parts
     std::memcpy(head + 8, &cw, 4);
     iovec iov[3];
     iov[0].iov_base = head;
@@ -789,14 +789,14 @@ void WindowManager::shapeFromAlpha(xcb_window_t win) {
 
 void WindowManager::forceRepaintIfBlack(xcb_window_t win) {
     Managed* m = find(win);
-    if (m && (m->type == "splash" || m->type == "notification")) return;   // ARGB-aloituskuvan läpinäkyvät kohdat ovat mustia
+    if (m && (m->type == "splash" || m->type == "notification")) return;   // the transparent parts of an ARGB splash image are black
     if (!m || !m->sub || !m->sub->isVisible() || m->sub->isMinimized() || !m->container) return;
     const int w = m->container->width(), h = m->container->height();
     if (w < 40 || h < 40) return;
     int sampled = 0;
     for (const QPoint& p : {QPoint(w / 2, h / 2), QPoint(8, 8), QPoint(w - 8, h - 8)}) {
         xcb_get_image_reply_t* im = xcb_get_image_reply(conn_, xcb_get_image(conn_, XCB_IMAGE_FORMAT_Z_PIXMAP, win, int16_t(p.x()), int16_t(p.y()), 1, 1, 0xffffffff), nullptr);
-        if (!im || xcb_get_image_data_length(im) < 3) { free(im); continue; }   // piste ruudun ulkopuolella (ikkuna isompi kuin näyttö)
+        if (!im || xcb_get_image_data_length(im) < 3) { free(im); continue; }   // a point outside the screen (window larger than the display)
         const uint8_t* d = xcb_get_image_data(im);
         const bool black = d[0] == 0 && d[1] == 0 && d[2] == 0;
         free(im);
@@ -804,7 +804,7 @@ void WindowManager::forceRepaintIfBlack(xcb_window_t win) {
         ++sampled;
     }
     if (sampled < 2) return;
-    if (wmTraceOn()) wmTrace(QString("WM ikkuna %1 on yhä musta: pyydetään oikea Expose (clear_area)").arg(winLabel(win)));
+    if (wmTraceOn()) wmTrace(QString("WM window %1 is still black: requesting a real Expose (clear_area)").arg(winLabel(win)));
     xcb_clear_area(conn_, 1, win, 0, 0, 0, 0);
     xcb_flush(conn_);
 }
@@ -812,12 +812,12 @@ void WindowManager::forceRepaintIfBlack(xcb_window_t win) {
 void WindowManager::unmanage(xcb_window_t win, bool alive) {
     Managed* m = find(win);
     if (!m) return;
-    if (wmTraceOn()) wmTrace(QString("WM unmanage %1 (ohjelma elossa=%2)").arg(winLabel(win)).arg(alive));
+    if (wmTraceOn()) wmTrace(QString("WM unmanage %1 (program alive=%2)").arg(winLabel(win)).arg(alive));
     Managed copy = *m;
     managed_.remove(win);
     order_.removeAll(win);
     for (auto it = wsLastActive_.begin(); it != wsLastActive_.end();) it = it.value() == win ? wsLastActive_.erase(it) : std::next(it);
-    if (alive) {   // piilotettu ikkuna palautetaan juureen ennen kehyksen tuhoamista
+    if (alive) {   // a hidden window is returned to the root before the frame is destroyed
         xcb_unmap_window(conn_, win);
         xcb_reparent_window(conn_, win, root_, 0, 0);
         const uint32_t withdrawn[2] = {0 /* WithdrawnState */, 0};
@@ -825,7 +825,7 @@ void WindowManager::unmanage(xcb_window_t win, bool alive) {
     }
     publishClientList();
     xcb_flush(conn_);
-    QTimer::singleShot(0, this, [this] { updateFullscreenMode(); });   // koko ruudun ikkuna poistui: tehtäväpalkki takaisin
+    QTimer::singleShot(0, this, [this] { updateFullscreenMode(); });   // a full-screen window went away: the taskbar comes back
     emit wmEvent(QJsonObject{{"event", "wm_window_removed"}, {"xid", qint64(win)}});
     if (copy.sub) {
         copy.sub->removeEventFilter(this);
@@ -836,7 +836,7 @@ void WindowManager::unmanage(xcb_window_t win, bool alive) {
 void WindowManager::requestClose(xcb_window_t win) {
     Managed* m = find(win);
     if (!m) return;
-    if (m->deleteSupported) {   // kohtelias sulkupyyntö: ohjelma voi kysyä tallennusta
+    if (m->deleteSupported) {   // a polite close request: the program can ask about saving
         xcb_client_message_event_t ev{};
         ev.response_type = XCB_CLIENT_MESSAGE;
         ev.format = 32;
@@ -858,13 +858,13 @@ bool WindowManager::eventFilter(QObject* watched, QEvent* event) {
     }
     if ((event->type() == QEvent::Move || event->type() == QEvent::Resize) && !managed_.isEmpty()) {
         if (Managed* m = findBySub(qobject_cast<FrameWindow*>(watched))) {
-            if (wmTraceOn()) wmTrace(QString("Qt kehys %1 %2: kehys %3x%4 säiliö %5x%6").arg(winLabel(m->win), event->type() == QEvent::Move ? "siirtyi" : "muutti kokoa").arg(m->sub->width()).arg(m->sub->height())
+            if (wmTraceOn()) wmTrace(QString("Qt frame %1 %2: frame %3x%4 container %5x%6").arg(winLabel(m->win), event->type() == QEvent::Move ? "moved" : "resized").arg(m->sub->width()).arg(m->sub->height())
                                          .arg(m->container ? m->container->width() : 0).arg(m->container ? m->container->height() : 0));
-            scheduleConfigureNotify(m->win);   // ICCCM: ikkunan siirtyessä ohjelmalle kerrotaan uusi paikka
+            scheduleConfigureNotify(m->win);   // ICCCM: when the window moves, the program is told the new position
         }
     }
     if (event->type() == QEvent::Close && !releasing_) {
-        if (Managed* m = findBySub(qobject_cast<FrameWindow*>(watched))) {   // sulkeminen on pyyntö ohjelmalle
+        if (Managed* m = findBySub(qobject_cast<FrameWindow*>(watched))) {   // closing is a request to the program
             event->ignore();
             requestClose(m->win);
             return true;
@@ -881,20 +881,20 @@ void WindowManager::activate(xcb_window_t win) {
         m->sub->showNormal();
         m->sub->show();
     }
-    shell_->frames()->activate(m->sub);   // nostaa etualalle
+    shell_->frames()->activate(m->sub);   // raises to the front
 }
 
 void WindowManager::subActivated(FrameWindow* sub) {
     Managed* active = findBySub(sub);
-    if (active && active->sub && active->sub->property("pk_urgent").toBool()) {   // aktivointi kuittaa huomiopyynnön
+    if (active && active->sub && active->sub->property("pk_urgent").toBool()) {   // activating acknowledges the attention request
         active->sub->setProperty("pk_urgent", false);
         shell_->refreshTaskbar();
     }
-    for (Managed& m : managed_) grabButtons(m, &m != active);   // klikkaus kohdistaa: vain ei-aktiiviset kaapataan
+    for (Managed& m : managed_) grabButtons(m, &m != active);   // click to focus: only the inactive ones are grabbed
     if (active) {
         const xcb_window_t win = active->win;
         QTimer::singleShot(0, this, [this, win] { setFocus(win); kickRepaint(win); });
-    } else if (!sub) {   // ei aktiivista ikkunaa: näppäimistö takaisin kuorelle (Qonduitin omalle ikkunalle rekisteri antaa kohdistuksen itse)
+    } else if (!sub) {   // no active window: the keyboard back to the shell (the registry gives Qonduit's own window the focus itself)
         if (QWindow* w = shell_->windowHandle()) w->requestActivate();
     }
     updateFullscreenMode();
@@ -910,7 +910,7 @@ void WindowManager::subActivated(FrameWindow* sub) {
 void WindowManager::setFocus(xcb_window_t win) {
     Managed* m = find(win);
     if (!m) return;
-    if (wmTraceOn()) wmTrace(QString("WM→X SetInputFocus %1 (WM_TAKE_FOCUS tuettu=%2)").arg(winLabel(win)).arg(m->takeFocus));
+    if (wmTraceOn()) wmTrace(QString("WM→X SetInputFocus %1 (WM_TAKE_FOCUS supported=%2)").arg(winLabel(win)).arg(m->takeFocus));
     xcb_set_input_focus(conn_, XCB_INPUT_FOCUS_POINTER_ROOT, win, XCB_CURRENT_TIME);
     if (m->takeFocus) {
         xcb_client_message_event_t ev{};
@@ -938,7 +938,7 @@ void WindowManager::grabButtons(Managed& m, bool grab) {
 
 void WindowManager::onButtonPress(xcb_window_t win, xcb_timestamp_t time) {
     activate(win);
-    xcb_allow_events(conn_, XCB_ALLOW_REPLAY_POINTER, time);   // klikkaus menee silti ohjelmalle
+    xcb_allow_events(conn_, XCB_ALLOW_REPLAY_POINTER, time);   // the click still goes to the program
 }
 
 void WindowManager::onProperty(xcb_window_t win, xcb_atom_t prop) {
@@ -950,22 +950,22 @@ void WindowManager::onProperty(xcb_window_t win, xcb_atom_t prop) {
         if (m->sub) m->sub->setWindowTitle(m->title.isEmpty() ? m->wmClass : m->title);
         emit wmEvent(QJsonObject{{"event", "wm_window_changed"}, {"xid", qint64(win)}, {"title", m->title}});
     } else if (prop == XCB_ATOM_WM_NORMAL_HINTS) {
-        SizeHints nh;   // vain ohjelman oma muutos (sisältää rajat): Qt:n omat uudelleenkirjoitukset eivät sisällä niitä
+        SizeHints nh;   // only the program's own change (with the limits): Qt's own rewrites do not contain them
         if (readHints(win, &nh)) {
             m->hints = nh;
             applyHints(*m);
         }
-    } else if (prop == XCB_ATOM_WM_HINTS) {   // XUrgencyHint (bitti 8): ohjelma pyytää huomiota
+    } else if (prop == XCB_ATOM_WM_HINTS) {   // XUrgencyHint (bit 8): the program asks for attention
         const QByteArray b = property(win, XCB_ATOM_WM_HINTS, XCB_ATOM_WM_HINTS, 2);
         if (b.size() >= 4) setUrgent(*m, reinterpret_cast<const uint32_t*>(b.constData())[0] & 256u);
     }
 }
 
 void WindowManager::onClientMessage(xcb_client_message_event_t* ev) {
-    if (ev->type == a_.requestFrameExtents) {   // EWMH: ohjelma kysyy kehyksen reunoja ENNEN kartoitusta (Java odottaa vastausta ennen kuin päättää ikkunansa koon ja sisäreunat)
+    if (ev->type == a_.requestFrameExtents) {   // EWMH: the program asks for the frame's edges BEFORE mapping (Java waits for the answer before deciding its window's size and insets)
         const Managed* m = find(ev->window);
         const uint32_t* ext = m && m->extentsSet ? m->extents : lastExtents_;
-        if (wmTraceOn()) wmTrace(QString("WM→OHJELMA vastaus _NET_REQUEST_FRAME_EXTENTS 0x%1: vasen=%2 oikea=%3 ylä=%4 ala=%5").arg(ev->window, 0, 16).arg(ext[0]).arg(ext[1]).arg(ext[2]).arg(ext[3]));
+        if (wmTraceOn()) wmTrace(QString("WM→PROGRAM answer _NET_REQUEST_FRAME_EXTENTS 0x%1: left=%2 right=%3 top=%4 bottom=%5").arg(ev->window, 0, 16).arg(ext[0]).arg(ext[1]).arg(ext[2]).arg(ext[3]));
         xcb_change_property(conn_, XCB_PROP_MODE_REPLACE, ev->window, a_.frameExtents, XCB_ATOM_CARDINAL, 32, 4, ext);
         xcb_flush(conn_);
         return;
@@ -977,7 +977,7 @@ void WindowManager::onClientMessage(xcb_client_message_event_t* ev) {
                 const uint32_t mask = XCB_EVENT_MASK_STRUCTURE_NOTIFY | XCB_EVENT_MASK_PROPERTY_CHANGE;
                 xcb_change_window_attributes(conn_, icon, XCB_CW_EVENT_MASK, &mask);
                 trayIcons_.append(icon);
-                if (compositeOk_) {   // 32-bittinen ikkuna: alfa piirretään isännässä
+                if (compositeOk_) {   // a 32-bit window: the alpha is drawn in the host
                     xcb_get_geometry_reply_t* g = xcb_get_geometry_reply(conn_, xcb_get_geometry(conn_, icon), nullptr);
                     if (g && g->depth == 32) argbIcons_.insert(icon);
                     freeReply(g);
@@ -987,7 +987,7 @@ void WindowManager::onClientMessage(xcb_client_message_event_t* ev) {
         }
         return;
     }
-    if (ev->type == a_.netWmState) {   // _NET_WM_STATE: action 0 = poista, 1 = lisää, 2 = vaihda; kaksi tilaa kerrallaan
+    if (ev->type == a_.netWmState) {   // _NET_WM_STATE: action 0 = remove, 1 = add, 2 = toggle; two states at a time
         if (Managed* m = find(ev->window)) {
             const uint32_t action = ev->data.data32[0];
             for (int i = 1; i <= 2; ++i) {
@@ -1002,7 +1002,7 @@ void WindowManager::onClientMessage(xcb_client_message_event_t* ev) {
                     setFullscreen(*m, action == 2 ? !m->fullscreen : action == 1);
                 } else if (st == a_.stateMaxVert || st == a_.stateMaxHorz) {
                     QString err;
-                    setState(ev->window, want ? "maximized" : "normal", &err);   // koko ruutu käsitellään suurennuksena (ikkuna täyttää työpöytäalueen)
+                    setState(ev->window, want ? "maximized" : "normal", &err);   // full screen is handled as maximizing (the window fills the desktop area)
                 }
             }
         }
@@ -1011,7 +1011,7 @@ void WindowManager::onClientMessage(xcb_client_message_event_t* ev) {
     if (ev->type == a_.activeWindow) {
         if (find(ev->window)) {
             activate(ev->window);
-        } else if (isOwn(ev->window)) {   // oman ikkunan aktivointi (Qt:n requestActivate)
+        } else if (isOwn(ev->window)) {   // activating an own window (Qt's requestActivate)
             xcb_set_input_focus(conn_, XCB_INPUT_FOCUS_POINTER_ROOT, ev->window, XCB_CURRENT_TIME);
         }
     } else if (ev->type == a_.currentDesktop) {
@@ -1029,10 +1029,10 @@ void WindowManager::onClientMessage(xcb_client_message_event_t* ev) {
 
 void WindowManager::onConfigureRequest(xcb_configure_request_event_t* ev) {
     if (Managed* m = find(ev->window)) {
-        sendConfigureNotify(*m);   // koon ja paikan määrää kehys; ilmoita ohjelmalle voimassa oleva geometria
+        sendConfigureNotify(*m);   // the frame decides the size and position; tell the program the geometry in effect
         return;
     }
-    // Hallitsemattomat ja omat ikkunat saavat pyytämänsä
+    // Unmanaged and own windows get what they ask for
     uint32_t values[7];
     int n = 0;
     if (ev->value_mask & XCB_CONFIG_WINDOW_X) values[n++] = uint32_t(int32_t(ev->x));
@@ -1056,6 +1056,6 @@ void WindowManager::sendConfigureNotify(const Managed& m) {
     ce.y = int16_t(p.y());
     ce.width = uint16_t(m.container->width());
     ce.height = uint16_t(m.container->height());
-    if (wmTraceOn()) wmTrace(QString("WM→OHJELMA synteettinen ConfigureNotify %1 %2x%3 juuren koordinaateissa %4,%5").arg(winLabel(m.win)).arg(ce.width).arg(ce.height).arg(ce.x).arg(ce.y));
+    if (wmTraceOn()) wmTrace(QString("WM→PROGRAM synthetic ConfigureNotify %1 %2x%3 in root coordinates %4,%5").arg(winLabel(m.win)).arg(ce.width).arg(ce.height).arg(ce.x).arg(ce.y));
     xcb_send_event(conn_, 0, m.win, XCB_EVENT_MASK_STRUCTURE_NOTIFY, reinterpret_cast<const char*>(&ce));
 }
