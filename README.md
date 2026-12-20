@@ -1,74 +1,107 @@
 # Qonduit
 
-Qonduit on "tyhmä" Qt-isäntä ja väylä sen ohjaamiseen. C++/Qt 6 -ohjelma `qonduit-host` piirtää kokoruudun, ikkunat,
-tehtäväpalkin, valikot ja QML-näkymät ja toimii X11-ikkunanhallintana. Kaikki logiikka, tekstit ja päätökset tulevat
-moduuleilta, jotka puhuvat isännälle Unix-socketin kautta (rivi JSONia per viesti, [`protocol.md`](protocol.md)).
+*Suomeksi: [README.fi.md](README.fi.md)*
 
-**Moduulin voi kirjoittaa millä tahansa kielellä**, joka osaa Unix-socketin ja JSONin. Valmiit asiakaskirjastot ovat
-Javalle (`qonduit.client`) ja [Pythonille](python/README.md) (`python/qonduit`, vain standardikirjasto).
-Isäntätestit ohjaavat isäntää suoraan Pythonilla ([`host/tests/testlib.py`](host/tests/testlib.py)).
+Qonduit is a "dumb" Qt host and a bus for driving it. The C++/Qt 6 program `qonduit-host` draws the full-screen
+desktop, windows, the taskbar, menus and QML views, and acts as an X11 window manager. All logic, texts and decisions
+come from **modules**, separate programs that talk to the host over a Unix socket: one line of JSON per message
+([`protocol.md`](protocol.md)).
+
+**A module can be written in any language** that can use a Unix socket and JSON. Client libraries are ready for
+Java (`qonduit.client`) and [Python](python/README.md) (`python/qonduit`, standard library only).
+The host's own tests drive it directly from Python ([`host/tests/testlib.py`](host/tests/testlib.py)).
 
 ```python
 import qonduit
 from qonduit import ui
 
-with qonduit.connect("Hei") as host:
-    win = host.window("main", "Hei maailma").size(320, 160)
-    win.add(ui.label("Hei maailma!", id="greeting"), ui.button("hello", "Paina minua"))
-    win.on_click("hello", lambda e: win.set_text("greeting", "Painettu!"))
+with qonduit.connect("Hello") as host:
+    win = host.window("main", "Hello world").size(320, 160)
+    win.add(ui.label("Hello world!", id="greeting"), ui.button("hello", "Press me"))
+    win.on_click("hello", lambda e: win.set_text("greeting", "Pressed!"))
     win.on_close(host.stop)
     win.show()
     host.run()
 ```
 
 ```
- moduuli (Java)    ──┐                     ┌── kokoruutu, ikkunat, tehtäväpalkki, valikot
- moduuli (Python)  ──┼── Unix-socket ──────┤   (qonduit-host, C++ / Qt 6)
- moduuli (muu)     ──┘   JSON-rivit        └── X11-ikkunanhallinta, QML-näkymät, ilmoitusalue
+ module (Java)    ──┐                     ┌── full screen, windows, taskbar, menus
+ module (Python)  ──┼── Unix socket ──────┤   (qonduit-host, C++ / Qt 6)
+ module (other)   ──┘   JSON lines        └── X11 window manager, QML views, system tray
 ```
 
-| Polku | Sisältö |
-|---|---|
-| [`protocol.md`](protocol.md) | *Qonduit protocol*: viestit, komponentit, oliotyöpöytä, teema, valikot, ikkunanhallinta, QML |
-| [`host/`](host/README.md) | C++/Qt-isäntä `qonduit-host` ja sen testit (`host/tests/`) |
-| `java/src/qonduit/client/` | Java-asiakas (`HostClient`, `HostWindow`, `Ui`, `Menu`, `DesktopApi`, `HostWm`, …) |
-| `java/src/qonduit/demo/` | Pienet Java-esimerkit (`HelloWorld`, `InventoryDemo`, `QmlDemo`, `TilingDemo`, `IconDemo`) |
-| [`python/`](python/README.md) | Python-asiakas (`qonduit`, `qonduit.ui`) ja esimerkit (`hello.py`, `inventory.py`) |
-| [`examples/pkdesktop/`](examples/pkdesktop/README.md) | **PKDesktop**: kokonainen työpöytä Qonduitin päällä (Java), esimerkki siitä, mitä Qonduitilla voi tehdä |
-| [`examples/studio/`](examples/studio/README.md) | **Studio**: tyylikäs työtiloihin perustuva työpöytä (Java): oma palkki, haku, kortit ja ikkunakehykset QML:nä |
-| `VERSION` | Qonduitin versio |
+## What can you build with it
 
-## Rakennus
+Two complete desktops in this repository are written in Java on top of Qonduit, and they look nothing alike: the host
+has no opinion about the look, everything comes from the module.
+
+| | |
+|---|---|
+| [**Studio**](examples/studio/README.md) | A sleek desktop built around activities: its own bar, search palette, cards, window frames and dialogs, all QML sent by Java |
+| [**PKDesktop**](examples/pkdesktop/README.md) | An object desktop (people, products, orders as icons you drag between containers) and an ordinary desktop session with a start menu, trash, disks and multiple monitors |
+
+![Studio](examples/pkdesktop/docs/src/making/img/stage6-home.png)
+
+## Contents
+
+| Path | Contents |
+|---|---|
+| [`protocol.md`](protocol.md) | *Qonduit protocol*: messages, components, object desktop, theme, menus, window management, QML (in Finnish) |
+| [`host/`](host/README.md) | The C++/Qt host `qonduit-host` and its tests (`host/tests/`) |
+| `java/src/qonduit/client/` | Java client (`HostClient`, `HostWindow`, `Ui`, `Menu`, `DesktopApi`, `HostWm`, …) |
+| `java/src/qonduit/demo/` | Small Java examples (`HelloWorld`, `InventoryDemo`, `QmlDemo`, `TilingDemo`, `IconDemo`) |
+| [`python/`](python/README.md) | Python client (`qonduit`, `qonduit.ui`) and examples (`hello.py`, `inventory.py`) |
+| [`examples/studio/`](examples/studio/README.md) | **Studio**, example desktop (Java) |
+| [`examples/pkdesktop/`](examples/pkdesktop/README.md) | **PKDesktop**, example desktop (Java), with guides on extending it and on making your own desktop |
+| `VERSION` | Qonduit's version |
+
+## Building
 
 ```bash
-ant              # Java-asiakas (java/dist/qonduit.jar) ja isäntä (host/build/qonduit-host)
-ant jar          # vain Java-asiakas
-ant host         # vain isäntä
-ant examples     # lisäksi esimerkit PKDesktop (examples/pkdesktop/dist/PKDesktop.jar) ja Studio (examples/studio/dist/Studio.jar)
+ant              # Java client (java/dist/qonduit.jar) and the host (host/build/qonduit-host)
+ant jar          # Java client only
+ant host         # host only
+ant examples     # also the examples PKDesktop (examples/pkdesktop/dist/PKDesktop.jar) and Studio (examples/studio/dist/Studio.jar)
 ```
 
-Vaatimukset: JDK 21+, Ant, CMake, g++, Qt 6 (Core Gui Widgets Network Sql Qml Quick QuickWidgets DBus), xcb.
+Requirements: JDK 21+, Ant, CMake, g++, Qt 6 (Core Gui Widgets Network Sql Qml Quick QuickWidgets DBus,
+`qt6-declarative-dev`), xcb.
 
-## Testit
+Try Studio in a nested display (it is a window manager, so do not start it on a desktop that already has one):
 
 ```bash
-python3 host/tests/run_all.py -j 4 --retries 1   # Qonduitin testit yhteenvedolla (X11-testit sarjassa, Xephyr :77)
-python3 host/tests/test_protocol.py              # yksittäinen testi
+ant examples
+Xephyr :78 -screen 1280x800 &
+DISPLAY=:78 java -jar examples/studio/dist/Studio.jar --no-autostart
 ```
 
-Testit käyttävät isännän resurssikansiona PKDesktop-esimerkin `spec/`-kansiota (`QONDUIT_TEST_SPEC` vaihtaa sen).
-PKDesktopin omat testit: [`examples/pkdesktop/README.md`](examples/pkdesktop/README.md). Työohjeet ja turvallisen
-testauksen säännöt: [`CLAUDE.md`](CLAUDE.md).
+## Tests
 
-## Ajonaikaiset nimet
+```bash
+python3 host/tests/run_all.py -j 4 --retries 1   # Qonduit's tests with a summary (X11 tests run serially in Xephyr :77)
+python3 host/tests/test_protocol.py              # a single test
+```
 
-| Asia | Arvo |
+The tests use the PKDesktop example's `spec/` folder as the host's resource folder (`QONDUIT_TEST_SPEC` changes it).
+PKDesktop's own tests: [`examples/pkdesktop/README.md`](examples/pkdesktop/README.md). Working notes and the rules
+for testing safely: [`CLAUDE.md`](CLAUDE.md) (in Finnish).
+
+## Runtime names
+
+| What | Value |
 |---|---|
-| Ohjelma | `qonduit-host` |
-| Socket | `$XDG_RUNTIME_DIR/qonduit/qonduit.sock`, ympäristömuuttuja `QONDUIT_SOCKET` |
-| Välimuisti | `$XDG_RUNTIME_DIR/qonduit/cache` |
-| Käynnistysvalikon moduulit | `~/.config/qonduit/modules/*.json` |
-| Ympäristömuuttujat | `QONDUIT_BIN` (isännän polku käynnistimille ja testeille), `QONDUIT_SPEC` (resurssikansio), `QONDUIT_TRAY`, `QONDUIT_QML_GL`, `QONDUIT_ICON_THEME`, `QONDUIT_WM_TRACE`, `QONDUIT_WM_TRACE_FILE` |
+| Program | `qonduit-host` |
+| Socket | `$XDG_RUNTIME_DIR/qonduit/qonduit.sock`, environment variable `QONDUIT_SOCKET` |
+| Cache | `$XDG_RUNTIME_DIR/qonduit/cache` |
+| Start menu modules | `~/.config/qonduit/modules/*.json` |
+| Environment variables | `QONDUIT_BIN` (host path for launchers and tests), `QONDUIT_SPEC` (resource folder), `QONDUIT_TRAY`, `QONDUIT_QML_GL`, `QONDUIT_ICON_THEME`, `QONDUIT_WM_TRACE`, `QONDUIT_WM_TRACE_FILE` |
 
-Isäntä lukee logon, oletus-QML:t ja ikonit resurssikansiosta (`--spec-dir`, `QONDUIT_SPEC` tai lähin `spec/`-kansio
-ohjelman yläpuolella). PKDesktopin käynnistin antaa sille PKDesktopin `spec/`-kansion.
+The host reads its logo, the default window frame and icons from a resource folder (`--spec-dir`, `QONDUIT_SPEC` or the
+nearest `spec/` folder above the program). Everything else, from the taskbar to the dialogs, is sent by the module.
+The launchers of PKDesktop and Studio pass their own `spec/` folder.
+
+## Language
+
+The APIs (class, method and message names) are in English, and so is Studio, code and user interface. Much of the
+rest is in Finnish: the protocol specification, comments in the host and the client libraries, PKDesktop's user
+interface and the working notes. The English guides are listed in [`examples/pkdesktop/README.md`](examples/pkdesktop/README.md).

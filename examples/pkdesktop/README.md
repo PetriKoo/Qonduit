@@ -1,88 +1,88 @@
-# PKDesktop – esimerkki Qonduitin käytöstä
+# PKDesktop – an example of using Qonduit
 
-PKDesktop on [Qonduitin](../../README.md) päälle Javalla tehty kokonainen työpöytä: esimerkki siitä, mitä Qonduitilla voi
-saada aikaan. Komennot ajetaan tässä kansiossa (`examples/pkdesktop`); Qonduit on kaksi tasoa ylempänä (`../..`).
+*Suomeksi: [README.fi.md](README.fi.md)*
 
-Nopea, käyttöjärjestelmän työpöytää muistuttava **oliotyöpöytä**: oliot (henkilö, tuote, tilaus…) ovat ikoneita,
-säiliöt (ryhmä, tilaus…) avautuvat kansion tavoin ikkunoiksi, ja ikoneja raahataan säiliöstä toiseen – **siirto on
-oletus, Ctrl kopioi**. Tyypit, kentät, säännöt, yhteenvedot ja pudotuskysymykset määritellään tiedostossa
-[`spec/types.xml`](spec/types.xml), ei koodissa.
+PKDesktop is a complete desktop written in Java on top of [Qonduit](../../README.md): an example of what Qonduit can
+do. Run the commands in this folder (`examples/pkdesktop`); Qonduit is two levels up (`../..`).
 
-## Käynnistys
+A fast **object desktop** that looks like an operating system's desktop: objects (person, product, order…) are icons,
+containers (group, order…) open like folders into windows, and icons are dragged from one container to another –
+**moving is the default, Ctrl copies**. Types, fields, rules, summaries and drop questions are defined in
+[`spec/types.xml`](spec/types.xml), not in code. The user interface is in Finnish.
 
-```bash
-ant jar                         # rakentaa ensin Qonduitin (../../host/build/qonduit-host, qonduit.jar), sitten PKDesktopin
-java -jar dist/PKDesktop.jar    # avautuu kokoruudulle: logo → kirjautuminen → työpöytä
-java -jar dist/PKDesktop.jar --windowed      # tavalliseen ikkunaan
-```
-
-NetBeansissa **Run** avaa työpöydän ikkunaan (`application.args=--windowed`), ja **Build** rakentaa myös isännän.
-Kokoruudusta pääsee pois Käynnistä-valikon *Sammuta*-valinnalla tai Alt+F4:llä. Ensimmäisellä käynnistyksellä
-luodaan ensimmäinen käyttäjä; jokaisella käyttäjällä on oma työpöytä (`~/.pkdesktop/users/<tunnus>/`).
-
-Tavallinen työpöytäistunto (ilman kirjautumista ja olio-mallia: Käynnistä-valikko `.desktop`-tiedostoista, `~/Työpöytä`,
-roskakori, levyt, usean monitorin tuki): `java -jar dist/PKDesktop.jar --session`.
-
-Vaatimukset: JDK 21+, Ant, CMake, g++ (Ninja suositeltu), xcb ja Qt 6 (Widgets, Network, Sql + SQLite-ajuri, Qml/Quick/QuickWidgets
-eli `qt6-declarative-dev`, DBus).
-Isäntä etsitään Qonduitin kansiosta (`../../host/build/qonduit-host`); muu sijainti: ympäristömuuttuja `QONDUIT_BIN`.
-Käynnistin antaa isännälle resurssikansioksi tämän kansion `spec/`-kansion (`--spec-dir`).
-
-## Paketit
+## Running
 
 ```bash
-ant package                                      # dist/pkdesktop-VERSIO-linux-amd64.tar.gz + dist/pkdesktop_VERSIO_amd64.deb
-sudo apt install ./dist/pkdesktop_VERSIO_amd64.deb   # asentaa myös Qt:n ja Javan; komento: pkdesktop
+ant jar                         # builds Qonduit first (../../host/build/qonduit-host, qonduit.jar), then PKDesktop
+java -jar dist/PKDesktop.jar    # opens full screen: logo → login → desktop
+java -jar dist/PKDesktop.jar --windowed      # in an ordinary window
 ```
 
-`.deb` asentaa myös X-istunnon **PKDesktop**, jonka voi valita kirjautumisnäkymässä (oma työpöytäympäristö ilman
-ikkunointiohjelmaa). Siirrettävä `tar.gz` puretaan minne tahansa ja käynnistetään `bin/pkdesktop`. Selvitys,
-vaihtoehdot ja rajaukset: [`packaging/PAKETOINTI.md`](packaging/PAKETOINTI.md). Versio on tiedostossa `VERSION`.
+In NetBeans, **Run** opens the desktop in a window (`application.args=--windowed`), and **Build** builds the host too.
+Leave full screen with *Sammuta* (shut down) in the start menu or with Alt+F4. The first start creates the first user;
+every user has a desktop of their own (`~/.pkdesktop/users/<id>/`).
 
-## Rakenne
+An ordinary desktop session (no login and no object model: a start menu from `.desktop` files, `~/Työpöytä`,
+trash, disks, multiple monitors): `java -jar dist/PKDesktop.jar --session`.
 
-| Osa | Mitä se on |
+Requirements: JDK 21+, Ant, CMake, g++ (Ninja recommended), xcb and Qt 6 (Widgets, Network, Sql + the SQLite driver,
+Qml/Quick/QuickWidgets i.e. `qt6-declarative-dev`, DBus). The host is looked for in the Qonduit folder
+(`../../host/build/qonduit-host`); another location: the environment variable `QONDUIT_BIN`. The launcher gives the host
+this folder's `spec/` folder as its resource folder (`--spec-dir`).
+
+## Packages
+
+```bash
+ant package                                          # dist/pkdesktop-VERSION-linux-amd64.tar.gz + dist/pkdesktop_VERSION_amd64.deb
+sudo apt install ./dist/pkdesktop_VERSION_amd64.deb   # installs Qt and Java too; command: pkdesktop
+```
+
+The `.deb` also installs the X session **PKDesktop**, which can be chosen on the login screen (a desktop environment
+of its own, with no other window manager). The portable `tar.gz` is unpacked anywhere and started with `bin/pkdesktop`.
+Details, alternatives and limits (in Finnish): [`packaging/PAKETOINTI.md`](packaging/PAKETOINTI.md). The version is in `VERSION`.
+
+## Structure
+
+| Part | What it is |
 |---|---|
-| [`spec/`](spec/SPEC.md) | **Ohjelman idea** kielestä riippumatta: käyttäytyminen, `types.xml`, esimerkkityöpöytä, ikonit, logo, yhteensopivuustestit; protokolla on Qonduitin [`protocol.md`](../../protocol.md) |
-| [`../../`](../../README.md) | **Qonduit**, jonka päällä PKDesktop toimii: "tyhmä" C++/Qt-työpöytäisäntä – kokoruutu, ikonit, ikkunat, raahaus, tehtäväpalkki, X11-ikkunanhallinta, ilmoitusalue; ulkoasu on Javan lähettämää QML:ää |
-| `src/pkdesktop/` | Java-**moottori**: tyypit, tietomalli, yhteenvedot, tallennus, käyttäjät; käynnistin `PKDesktop` |
-| `src/pkdesktop/app/` | PKDesktop-moduuli: moottori isännän päällä (pudotukset, kysymykset, kirjautuminen) |
-| `src/pkdesktop/demo/` | PKDesktopin moottoria käyttävä esimerkki (`ObjectDesktopDemo`) |
-| `tests/` | PKDesktopin testit Qonduitin päällä ja `tests/run_all.py` (myös Qonduitin testit) |
-| [`packaging/`](packaging/PAKETOINTI.md) | `.deb`- ja `tar.gz`-paketointi, käynnistin, X-istunto, man-sivut, pakettitesti |
+| [`spec/`](spec/SPEC.md) | **The idea of the program**, independent of language: behaviour, `types.xml`, the example desktop, icons, logo, conformance tests; the protocol is Qonduit's [`protocol.md`](../../protocol.md) |
+| [`../../`](../../README.md) | **Qonduit**, which PKDesktop runs on: a "dumb" C++/Qt desktop host – full screen, icons, windows, dragging, taskbar, X11 window manager, system tray; the look is QML sent by Java |
+| `src/pkdesktop/` | The Java **engine**: types, data model, summaries, storage, users; the launcher `PKDesktop` |
+| `src/pkdesktop/app/` | The PKDesktop module: the engine on top of the host (drops, questions, login) |
+| `src/pkdesktop/demo/` | An example that uses PKDesktop's engine (`ObjectDesktopDemo`) |
+| `tests/` | PKDesktop's tests on top of Qonduit and `tests/run_all.py` (Qonduit's tests too) |
+| [`packaging/`](packaging/PAKETOINTI.md) | `.deb` and `tar.gz` packaging, launcher, X session, man pages, package test |
 
-Isäntä piirtää ja siirtelee; **Java-moduuli omistaa tiedot ja säännöt**. Uuden tyypin lisäämiseen riittää rivi
-`spec/types.xml`:ään. Samaa ideaa voi toistaa millä tahansa kielellä: määrittely ja `spec/conformance.xml` ovat
-kieliriippumattomia.
+The host draws and moves things; **the Java module owns the data and the rules**. Adding a new type takes one line in
+`spec/types.xml`. The same idea can be repeated in any language: the definition and `spec/conformance.xml` are
+language-independent.
 
-## Oppaat
+## Guides
 
-Oppaat:
+- **Make your own desktop** (English): designing and coding your own desktop from scratch in seven runnable stages (the example desktop *Studio*): [`docs/make-a-desktop/`](docs/make-a-desktop/index.html).
+- **Build your own Linux desktop environment** (English): installing PKDesktop as a login session, and features on the level of LXDE: [`docs/step-by-step/`](docs/step-by-step/index.html).
+- **Extending guide** (how to add features to the desktop): [`docs/guide/`](docs/guide/index.html) (English) and [`docs/opas/`](docs/opas/index.html) (Finnish).
 
-- Laajentamisopas (kuinka työpöytään koodataan lisää ominaisuuksia): [`docs/opas/`](docs/opas/index.html) (suomeksi) ja [`docs/guide/`](docs/guide/index.html) (English).
-- **Make your own desktop** (English): oman työpöydän suunnittelu ja koodaus tyhjästä seitsemässä ajettavassa vaiheessa (esimerkkityöpöytä *Studio*): [`docs/make-a-desktop/`](docs/make-a-desktop/index.html).
-- **Build your own Linux desktop environment** (English): PKDesktopin asentaminen kirjautumissessioksi ja LXDE-tasoiset ominaisuudet: [`docs/step-by-step/`](docs/step-by-step/index.html).
-
-Sivustot rakennetaan lähteistä kansiossa `docs/src/` (sivut kielittäin: `docs/src/fi/`, `docs/src/en/`; järjestys ja tiedostonimet: `site.json`; yhteinen `style.css`):
+The sites are built from sources in `docs/src/` (pages per language; order and file names in `site.json`; a shared `style.css`):
 
 ```bash
-python3 docs/build.py           # rakentaa docs/opas ja docs/guide
-python3 docs/build.py --check   # tarkistaa, että tulosteet vastaavat lähteitä, kielten sivut täsmäävät ja linkit ovat ehjiä
-python3 docs/check_guide_code.py [--e2e]   # Step by step -oppaan Java-muutokset: soveltuvatko ja kääntyvätkö; --e2e ajaa ne oikeaa isäntää vasten (Xephyr :77)
-python3 docs/check_making.py [--test]      # Make your own desktop -oppaan vaiheet 1–7: kääntyvätkö; --test ajaa jokaisen vaiheen testin oikeaa isäntää vasten
+python3 docs/build.py           # builds the sites
+python3 docs/build.py --check   # checks that the output matches the sources, the languages' pages match and links work
+python3 docs/check_guide_code.py [--e2e]   # Step by step guide's Java changes: do they apply and compile; --e2e runs them against the real host (Xephyr :77)
+python3 docs/check_making.py [--test]      # Make your own desktop guide's stages 1–7: do they compile; --test runs each stage's test against the real host
 ```
 
-Muokkaa vain `docs/src/`-tiedostoja – tulostekansiot ylikirjoitetaan.
+Edit only the files in `docs/src/` – the output folders are overwritten.
 
-## Testit
+## Tests
 
 ```bash
-ant jar                                          # moduuli-, käynnistin- ja pakettitestit vaativat jarin
-python3 tests/run_all.py -j 4 --retries 1   # kaikki testit (Qonduit, PKDesktop, Java) yhteenvedolla (X11-testit sarjassa)
-python3 ../../host/tests/test_menus.py    # yksittäinen Qonduit-testi
-python3 tests/test_module.py               # yksittäinen PKDesktop-testi
+ant jar                                     # module, launcher and package tests need the jar
+python3 tests/run_all.py -j 4 --retries 1   # all tests (Qonduit, PKDesktop, Java) with a summary (X11 tests run serially)
+python3 ../../host/tests/test_menus.py      # a single Qonduit test
+python3 tests/test_module.py                # a single PKDesktop test
 ```
 
-X11-/ikkunanhallintatestit tarvitsevat Xephyrin (pysyvä instanssi :77), xdotoolin ja wmctrl:n; muut ajetaan ilman näyttöä.
-Java-moottorin testit (`test/pkdesktop`: ConformanceTest, UserStoreTest, SessionTest) kuuluvat samaan ajoon.
-Työohjeet ja turvallisen testauksen säännöt: [`CLAUDE.md`](../../CLAUDE.md). Yksityiskohdat: [`../../host/README.md`](../../host/README.md).
+The X11 and window manager tests need Xephyr (a persistent instance on :77), xdotool and wmctrl; the rest run without a
+display. The Java engine's tests (`test/pkdesktop`: ConformanceTest, UserStoreTest, SessionTest) are part of the same run.
+Working notes and the rules for testing safely (in Finnish): [`CLAUDE.md`](../../CLAUDE.md). Details: [`../../host/README.md`](../../host/README.md).

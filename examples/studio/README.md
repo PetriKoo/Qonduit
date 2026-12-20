@@ -1,56 +1,59 @@
-# Studio – työtiloihin perustuva työpöytä Qonduitilla
+# Studio – a desktop built around activities, on Qonduit
 
-Studio on toinen esimerkki siitä, mitä Qonduitilla voi tehdä: PKDesktopista täysin poikkeava, tyylikäs työpöytä, joka on kirjoitettu
-Javalla ja jonka ulkoasu on kokonaan moduulin QML:ää. Se on PKDesktopin *Make your own desktop* -oppaan
-(`examples/pkdesktop/docs/make-a-desktop/`) valmis lopputulos omana projektinaan.
+*Suomeksi: [README.fi.md](README.fi.md)*
+
+Studio is the second example of what Qonduit can do: a sleek desktop, completely different from PKDesktop, written in
+Java, with a look that is entirely the module's QML. It is the finished result of PKDesktop's *Make your own desktop*
+guide ([`examples/pkdesktop/docs/make-a-desktop/`](../pkdesktop/docs/make-a-desktop/index.html)) as a project of its own.
 
 ![Studio](../pkdesktop/docs/src/making/img/stage6-home.png)
 
-- **Työtilat** (*Work*, *Home*, *Play*…): jokaisella oma väri, joka värittää koko työpöydän; lisää, nimeä ja poista palkista.
-- **Palkki** (`bar.qml`): Studio-painike, työtilat ikkunamäärineen, ikkunapainikkeet, kello.
-- **Haku** (`palette.qml`, Super+Välilyönti tai Studio-painike): ikkunat, asennetut ohjelmat ja komennot samasta kentästä.
-- **Kortit**: työtilakohtaiset muistiinpanot ja ohjelmat työpöydällä.
-- **Ikkunakehykset** (`frame.qml`) ja teema, joka seuraa työtilaa.
-- **Istunto**: ympäristö, apuohjelmat (ilmoitukset, polkit, leikepöytä) ja automaattisesti käynnistyvät ohjelmat.
+- **Activities** (*Work*, *Home*, *Play*…): each has its own color that tints the whole desktop; add, rename and remove them from the bar.
+- **The bar** (`bar.qml`): the Studio button, the activities with their window counts, window buttons, a clock.
+- **Search** (`palette.qml`, Super+Space or the Studio button): windows, installed programs and commands from one field.
+- **Cards**: notes and programs pinned to the desktop of each activity.
+- **Window frames** (`frame.qml`) and a theme that follows the activity.
+- **Dialogs** (`dialog.qml`): questions and message boxes in Studio's style.
+- **Session**: the environment, helpers (notifications, polkit, clipboard) and autostart programs.
 
-## Rakennus ja ajo
+## Building and running
 
 ```bash
 cd examples/studio
-ant                                   # Qonduit (qonduit.jar + isäntä) ja dist/Studio.jar
-python3 tests/test_studio.py          # testi Xephyr-näytössä :77
+ant                                   # Qonduit (qonduit.jar + host) and dist/Studio.jar
+python3 tests/test_studio.py          # test in the Xephyr display :77
 ```
 
-Kokeilu omassa sisäkkäisessä näytössä (Studio on ikkunanhallinta, joten älä aja sitä työpöydällä, jolla on jo oma):
+Try it in a nested display of its own (Studio is a window manager, so do not run it on a desktop that already has one):
 
 ```bash
 Xephyr :78 -screen 1280x800 &
 DISPLAY=:78 java -jar dist/Studio.jar --no-autostart
 ```
 
-`java -jar dist/Studio.jar` käynnistää isännän (`qonduit-host`: `QONDUIT_BIN`, `../../host/build/qonduit-host` tai `PATH`)
-resurssikansiolla `spec/` ja sitten moduulin. Isännän valinnat: `--windowed`, `--no-splash`, `--no-wm`, `--allow-debug`, `--spec-dir`;
-moduulin: `--no-autostart` (tai `STUDIO_AUTOSTART=0`). Pelkkä moduuli valmiiksi käynnissä olevaa isäntää vasten:
-`java -cp dist/Studio.jar qonduit.studio.Studio`.
+`java -jar dist/Studio.jar` starts the host (`qonduit-host`: `QONDUIT_BIN`, `../../host/build/qonduit-host` or `PATH`)
+with the resource folder `spec/`, then the module. Host options: `--windowed`, `--no-splash`, `--no-wm`, `--allow-debug`,
+`--spec-dir`; module options: `--no-autostart` (or `STUDIO_AUTOSTART=0`). The module alone, against a host that is
+already running: `java -cp dist/Studio.jar qonduit.studio.Studio`.
 
-Kirjautumisvalikkoon: kopioi `session/studio-session` polkuun `/usr/local/bin/` (aseta siinä `STUDIO_DIR`) ja
-`session/studio.desktop` kansioon `/usr/share/xsessions/`.
+As a login session: copy `session/studio-session` to `/usr/local/bin/` (set `STUDIO_DIR` in it) and
+`session/studio.desktop` to `/usr/share/xsessions/`.
 
-## Rakenne
+## Structure
 
-| Tiedosto | Tehtävä |
+| File | Role |
 |---|---|
-| `Launcher.java` | käynnistää isännän ja moduulin, sammuttaa isännän lopuksi |
-| `Studio.java` | moduulin osien kytkentä |
-| `Activities.java`, `Settings.java` | työtilat (X11-työtilat) ja asetuskansio (`$XDG_CONFIG_HOME/studio`) |
-| `Bar.java`, `bar.qml` | palkki: data Javasta, tapahtumat QML:stä (`HostClient.on("shell_qml_event", …)`) |
-| `Palette.java`, `palette.qml`, `Apps.java` | haku ja asennetut ohjelmat (.desktop-tiedostot) |
-| `Cards.java` | työpöydän kortit |
-| `Look.java`, `Skin.java`, `frame.qml` | värit, teema, tekstit ja ikkunakehykset |
-| `Shortcuts.java` | pikanäppäimet |
-| `Session.java` | istunnon ympäristö, apuohjelmat ja automaattinen käynnistys |
-| `dialog.qml` | kysymykset ja viestiruudut Studion tyylillä (Skin lähettää; ilman sitä isäntä näyttää Qt:n omat ikkunat) |
-| `spec/` | isännän resurssit: logo ja oletuskehys (`qml/windowframe.qml`, kunnes Studio on lähettänyt omansa) |
+| `Launcher.java` | starts the host and the module, and shuts the host down at the end |
+| `Studio.java` | connects the parts of the module |
+| `Activities.java`, `Settings.java` | activities (X11 workspaces) and the settings folder (`$XDG_CONFIG_HOME/studio`) |
+| `Bar.java`, `bar.qml` | the bar: data from Java, events from QML (`HostClient.on("shell_qml_event", …)`) |
+| `Palette.java`, `palette.qml`, `Apps.java` | search and the installed programs (.desktop files) |
+| `Cards.java` | the cards on the desktop |
+| `Look.java`, `Skin.java`, `frame.qml` | colors, theme, texts and window frames |
+| `dialog.qml` | questions and message boxes (Skin sends it; without it the host shows Qt's own plain dialogs) |
+| `Shortcuts.java` | keyboard shortcuts |
+| `Session.java` | the session's environment, helpers and autostart |
+| `spec/` | the host's resources: logo and default frame (`qml/windowframe.qml`, until Studio has sent its own) |
 
-Oppaan vaihekoodi (`examples/pkdesktop/docs/src/making/code/stage1…7/`) on erillinen kopio, joka selittää rakentamisen vaihe vaiheelta;
-tämä projekti on se, jota ajetaan ja kehitetään eteenpäin.
+The guide's stage code (`examples/pkdesktop/docs/src/making/code/stage1…7/`) is a separate copy that explains the
+building step by step; this project is the one that is run and developed further.
