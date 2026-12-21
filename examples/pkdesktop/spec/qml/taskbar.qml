@@ -6,7 +6,7 @@ import QtQuick.Layouts
 // The module sends this file with the `set_shell_qml` message (protocol 13.6); the host contains no look of its own. Data: colors, flags, tasks, workspaces,
 // notice, startText, startIcon (host) and locale, timeFormat, dateFormat (module).
 //   trayGeometry {id, x, y, w, h}    the position of an XEmbed icon (embed: true), over which the host embeds the program's window
-//   tray {id, button, x, y, delta}   ilmoitusalueen kuvaketta painettiin (button: left, right, middle, scroll, hscroll)
+//   tray {id, button, x, y, delta}   a notification area icon was pressed (button: left, right, middle, scroll, hscroll)
 // Extra notification area data from the module: trayHidden (the appIds to hide), trayOrder (the order by appId)
 //   start {x}     the Start button was pressed (x = the button's left edge in the bar)
 //   task {id}     a window button was pressed       workspace {index}   a workspace button was pressed
